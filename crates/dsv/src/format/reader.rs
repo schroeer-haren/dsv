@@ -89,7 +89,16 @@ impl<'a> RowSource<'a> {
             if line.text.contains(char::REPLACEMENT_CHARACTER) {
                 report.push(Finding::new(DiagnosticCode::ReplacementCharacter).line(line.number));
             }
-            let Lexed::Element(raw) = lexer::lex(line.text) else {
+            let lexed = lexer::lex(line.text);
+            if line.text.trim_end_matches('\r').contains('\r') {
+                report.push(Finding::new(DiagnosticCode::UnexpectedLineEnding).line(line.number));
+                // In einer Elementzeile fallen die übrigen Zeilen als überzählige Felder auf,
+                // in einer Kommentarzeile fielen sie sonst unter den Tisch.
+                if matches!(lexed, Lexed::Comment) {
+                    report.lose(line.number, "", None, line.text.trim());
+                }
+            }
+            let Lexed::Element(raw) = lexed else {
                 continue;
             };
             if frame.element(raw, line.number, report) {
@@ -99,15 +108,19 @@ impl<'a> RowSource<'a> {
                 self.list.elements.iter().position(|o| o.def.name.eq_ignore_ascii_case(raw.name));
             let found = position.and_then(|p| self.list.elements.get(p).zip(counts.get_mut(p)));
             let Some((occurrence, count)) = found else {
-                report.push(Finding::new(DiagnosticCode::UnknownElement).line(line.number).value(raw.name));
-                report.lose(line.number, raw.name, None, line.text.trim());
+                report.push(
+                    Finding::new(DiagnosticCode::UnknownElement).line(line.number).value(raw.name),
+                );
+                report.lose_row(line.number, raw.name, line.text.trim());
                 continue;
             };
             *count += 1;
             let def = occurrence.def;
             if !raw.terminated {
                 report.push(
-                    Finding::new(DiagnosticCode::UnterminatedFieldList).line(line.number).element(def.name),
+                    Finding::new(DiagnosticCode::UnterminatedFieldList)
+                        .line(line.number)
+                        .element(def.name),
                 );
             }
             visit(SourceRow { line: line.number, def, text: line.text.trim(), raw }, report);
@@ -137,27 +150,29 @@ impl Frame {
         let name = raw.name;
         self.elements += 1;
         if let Some(end) = self.open_end.take() {
-            report.push(Finding::new(DiagnosticCode::ElementOrderViolation).line(end).element("DATEIENDE"));
+            report.push(
+                Finding::new(DiagnosticCode::ElementOrderViolation).line(end).element("DATEIENDE"),
+            );
         }
         if name.eq_ignore_ascii_case("FORMAT") {
             self.formats += 1;
-            let count = raw.fields().count();
-            if count != FORMAT_FIELDS {
-                report.push(
-                    Finding::new(DiagnosticCode::UnexpectedFieldCount)
-                        .line(line)
-                        .element("FORMAT")
-                        .value(count.to_string())
-                        .expected(FORMAT_FIELDS.to_string()),
-                );
+            check_frame_fields("FORMAT", FORMAT_FIELDS, raw, line, report);
+            if self.formats > 1 {
+                // Es gilt das erste; ein zweites könnte etwas anderes sagen.
+                report.lose_row(line, "FORMAT", &raw.fields().collect::<Vec<_>>().join(";"));
             }
             if self.elements > 1 && self.formats == 1 {
-                report.push(Finding::new(DiagnosticCode::ElementOrderViolation).line(line).element("FORMAT"));
+                report.push(
+                    Finding::new(DiagnosticCode::ElementOrderViolation)
+                        .line(line)
+                        .element("FORMAT"),
+                );
             }
             return true;
         }
         if name.eq_ignore_ascii_case("DATEIENDE") {
             self.ends += 1;
+            check_frame_fields("DATEIENDE", 0, raw, line, report);
             self.open_end = Some(line);
             return true;
         }
@@ -178,6 +193,36 @@ impl Frame {
                 );
             }
         }
+    }
+}
+
+/// Prüft die Feldliste eines Rahmenelements. Was darin zu viel ist, steht nirgends im Modell.
+fn check_frame_fields(
+    element: &'static str,
+    expected: usize,
+    raw: RawElement<'_>,
+    line: u32,
+    report: &mut Report,
+) {
+    if !raw.terminated {
+        report
+            .push(Finding::new(DiagnosticCode::UnterminatedFieldList).line(line).element(element));
+    }
+    let count = raw.fields().count();
+    let surplus: Vec<_> = raw.fields().skip(expected).collect();
+    let lost = surplus.iter().any(|value| !value.is_empty());
+    // `DATEIENDE:` ohne Inhalt sagt dasselbe wie `DATEIENDE`.
+    if lost || (expected > 0 && count != expected) {
+        report.push(
+            Finding::new(DiagnosticCode::UnexpectedFieldCount)
+                .line(line)
+                .element(element)
+                .value(count.to_string())
+                .expected(expected.to_string()),
+        );
+    }
+    if lost {
+        report.lose(line, element, None, &surplus.join(";"));
     }
 }
 
