@@ -148,16 +148,22 @@ await test('Fehler beim Laden nennen den Grund, und der nächste Versuch gelingt
     const dsv = await import('/paket/dist/index.js');
     const errors = {};
     for (const path of ['/fehlt/x.wasm', '/kaputt.wasm', '/seite.wasm', '/veraltet.wasm']) {
-      errors[path] = await dsv.init(path).then(
+      errors[path] = await dsv.init(path, { retry: true }).then(
         () => 'geladen',
         (error) => [dsv.isDsvError(error), error.code, error.message],
       );
     }
-    errors.netz = await dsv.init('http://localhost:1/dsv.wasm').then(
+    errors.netz = await dsv.init('http://localhost:1/dsv.wasm', { retry: true }).then(
       () => 'geladen',
       (error) => [dsv.isDsvError(error), error.code, error.message],
     );
-    await dsv.init('/eigene.wasm');
+    const gelesen = await fetch('/eigene.wasm');
+    await gelesen.arrayBuffer();
+    errors.gelesen = await dsv.init(gelesen, { retry: true }).then(
+      () => 'geladen',
+      (error) => [dsv.isDsvError(error), error.code, error.message],
+    );
+    await dsv.init('/eigene.wasm', { retry: true });
     let code;
     try {
       dsv.read('');
@@ -172,24 +178,102 @@ await test('Fehler beim Laden nennen den Grund, und der nächste Versuch gelingt
   }
   assert.match(found.errors['/kaputt.wasm'][2], /status 503/);
   assert.match(found.errors['/veraltet.wasm'][2], /has version 1\./);
+  assert.match(found.errors.gelesen[2], /already been read/);
+  assert.match(found.errors.netz[2], /retry: true/);
   assert.equal(found.code, 'empty');
 });
 
-await test('Ausfall der mitgelieferten Fassung', async () => {
+await test('Eine andere Quelle fällt auf, während des Ladens und danach', async () => {
+  const found = await frisch(async () => {
+    const dsv = await import('/paket/dist/index.js');
+    const grund = (promise) =>
+      promise.then(
+        () => 'geladen',
+        (error) => error.message,
+      );
+    const first = dsv.init('/eigene.wasm');
+    const during = await grund(dsv.init('/ohne-typ'));
+    await first;
+    const after = dsv.init('/ohne-typ');
+    return {
+      during,
+      after: await grund(after),
+      stable: after === dsv.init('/ohne-typ'),
+      same: [
+        dsv.init() === first,
+        dsv.init('/eigene.wasm') === first,
+        dsv.init(new URL('/eigene.wasm', location.href)) === first,
+      ],
+    };
+  });
+  assert.match(found.during, /already loaded from another source/);
+  assert.equal(found.after, found.during);
+  assert.equal(found.stable, true);
+  assert.deepEqual(found.same, [true, true, true]);
+});
+
+await test('Auf dem Server lädt init() nichts von selbst', async () => {
+  const dsv = await import('@schroeer-haren/dsv-web');
+  const promise = dsv.init();
+  await assert.rejects(promise, { code: 'load-failed', message: /on the server/ });
+  assert.equal(dsv.init(), promise);
+  await dsv.init(wasm);
+  assert.throws(() => dsv.read(''), { code: 'empty' });
+});
+
+await test('React: use(init()) meldet einen Fehler genau einmal und lädt auf Wunsch neu', async () => {
+  const root = new URL('react/', import.meta.url).pathname;
+  const { build } = await import('vite');
+  const outDir = new URL('react/dist/', import.meta.url).pathname;
+  await build({ root, logLevel: 'warn', build: { outDir, emptyOutDir: true } });
+  const app = await serve({ '/': { from: outDir } });
+  try {
+    for (const query of ['', '?streng']) {
+      const context = await browser.newContext();
+      const page = await context.newPage();
+      let blocked = true;
+      let versuche = 0;
+      await page.route('**/dsv-base64*', (route) => {
+        versuche++;
+        return blocked ? route.abort() : route.continue();
+      });
+      await page.goto(app.url + query);
+      const alert = page.getByRole('alert');
+      await alert.waitFor({ timeout: 10_000 });
+      assert.equal(await alert.textContent(), 'load-failed');
+      // Eine Endlosschleife zeigte sich hier in Dutzenden Aufrufen.
+      await page.waitForTimeout(1500);
+      assert.equal(versuche, 1, query);
+      assert.ok((await page.evaluate('globalThis.aufrufe')) < 10, query);
+
+      blocked = false;
+      await alert.click();
+      const bereit = page.locator('#bereit');
+      await bereit.waitFor({ timeout: 10_000 });
+      assert.equal(await bereit.textContent(), 'empty');
+      await context.close();
+    }
+  } finally {
+    app.close();
+  }
+});
+
+await test('Ausfall der mitgelieferten Fassung: Der Fehler bleibt, bis man es neu verlangt', async () => {
   let blocked = true;
   const found = await frisch(
     async () => {
       const dsv = await import('/paket/dist/index.js');
-      const first = await dsv.init().then(
-        () => 'geladen',
-        (error) => error.code,
-      );
+      const versuch = (promise) =>
+        promise.then(
+          () => 'geladen',
+          (error) => error.code,
+        );
+      const promise = dsv.init();
+      const first = await versuch(promise);
       await fetch('/wieder-da');
-      const second = await dsv.init().then(
-        () => 'geladen',
-        (error) => error.code,
-      );
-      return { first, second };
+      const same = dsv.init() === promise && dsv.init('/eigene.wasm') === promise;
+      const second = await versuch(dsv.init(undefined, { retry: true }));
+      return { first, same, second, stays: dsv.init() === dsv.init(undefined, { retry: true }) };
     },
     async (page) => {
       await page.route('**/dsv-base64.js', (route) => (blocked ? route.abort() : route.continue()));
@@ -199,8 +283,7 @@ await test('Ausfall der mitgelieferten Fassung', async () => {
       });
     },
   );
-  assert.equal(found.second, 'geladen');
-  assert.equal(found.first, 'load-failed');
+  assert.deepEqual(found, { first: 'load-failed', same: true, second: 'geladen', stays: true });
 });
 
 await test('Nach einem Absturz geht es mit einer neuen Instanz weiter', async () => {

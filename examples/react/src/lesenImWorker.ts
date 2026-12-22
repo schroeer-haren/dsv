@@ -14,13 +14,24 @@ export function liesImWorker(datei: File): Promise<Ergebnisliste> {
   }));
   const id = naechste++;
   return new Promise((resolve, reject) => {
+    const beende = () => {
+      ziel.removeEventListener('message', empfange);
+      ziel.removeEventListener('error', scheitere);
+    };
+    // Kommt, wenn schon das Skript des Workers nicht lädt; der nächste Aufruf beginnt neu.
+    const scheitere = () => {
+      beende();
+      if (worker === ziel) worker = undefined;
+      reject(new DsvError('load-failed', 'Der Worker konnte nicht starten.'));
+    };
     const empfange = ({ data }: MessageEvent<Antwort>) => {
       if (data.id !== id) return;
-      ziel.removeEventListener('message', empfange);
+      beende();
       if ('liste' in data) resolve(data.liste);
       else reject(new DsvError(data.fehler.code as DsvErrorCode, data.fehler.message));
     };
     ziel.addEventListener('message', empfange);
+    ziel.addEventListener('error', scheitere);
     ziel.postMessage({ id, datei });
   });
 }

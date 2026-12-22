@@ -8,26 +8,81 @@ export * from '../../shared/src/index.js';
 type Source = string | URL | Response | BufferSource;
 type Glue = typeof import('../native/dsv.js');
 
-let loading: Promise<void> | undefined;
+/** Einstellungen zum Laden. */
+export interface InitOptions {
+  /** Versucht es nach einem Fehler noch einmal. Ohne Fehler ändert es nichts. */
+  retry?: boolean;
+}
+
+interface Attempt {
+  /** Woran zwei Quellen als gleich gelten. */
+  key: unknown;
+  promise: Promise<void>;
+  failed: boolean;
+}
+let attempt: Attempt | undefined;
+
+/** Abgelehnte Aufrufe; auch sie bekommen beim nächsten Mal dasselbe Promise. */
+const refused = new Map<unknown, Promise<void>>();
 
 /**
  * Lädt das WebAssembly. Danach ist alles synchron und gleich wie in Node.js.
  *
- * Jeder Aufruf bekommt dasselbe Promise; `init()` darf deshalb vor jedem Lesen stehen und in
- * React auch in `use(init())`. Scheitert das Laden, versucht es der nächste Aufruf erneut.
+ * Jeder Aufruf bekommt dasselbe Promise, auch nach einem Fehler. `init()` darf deshalb vor jedem
+ * Lesen stehen und in React auch in `use(init())`. Einen neuen Versuch verlangt man ausdrücklich:
+ * `init(source, { retry: true })`.
  *
- * Wirft einen `DsvError`: `wasm-blocked`, wenn die Content-Security-Policy oder der Browser
- * WebAssembly verbietet, und `load-failed`, wenn die Datei fehlt oder nicht passt.
+ * Scheitert mit einem `DsvError`: `wasm-blocked`, wenn die Content-Security-Policy oder der
+ * Browser WebAssembly verbietet, und `load-failed`, wenn die Datei fehlt oder nicht passt, wenn
+ * schon eine andere Quelle geladen ist oder wenn der Aufruf ohne Quelle auf dem Server geschieht.
  *
  * @param source Eine selbst ausgelieferte `dsv.wasm` derselben Version. Ohne Angabe wird die
- * mitgelieferte Fassung nachgeladen, ohne Einstellungen am Bundler.
+ * mitgelieferte Fassung nachgeladen, ohne Einstellungen am Bundler. Ist schon etwas geladen,
+ * genügt danach überall `init()`.
  */
-export function init(source?: Source): Promise<void> {
-  loading ??= load(source).catch((error: unknown) => {
-    loading = undefined;
+export function init(source?: Source, options: InitOptions = {}): Promise<void> {
+  const key = source instanceof URL || typeof source === 'string' ? address(source) : source;
+  if (attempt === undefined) {
+    if (source === undefined && isServer()) {
+      return refuse(
+        key,
+        'on the server, init() needs the content of dsv.wasm; call it in the browser',
+      );
+    }
+  } else if (!(attempt.failed && options.retry === true)) {
+    if (attempt.failed || source === undefined || key === attempt.key) return attempt.promise;
+    return refuse(key, 'it is already loaded from another source; call init() without one');
+  }
+  attempt = start(source, key);
+  return attempt.promise;
+}
+
+function start(source: Source | undefined, key: unknown): Attempt {
+  const promise = load(source).catch((error: unknown) => {
+    next.failed = true;
     throw isDsvError(error) ? error : failed('it could not be started', error);
   });
-  return loading;
+  const next: Attempt = { key, promise, failed: false };
+  return next;
+}
+
+function refuse(key: unknown, reason: string): Promise<void> {
+  const known = refused.get(key);
+  if (known !== undefined) return known;
+  const promise = Promise.reject<void>(failed(reason));
+  refused.set(key, promise);
+  return promise;
+}
+
+/** `/dsv.wasm` und die volle Adresse meinen dieselbe Datei. */
+function address(source: string | URL): string {
+  const base = (globalThis as { location?: { href?: string } }).location?.href;
+  return URL.canParse(source, base) ? new URL(source, base).href : String(source);
+}
+
+/** Weder Seite noch Worker, etwa beim Rendern in Next.js. */
+function isServer(): boolean {
+  return !('window' in globalThis) && !('WorkerGlobalScope' in globalThis);
 }
 
 async function load(source: Source | undefined): Promise<void> {
@@ -76,11 +131,19 @@ async function download(source: Source): Promise<BufferSource> {
     return source;
   }
   try {
+    if (source instanceof Response && source.bodyUsed) {
+      throw failed('the given response has already been read');
+    }
     const response = source instanceof Response ? source : await fetch(source);
     if (response.ok) return await response.arrayBuffer();
     throw failed(`${response.url || 'the server'} answered with status ${String(response.status)}`);
   } catch (cause) {
-    throw isDsvError(cause) ? cause : failed(`${String(source)} could not be fetched`, cause);
+    throw isDsvError(cause)
+      ? cause
+      : failed(
+          `${source instanceof Response ? 'the response' : String(source)} could not be fetched`,
+          cause,
+        );
   }
 }
 
@@ -100,7 +163,10 @@ function missingChunk(cause: unknown): never {
 }
 
 function failed(reason: string, cause?: unknown): DsvError {
-  return new DsvError('load-failed', `Loading the DSV library failed: ${reason}.`, [], { cause });
+  const hint = 'After fixing the cause, init(source, { retry: true }) tries again.';
+  return new DsvError('load-failed', `Loading the DSV library failed: ${reason}. ${hint}`, [], {
+    cause,
+  });
 }
 
 /**

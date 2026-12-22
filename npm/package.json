@@ -14,7 +14,7 @@
     "build": "tsdown",
     "typecheck": "tsc --noEmit --incremental false",
     "test": "node --test tests/*.ts",
-    "test:web": "node --import ./dsv-web/tests/ersatz.mjs --test tests/beispiele.ts tests/document.ts tests/meldung.ts tests/werte.ts tests/vergleich.ts"
+    "test:web": "node dsv-web/tests/alle.mjs"
   },
   "devDependencies": {
     "@gfx/zopfli": "1.0.15",

@@ -1770,7 +1770,10 @@ funktioniert überall, wo dynamische Importe funktionieren, und belastet den ers
 Seitenaufbau nicht. Wer die `.wasm`-Datei selbst ausliefern will, gibt sie an:
 
 ```ts
-export function init(source?: string | URL | Response | BufferSource): Promise<void>;
+export function init(
+  source?: string | URL | Response | BufferSource,
+  options?: { retry?: boolean },
+): Promise<void>;
 ```
 
 Sie liegt dafür unter `@schroeer-haren/dsv-web/dsv.wasm` bei.
@@ -1779,7 +1782,10 @@ Beim Laden vergleicht `init()` die Version, die in der Datei steht, mit der des 
 veraltete selbst ausgelieferte Datei fällt so sofort auf.
 
 **Fehler beim Laden:** `wasm-blocked`, wenn schon das kleinste gültige WebAssembly scheitert, sonst
-`load-failed`. So hängt die Unterscheidung nicht am Wortlaut der Browser.
+`load-failed`. So hängt die Unterscheidung nicht am Wortlaut der Browser. Das gescheiterte Promise
+bleibt bestehen: `use(init())` in React fragt bei jedem Rendern neu und liefe sonst endlos, ohne dass
+eine Error Boundary griffe. Einen neuen Versuch verlangt man mit `{ retry: true }`. Eine andere
+Quelle als die geladene ist ein Fehler, und auf dem Server lädt `init()` ohne Quelle nichts.
 
 **Nach einem Absturz** entsteht vor dem nächsten Aufruf aus demselben Modul eine neue Instanz.
 

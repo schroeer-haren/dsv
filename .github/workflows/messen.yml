@@ -19,6 +19,7 @@ env:
   CARGO_TERM_COLOR: never
   CARGO_INCREMENTAL: 0
   WASM_BINDGEN: 0.2.130 # wie in crates/dsv-wasm/Cargo.toml
+  WASM_BINDGEN_SHA256: 9687f3bb551b9f66f37ed32a40d7913a00f7962db653054e56857bc306c3227f
 
 defaults:
   run:
@@ -122,8 +123,7 @@ jobs:
           name="wasm-bindgen-$WASM_BINDGEN-x86_64-unknown-linux-musl"
           url="https://github.com/wasm-bindgen/wasm-bindgen/releases/download/$WASM_BINDGEN/$name.tar.gz"
           curl -fsSLO "$url"
-          # In der Prüfsummendatei steht der Pfad von der Baumaschine.
-          echo "$(curl -fsSL "$url.sha256sum" | cut -d' ' -f1)  $name.tar.gz" | sha256sum -c
+          echo "$WASM_BINDGEN_SHA256  $name.tar.gz" | sha256sum -c
           tar xzf "$name.tar.gz" && echo "$PWD/$name" >> "$GITHUB_PATH"
       - run: npm --prefix npm run wasm
       - run: npm --prefix npm run build
