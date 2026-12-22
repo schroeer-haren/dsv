@@ -32,7 +32,7 @@ pub fn read(data: &[u8], options: &str) -> String {
 pub fn check(liste: &str, options: &str) -> String {
     respond(|| {
         let options: WriteInput = parse("options", options)?;
-        let liste: Ergebnisliste = parse("liste", liste)?;
+        let liste = model(liste)?;
         let diagnostics = dsv::check(&liste, options.version()?);
         Ok(ok(&Entry::list(&diagnostics, options.language.into())))
     })
@@ -48,7 +48,7 @@ pub fn write(liste: &str, options: &str) -> String {
         if let Some(number) = input.sequence_number {
             options = options.sequence_number(number);
         }
-        let liste: Ergebnisliste = parse("liste", liste)?;
+        let liste = model(liste)?;
         let file = options.write(&liste).map_err(|error| Failure::write(&error, language))?;
         Ok(ok(&FileOutput {
             name: file.name(),
@@ -124,6 +124,7 @@ impl WriteInput {
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct EditInput {
     line: u32,
     field: String,
@@ -301,6 +302,15 @@ impl Failure {
     }
 }
 
+/// Liest ein Modell. Eine Liste, wo ein Objekt stehen muss, weist es ab.
+fn model(json: &str) -> Result<Ergebnisliste, Failure> {
+    if let Some(path) = json_path::misplaced_list(json) {
+        let path = if path.is_empty() { "liste" } else { &path };
+        return Err(Failure::input(path, "expected an object, found a list"));
+    }
+    parse("liste", json)
+}
+
 /// Liest eine Eingabe; ein Fehler nennt die Stelle, etwa `personen[3].jahrgang`.
 fn parse<'de, T: Deserialize<'de>>(name: &str, json: &'de str) -> Result<T, Failure> {
     serde_json::from_str(json).map_err(|error| {
@@ -357,6 +367,11 @@ mod tests {
         let antwort = json(&write(&gelesen["ok"]["liste"].to_string(), r#"{"version":8}"#));
         assert_eq!(antwort["error"]["code"], "invalid-input");
         assert_eq!(antwort["error"]["diagnostics"][0]["path"], "personen[1].jahrgang");
+
+        let mut gelesen = json(&read(DATEI, "{}"));
+        gelesen["ok"]["liste"]["erzeuger"] = serde_json::json!(["a", "b", "c"]);
+        let antwort = json(&write(&gelesen["ok"]["liste"].to_string(), r#"{"version":8}"#));
+        assert_eq!(antwort["error"]["diagnostics"][0]["path"], "erzeuger");
 
         let antwort = json(&read(b"", r#"{"language":"de"}"#));
         assert_eq!(antwort["error"]["message"], "Die Datei ist leer.");
