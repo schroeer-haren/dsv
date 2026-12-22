@@ -6,37 +6,117 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use dsv::tooling::{ElementInfo, FieldInfo, LISTENARTEN, Note, elements};
+use dsv::tooling::{
+    ElementInfo, FieldInfo, LISTENARTEN, Note, code_types, elements, file_only_codes,
+};
 use dsv::{Listenart, Version};
 use serde_json::Value;
 
 /// Aus `scripts/schema-snapshot.ts`.
 const SNAPSHOT: &str = include_str!("schema-1.2.0.json");
 
-/// Gewollte Unterschiede zu 1.2.0: Stelle, 1.2.0, jetzt. Jeder andere ist ein Fehler.
-const DEVIATIONS: &[(&str, &str, &str)] = &[
+const BOTH: &[u8] = &[7, 8];
+
+/// Gewollte Unterschiede zu 1.2.0: Versionen, Stelle, 1.2.0, jetzt. Jeder andere ist ein Fehler.
+#[rustfmt::skip]
+const DEVIATIONS: &[(&[u8], &str, &str, &str)] = &[
     // Die Tabelle der Norm nennt für die Meldeliste nur V und E, ihr Beispiel benutzt F. Das ist
     // dieselbe Lücke wie bei A und N und wird genauso behandelt: lesen, schreiben, Hinweis.
     (
+        BOTH,
         "Vereinsmeldeliste WETTKAMPF.wettkampfart werte",
         "A=Gap E=Regular F=Regular N=Gap V=Regular Z=Regular",
         "A=Gap E=Regular F=Gap N=Gap V=Regular Z=Gap",
     ),
+    // Beide Normen zählen die Startklassen abschließend auf, ohne SB10. 1.2.0 schrieb es.
+    (
+        BOTH,
+        "Vereinsmeldeliste HANDICAP.startklasseBrust werte",
+        "AB=Regular SB10=Gap SB11=Regular SB12=Regular SB13=Regular SB14=Regular SB1=Regular SB2=Regular SB3=Regular SB4=Regular SB5=Regular SB6=Regular SB7=Regular SB8=Regular SB9=Regular",
+        "AB=Regular SB10=Tolerated SB11=Regular SB12=Regular SB13=Regular SB14=Regular SB1=Regular SB2=Regular SB3=Regular SB4=Regular SB5=Regular SB6=Regular SB7=Regular SB8=Regular SB9=Regular",
+    ),
     // Die Norm verlangt vierstellige Kennzahlen und Jahrgänge und kennt Landesverbände von 1 bis
     // 18 sowie 0 und 99. 1.2.0 nahm jede Zahl an.
-    ("Vereinsmeldeliste VEREIN.vereinskennzahl bereich", "-", "0..9999"),
-    ("Vereinsergebnisliste VEREIN.vereinskennzahl bereich", "-", "0..9999"),
-    ("Wettkampfergebnisliste VEREIN.vereinskennzahl bereich", "-", "0..9999"),
-    ("Wettkampfergebnisliste PNERGEBNIS.vereinskennzahl bereich", "-", "0..9999"),
-    ("Wettkampfergebnisliste STERGEBNIS.vereinskennzahl bereich", "-", "0..9999"),
-    ("Vereinsmeldeliste VEREIN.landesschwimmverband bereich", "-", "0..99"),
-    ("Vereinsergebnisliste VEREIN.landesschwimmverband bereich", "-", "0..99"),
-    ("Wettkampfergebnisliste VEREIN.landesschwimmverband bereich", "-", "0..99"),
-    ("Vereinsmeldeliste PNMELDUNG.jahrgang bereich", "-", "1000..9999"),
-    ("Vereinsergebnisliste PERSON.jahrgang bereich", "-", "1000..9999"),
-    ("Vereinsergebnisliste STAFFELPERSON.jahrgang bereich", "-", "1000..9999"),
-    ("Wettkampfergebnisliste PNERGEBNIS.jahrgang bereich", "-", "1000..9999"),
-    ("Wettkampfergebnisliste STAFFELPERSON.jahrgang bereich", "-", "1000..9999"),
+    (BOTH, "Vereinsmeldeliste VEREIN.vereinskennzahl bereich", "-", "0..9999"),
+    (BOTH, "Vereinsergebnisliste VEREIN.vereinskennzahl bereich", "-", "0..9999"),
+    (BOTH, "Wettkampfergebnisliste VEREIN.vereinskennzahl bereich", "-", "0..9999"),
+    (BOTH, "Wettkampfergebnisliste PNERGEBNIS.vereinskennzahl bereich", "-", "0..9999"),
+    (BOTH, "Wettkampfergebnisliste STERGEBNIS.vereinskennzahl bereich", "-", "0..9999"),
+    (BOTH, "Vereinsmeldeliste VEREIN.landesschwimmverband bereich", "-", "0..99"),
+    (BOTH, "Vereinsergebnisliste VEREIN.landesschwimmverband bereich", "-", "0..99"),
+    (BOTH, "Wettkampfergebnisliste VEREIN.landesschwimmverband bereich", "-", "0..99"),
+    (BOTH, "Vereinsmeldeliste PNMELDUNG.jahrgang bereich", "-", "1000..9999"),
+    (BOTH, "Vereinsergebnisliste PERSON.jahrgang bereich", "-", "1000..9999"),
+    (BOTH, "Vereinsergebnisliste STAFFELPERSON.jahrgang bereich", "-", "1000..9999"),
+    (BOTH, "Wettkampfergebnisliste PNERGEBNIS.jahrgang bereich", "-", "1000..9999"),
+    (BOTH, "Wettkampfergebnisliste STAFFELPERSON.jahrgang bereich", "-", "1000..9999"),
+    // Der Datentyp in Rust ist hier enger als die 32 Bit der Norm.
+    (BOTH, "Wettkampfdefinitionsliste WETTKAMPF.anzahlStarter bereich", "-", "0..65535"),
+    (BOTH, "Vereinsmeldeliste WETTKAMPF.anzahlStarter bereich", "-", "0..65535"),
+    (BOTH, "Vereinsergebnisliste WETTKAMPF.anzahlStarter bereich", "-", "0..65535"),
+    (BOTH, "Wettkampfergebnisliste WETTKAMPF.anzahlStarter bereich", "-", "0..65535"),
+    (BOTH, "Vereinsmeldeliste PNMELDUNG.altersklasse bereich", "-", "0..65535"),
+    (BOTH, "Vereinsergebnisliste PERSON.altersklasse bereich", "-", "0..65535"),
+    (BOTH, "Vereinsergebnisliste STAFFELPERSON.altersklasse bereich", "-", "0..65535"),
+    (BOTH, "Wettkampfergebnisliste PNERGEBNIS.altersklasse bereich", "-", "0..65535"),
+    (BOTH, "Wettkampfergebnisliste STAFFELPERSON.altersklasse bereich", "-", "0..65535"),
+    (BOTH, "Vereinsmeldeliste STAFFELPERSON.startnummer bereich", "-", "0..255"),
+    (BOTH, "Vereinsergebnisliste STAFFELPERSON.startnummer bereich", "-", "0..255"),
+    (BOTH, "Vereinsergebnisliste STZWISCHENZEIT.startnummer bereich", "-", "0..255"),
+    (BOTH, "Vereinsergebnisliste STABLOESE.startnummer bereich", "-", "0..255"),
+    (BOTH, "Wettkampfergebnisliste STAFFELPERSON.startnummer bereich", "-", "0..255"),
+    (BOTH, "Wettkampfergebnisliste STZWISCHENZEIT.startnummer bereich", "-", "0..255"),
+    (BOTH, "Wettkampfergebnisliste STABLOESE.startnummer bereich", "-", "0..255"),
+    (
+        BOTH,
+        "Vereinsergebnisliste STAFFELERGEBNIS.startnummerDisqualifiziert bereich",
+        "-",
+        "0..255",
+    ),
+    (BOTH, "Wettkampfergebnisliste STERGEBNIS.startnummerDisqualifiziert bereich", "-", "0..255"),
+];
+
+/// Anderer Wortlaut eines Klartexts: Code-Typ, Code, 1.2.0, jetzt. Der Sinn ist derselbe.
+#[rustfmt::skip]
+const WORDINGS: &[(&str, &str, &str, &str)] = &[
+    // Regeln stehen nicht im Klartext, sondern werden geprüft.
+    ("Ausuebung", "KB", "Kicks Bauchlage, nur bei Technik S", "Kicks Bauchlage"),
+    ("Ausuebung", "KR", "Kicks Rückenlage, nur bei Technik S", "Kicks Rückenlage"),
+    ("Nichtwertung", "ZU", "Zeitüberschreitung, nur bei Langstrecken", "Zeitüberschreitung"),
+    // Kürzer, für Auswahlfelder.
+    ("Bestenliste", "SW", "Schwimmen für Jugend und offene Klasse", "Jugend und offene Klasse"),
+    ("Bestenliste", "PA", "Wettkämpfe für Para-Schwimmer", "Para-Schwimmen"),
+    ("Bestenliste", "MS", "Schwimmen der Masters", "Masters"),
+    ("Bestenliste", "KG", "reiner kindgerechter Wettkampf", "kindgerechter Wettkampf"),
+    ("Bestenliste", "XX", "Andere", "andere"),
+    ("Geschlecht", "X", "gemischte Wertung", "gemischt"),
+    ("Geschlecht", "X", "gemischte Wettkämpfe", "gemischt"),
+    ("Geschlecht", "X", "mixed", "gemischt"),
+    ("Kampfrichterposition", "ZBV", "sonstige Kampfrichter", "sonstige Kampfrichter*innen"),
+    ("Nachweisbahn", "25", "nur 25-m-Bahn", "nur 25 m"),
+    ("Nachweisbahn", "50", "nur 50-m-Bahn", "nur 50 m"),
+    // Je Version ein eigener Klartext.
+    (
+        "Meldegeldtyp", "Meldegeldpauschale",
+        "pauschaler Betrag; in DSV7 je Meldung, ab DSV8 je Verein", "Pauschale je Meldung",
+    ),
+    (
+        "Meldegeldtyp", "Meldegeldpauschale",
+        "pauschaler Betrag; in DSV7 je Meldung, ab DSV8 je Verein", "Pauschale je Verein",
+    ),
+    (
+        "Meldegeldtyp", "Wkmeldegeld",
+        "je einzelnem Wettkampf, hat Vorrang",
+        "für einen bestimmten Wettkampf, geht den anderen vor",
+    ),
+    (
+        "Meldegeldtyp", "Teilnehmermeldegeld",
+        "pauschal je Teilnehmer mit Einzelmeldung", "je Person mit mindestens einer Einzelmeldung",
+    ),
+    (
+        "Meldegeldtyp", "Abschnittspauschale",
+        "pauschal je Verein und gemeldetem Abschnitt", "je Verein und gemeldetem Abschnitt",
+    ),
 ];
 
 /// Was das Schema sagt, je Stelle ein Text.
@@ -161,16 +241,59 @@ fn gleicht_1_2_0_bis_auf_die_gewollten_abweichungen() {
                 let fact = |facts: &Facts| facts.get(place).map_or("fehlt", |f| f).to_owned();
                 let (old, new) = (fact(&old), fact(&new));
                 if old != new {
-                    found.insert((place.clone(), old, new));
+                    found.insert((version.number(), place.clone(), old, new));
                 }
             }
         }
     }
     let expected: BTreeSet<_> = DEVIATIONS
         .iter()
-        .map(|&(place, old, new)| (place.to_owned(), old.to_owned(), new.to_owned()))
+        .flat_map(|&(versions, place, old, new)| {
+            versions.iter().map(move |&v| (v, place.to_owned(), old.to_owned(), new.to_owned()))
+        })
         .collect();
     println!("{compared} Angaben verglichen, {} gewollte Abweichungen", expected.len());
+    let unexpected: Vec<_> = found.difference(&expected).collect();
+    let gone: Vec<_> = expected.difference(&found).collect();
+    assert!(unexpected.is_empty() && gone.is_empty(), "neu: {unexpected:#?}\nweg: {gone:#?}");
+}
+
+/// Jeder Klartext gleicht dem von 1.2.0 oder steht in `WORDINGS`.
+#[test]
+fn klartexte_gleichen_1_2_0() {
+    let snapshot: Value = serde_json::from_str(SNAPSHOT).unwrap();
+    let tables: Vec<_> = code_types().into_iter().chain([file_only_codes()]).collect();
+    let mut found = BTreeSet::new();
+    let mut compared = 0;
+    for listenart in LISTENARTEN {
+        for element in elements(listenart) {
+            let old = snapshot[listenart.name()].as_array().unwrap();
+            let old = old.iter().find(|e| e["name"] == element.name).unwrap();
+            for (field, old) in element.fields.iter().zip(old["fields"].as_array().unwrap()) {
+                let Some(name) = field.code_type else { continue };
+                let table = tables.iter().find(|t| t.name == name).unwrap();
+                for value in old["values"].as_array().unwrap() {
+                    let code = text(&value["value"]);
+                    // 1.2.0 stellt den Klassen „Startklasse“ voran.
+                    let doc = text(&value["doc"]);
+                    let doc = doc.strip_prefix("Startklasse ").unwrap_or(doc);
+                    let labels: Vec<_> = table.rows.iter().filter(|r| r.code == code).collect();
+                    // Abweichende Schreibweisen haben keinen eigenen Klartext.
+                    let is_alias = table.aliases.iter().any(|(alias, _)| *alias == code);
+                    assert!(!labels.is_empty() || is_alias, "{name} kennt {code} nicht");
+                    compared += labels.len();
+                    for row in labels.into_iter().filter(|r| r.label != doc) {
+                        found.insert((name, code.to_owned(), doc.to_owned(), row.label));
+                    }
+                }
+            }
+        }
+    }
+    let expected: BTreeSet<_> = WORDINGS
+        .iter()
+        .map(|&(name, code, old, new)| (name, code.to_owned(), old.to_owned(), new))
+        .collect();
+    println!("{compared} Klartexte verglichen, {} mit anderem Wortlaut", expected.len());
     let unexpected: Vec<_> = found.difference(&expected).collect();
     let gone: Vec<_> = expected.difference(&found).collect();
     assert!(unexpected.is_empty() && gone.is_empty(), "neu: {unexpected:#?}\nweg: {gone:#?}");

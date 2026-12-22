@@ -79,6 +79,8 @@
     "format:check": "prettier --check .",
     "generate": "tsx scripts/generate-types.ts",
     "generate:check": "npm run generate && git diff --exit-code src/schema/generated.ts",
+    "schema-snapshot": "tsx scripts/schema-snapshot.ts",
+    "schema-snapshot:check": "npm run schema-snapshot && git diff --exit-code crates/xtask/tests/schema-1.2.0.json",
     "api-surface": "tsx scripts/api-surface.ts",
     "api-surface:check": "npm run api-surface && git diff --exit-code docs/public-api-surface.md",
     "publint": "publint --strict",

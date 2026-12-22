@@ -1,8 +1,9 @@
 /**
  * Hält das Schema von 1.x als JSON fest. `crates/xtask/tests/schema.rs` vergleicht damit Feld
- * für Feld das Schema der Rust-Fassung. Neu zu erzeugen nur, wenn sich `src/schema` ändert:
+ * für Feld das Schema der Rust-Fassung. Neu zu erzeugen nur, wenn sich `src/schema` ändert; die CI prüft
+ * es mit `npm run schema-snapshot:check`:
  *
- *     npx tsx scripts/schema-snapshot.ts
+ *     npm run schema-snapshot
  */
 
 import { writeFileSync } from 'node:fs';
@@ -12,12 +13,13 @@ import { VEREINSMELDELISTE } from '../src/schema/vereinsmeldeliste.js';
 import { WETTKAMPFDEFINITIONSLISTE } from '../src/schema/wettkampfdefinitionsliste.js';
 import { WETTKAMPFERGEBNISLISTE } from '../src/schema/wettkampfergebnisliste.js';
 
-/** Ohne Doku und Fundstellen; je Feld eine Zeile. */
+/** Mit den Klartexten der Werte, sonst ohne Doku und Fundstellen; je Feld eine Zeile. */
 function render({ listenart, elements }: ListSchema): string {
   const rendered = elements.map(({ def, min, max }) => {
     const fields = def.fields.map((field) => {
-      const values = field.values?.map(({ value, since, tolerated, specGap }) => ({
+      const values = field.values?.map(({ value, doc, since, tolerated, specGap }) => ({
         value,
+        doc,
         since,
         tolerated,
         specGap,
