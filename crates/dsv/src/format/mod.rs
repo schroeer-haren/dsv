@@ -3,6 +3,7 @@
 pub(crate) mod common;
 pub(crate) mod ergebnisliste;
 pub(crate) mod reader;
+pub(crate) mod wettkampfdefinitionsliste;
 mod writer;
 
 pub(crate) use reader::{RowSource, header};
@@ -23,7 +24,10 @@ pub(crate) fn model_field(
         Listenart::Wettkampfergebnisliste | Listenart::Vereinsergebnisliste => {
             ergebnisliste::model_field(element, field)
         }
-        Listenart::Wettkampfdefinitionsliste | Listenart::Vereinsmeldeliste => None,
+        Listenart::Wettkampfdefinitionsliste => {
+            wettkampfdefinitionsliste::model_field(element, field)
+        }
+        Listenart::Vereinsmeldeliste => None,
     }
 }
 
@@ -112,12 +116,12 @@ mod tests {
     use Version::{Dsv7, Dsv8};
 
     /// Listen ohne Modell. Wer eines ergänzt, streicht die Liste hier.
-    const PENDING: [Listenart; 2] =
-        [Listenart::Wettkampfdefinitionsliste, Listenart::Vereinsmeldeliste];
+    const PENDING: [Listenart; 1] = [Listenart::Vereinsmeldeliste];
 
     /// Bezüge auf den Eintrag, an dem die Zeile im Modell hängt. Der Pfad nennt dann ihn.
     const REFERENCES: &[(&str, &[&str])] = &[
         ("WERTUNG", &["wettkampfnr", "wettkampfart"]),
+        ("PFLICHTZEIT", &["wettkampfnr", "wettkampfart"]),
         ("PNZWISCHENZEIT", &["veranstaltungsId", "wettkampfnr", "wettkampfart"]),
         ("PNREAKTION", &["veranstaltungsId", "wettkampfnr", "wettkampfart"]),
         ("STAFFELPERSON", &["veranstaltungsIdStaffel", "wettkampfnr", "wettkampfart"]),

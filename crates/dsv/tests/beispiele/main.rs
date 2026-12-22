@@ -7,11 +7,10 @@ mod p1_ergebnisse;
 mod p1_fehler;
 mod p1_mangel_beheben;
 
+mod p6_ausschreibung;
+mod p6_versionswechsel;
+
 #[cfg(pending)] // Paket P5
 mod p5_vereinsmeldung;
-#[cfg(pending)] // Paket P6
-mod p6_ausschreibung;
-#[cfg(pending)] // Paket P6
-mod p6_versionswechsel;
 
 type Test = Result<(), Box<dyn std::error::Error>>;

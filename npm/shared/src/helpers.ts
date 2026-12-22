@@ -1,4 +1,10 @@
-import type { Ergebnisliste, Wertung, Wertungsklasse, WettkampfKey } from '../generated/types.js';
+import type {
+  Ergebnisliste,
+  Wertung,
+  Wertungsklasse,
+  Wettkampfdefinitionsliste,
+  WettkampfKey,
+} from '../generated/types.js';
 import type { Zeit } from './values.js';
 
 /** Die Endzeit eines Starts, sofern das Ergebnis zählt. */
@@ -42,18 +48,66 @@ export interface ErgebnisIndex {
   ): readonly { staffel: Ergebnisliste.Staffel; start: Ergebnisliste.Staffelstart }[];
 }
 
-/** Baut ein Verzeichnis zum Nachschlagen. Bei doppelter Kennung gilt der erste Eintrag. */
-export function index(liste: Ergebnisliste): ErgebnisIndex {
-  const id = ({ nummer, art }: WettkampfKey): string => `${String(nummer)}/${art}`;
-  const first = <K, V>(map: Map<K, V>, key: K, value: V): void => {
-    if (!map.has(key)) map.set(key, value);
-  };
-  const append = <V>(map: Map<string, V[]>, key: string, value: V): void => {
-    const list = map.get(key);
-    if (list === undefined) map.set(key, [value]);
-    else list.push(value);
-  };
+/** Nachschlagen in einer Ausschreibung. */
+export interface DefinitionsIndex {
+  /** Der Wettkampf zu Nummer und Art. */
+  wettkampf(key: WettkampfKey): Wettkampfdefinitionsliste.Wettkampf | undefined;
+  /** Die Wertung zu ihrer Kennung, mit ihrem Wettkampf. */
+  wertung(
+    id: number,
+  ): { wettkampf: Wettkampfdefinitionsliste.Wettkampf; wertung: Wertung } | undefined;
+  /** Der Abschnitt zu seiner Nummer. */
+  abschnitt(nummer: number): Wettkampfdefinitionsliste.Abschnitt | undefined;
+  /** Alle Wettkämpfe eines Abschnitts in ihrer Reihenfolge. */
+  wettkaempfe(abschnitt: number): readonly Wettkampfdefinitionsliste.Wettkampf[];
+}
 
+const id = ({ nummer, art }: WettkampfKey): string => `${String(nummer)}/${art}`;
+
+function first<K, V>(map: Map<K, V>, key: K, value: V): void {
+  if (!map.has(key)) map.set(key, value);
+}
+
+function append<K, V>(map: Map<K, V[]>, key: K, value: V): void {
+  const list = map.get(key);
+  if (list === undefined) map.set(key, [value]);
+  else list.push(value);
+}
+
+/** Baut ein Verzeichnis zum Nachschlagen. Bei doppelter Kennung gilt der erste Eintrag. */
+export function index(liste: Ergebnisliste): ErgebnisIndex;
+export function index(liste: Wettkampfdefinitionsliste): DefinitionsIndex;
+export function index(
+  liste: Ergebnisliste | Wettkampfdefinitionsliste,
+): ErgebnisIndex | DefinitionsIndex {
+  return liste.listenart === 'Wettkampfdefinitionsliste'
+    ? definitionsIndex(liste)
+    : ergebnisIndex(liste);
+}
+
+function definitionsIndex(liste: Wettkampfdefinitionsliste): DefinitionsIndex {
+  const wettkaempfe = new Map<string, Wettkampfdefinitionsliste.Wettkampf>();
+  const jeAbschnitt = new Map<number, Wettkampfdefinitionsliste.Wettkampf[]>();
+  const abschnitte = new Map<number, Wettkampfdefinitionsliste.Abschnitt>();
+  const wertungen = new Map<
+    number,
+    { wettkampf: Wettkampfdefinitionsliste.Wettkampf; wertung: Wertung }
+  >();
+  for (const abschnitt of liste.abschnitte) first(abschnitte, abschnitt.nummer, abschnitt);
+  for (const wettkampf of liste.wettkaempfe) {
+    first(wettkaempfe, id(wettkampf), wettkampf);
+    append(jeAbschnitt, wettkampf.abschnitt, wettkampf);
+    for (const wertung of wettkampf.wertungen) first(wertungen, wertung.id, { wettkampf, wertung });
+  }
+  return {
+    wettkampf: (key) => wettkaempfe.get(id(key)),
+    wertung: (key) => wertungen.get(key),
+    abschnitt: (nummer) => abschnitte.get(nummer),
+    wettkaempfe: (abschnitt) => jeAbschnitt.get(abschnitt) ?? [],
+  };
+}
+
+function ergebnisIndex(liste: Ergebnisliste): ErgebnisIndex {
   const wettkaempfe = new Map<string, Ergebnisliste.Wettkampf>();
   const wertungen = new Map<number, Wertung>();
   const personen = new Map<number, Ergebnisliste.Person>();

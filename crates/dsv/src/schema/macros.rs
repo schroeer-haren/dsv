@@ -139,6 +139,14 @@ macro_rules! codes {
                 }
             }
 
+            /// Der Name in JSON; bei einem unbekannten Code der Code selbst.
+            pub(crate) fn json_name(&self) -> &str {
+                match self {
+                    $(Self::$variant => $json,)+
+                    Self::Unbekannt(code) => code,
+                }
+            }
+
             /// Der deutsche Klartext; bei einem unbekannten Code der Code selbst.
             pub fn label(&self) -> &str {
                 match self {
@@ -204,10 +212,10 @@ macro_rules! codes {
         impl serde::Serialize for $name {
             fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
                 match self {
-                    $(Self::$variant => serializer.serialize_str($json),)+
                     Self::Unbekannt(code) => {
                         serializer.collect_str(&format_args!("unbekannt:{code}"))
                     }
+                    known => serializer.serialize_str(known.json_name()),
                 }
             }
         }

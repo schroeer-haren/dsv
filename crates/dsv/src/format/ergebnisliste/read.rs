@@ -28,7 +28,7 @@ use crate::schema::ergebnisliste::{
     StaffelergebnisRow, StaffelpersonRow, StergebnisRow, StzwischenzeitRow, VeranstalterRow,
     VeranstaltungRow, VereinRow, WertungRow, WettkampfRow,
 };
-use crate::value::{Strecke, Wertungsklasse, Zeit};
+use crate::value::{Wertungsklasse, Zeit};
 
 /// Alle Zeilen, nach Element getrennt. Zeiten und Besetzung verweisen auf ein Ergebnis,
 /// Wertungen auf einen Wettkampf; die Datei darf sie davor nennen.

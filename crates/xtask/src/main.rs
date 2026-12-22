@@ -13,6 +13,7 @@ use std::fmt::Write as _;
 use std::path::Path;
 
 use dsv::ergebnisliste as erg;
+use dsv::wettkampfdefinitionsliste as def;
 use dsv::tooling::{CodeRow, Codes, LISTENARTEN, code_types};
 use ts_rs::{Config, TS};
 
@@ -68,6 +69,20 @@ fn types() -> String {
 
     declare::<dsv::DiagnosticCode>(&mut out);
     declare::<dsv::Loss>(&mut out);
+    declare::<dsv::ChangeKind>(&mut out);
+    declare::<dsv::Change>(&mut out);
+
+    declare::<dsv::Wettkampfdefinitionsliste>(&mut out);
+    out.push_str("export namespace Wettkampfdefinitionsliste {\n");
+    declare::<def::Schwimmhalle>(&mut out);
+    declare::<def::Meldeschluss>(&mut out);
+    declare::<def::Bankverbindung>(&mut out);
+    declare::<def::Nachweis>(&mut out);
+    declare::<def::Abschnitt>(&mut out);
+    declare::<def::Wettkampf>(&mut out);
+    declare::<def::Pflichtzeit>(&mut out);
+    declare::<def::Meldegeld>(&mut out);
+    out.push_str("}\n");
 
     declare::<erg::Ergebnisart>(&mut out);
     declare::<dsv::Ergebnisliste>(&mut out);

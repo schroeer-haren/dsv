@@ -21,6 +21,65 @@ use crate::schema::common::{
 use crate::schema::{Cell, Version};
 use crate::value::{Strecke, Wertungsklasse};
 
+/// Feldname im Modell zu einem Feld der Norm, für die Elemente mit gleicher Bedeutung in jeder
+/// Liste. `None` heißt: ein Verweis auf den Eintrag, zu dem die Zeile gehört, oder unbekannt.
+pub(crate) fn model_field(element: &str, field: &str) -> Option<&'static str> {
+    Some(match (element, field) {
+        ("ERZEUGER", "software") => "software",
+        ("ERZEUGER", "version") => "version",
+        ("ERZEUGER", "kontakt") => "kontakt",
+        ("VERANSTALTUNG", "veranstaltungsbezeichnung") => "bezeichnung",
+        ("VERANSTALTUNG", "veranstaltungsort") => "ort",
+        ("VERANSTALTUNG", "bahnlaenge") => "bahnlaenge",
+        ("VERANSTALTUNG", "zeitmessung") => "zeitmessung",
+        ("VERANSTALTER", _) => "veranstalter",
+        ("AUSRICHTER", "nameDesAusrichters") => "name",
+        ("AUSRICHTER", "name") => "kontakt.name",
+        ("AUSRICHTER", "strasse") => "kontakt.strasse",
+        ("AUSRICHTER", "plz") => "kontakt.plz",
+        ("AUSRICHTER", "ort") => "kontakt.ort",
+        ("AUSRICHTER", "land") => "kontakt.land",
+        ("AUSRICHTER", "telefon") => "kontakt.telefon",
+        ("AUSRICHTER", "fax") => "kontakt.fax",
+        ("AUSRICHTER", "email") => "kontakt.email",
+        ("ABSCHNITT", "abschnittsnr") | ("WETTKAMPF", "wettkampfnr") => "nummer",
+        ("ABSCHNITT", "abschnittsdatum") => "datum",
+        ("ABSCHNITT", "anfangszeit") => "anfangszeit",
+        ("ABSCHNITT", "relativeAngabe") => "relativ",
+        ("WETTKAMPF", "wettkampfart") => "art",
+        ("WETTKAMPF", "abschnittsnr") => "abschnitt",
+        ("WETTKAMPF", "anzahlStarter") => "strecke.starter",
+        ("WETTKAMPF", "einzelstrecke") => "strecke.meter",
+        ("WETTKAMPF", "technik") => "technik",
+        ("WETTKAMPF", "ausuebung") => "ausuebung",
+        ("WETTKAMPF", "zuordnungBestenliste") => "bestenliste",
+        ("WETTKAMPF", "qualifikationswettkampfnr") => "qualifikation.nummer",
+        ("WETTKAMPF", "qualifikationswettkampfart") => "qualifikation.art",
+        ("WERTUNG", "wertungsId") => "id",
+        ("WERTUNG", "wertungsname") => "name",
+        ("WERTUNG" | "PFLICHTZEIT", "wertungsklasseTyp") => "klasse.typ",
+        ("WERTUNG" | "PFLICHTZEIT", "mindestJgAk") => "klasse.von",
+        ("WERTUNG" | "PFLICHTZEIT", "maximalJgAk") => "klasse.bis",
+        ("WETTKAMPF" | "WERTUNG" | "PFLICHTZEIT", "geschlecht") => "geschlecht",
+        _ => return None,
+    })
+}
+
+/// Feldnamen einer Anschrift.
+pub(crate) fn kontakt_field(field: &str) -> Option<&'static str> {
+    Some(match field {
+        "name" => "name",
+        "strasse" => "strasse",
+        "plz" => "plz",
+        "ort" => "ort",
+        "land" => "land",
+        "telefon" => "telefon",
+        "fax" => "fax",
+        "email" => "email",
+        _ => return None,
+    })
+}
+
 /// Zeilen eines Elements in der Reihenfolge der Datei.
 pub(crate) type Rows<'a, T> = Vec<(SourceRow<'a>, T)>;
 

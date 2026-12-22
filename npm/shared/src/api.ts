@@ -1,4 +1,4 @@
-import type { Ergebnisliste } from '../generated/types.js';
+import type { Change, Ergebnisliste, Wettkampfdefinitionsliste } from '../generated/types.js';
 import { call, toBytes } from './bridge.js';
 import { DsvError } from './errors.js';
 import type { Diagnostic } from './errors.js';
@@ -12,6 +12,7 @@ export type Language = 'de' | 'en';
 
 /** Die Modelle nach ihrem Namen. */
 export interface Modelle {
+  Wettkampfdefinitionsliste: Wettkampfdefinitionsliste;
   Ergebnisliste: Ergebnisliste;
 }
 /** Eine Liste beliebiger Art, unterscheidbar über `listenart`. */
@@ -91,6 +92,32 @@ export function check(liste: Input<Liste>, options: CheckOptions): Diagnostic[] 
  */
 export function write(liste: Input<Liste>, options: WriteOptions): DsvFile {
   return call((bridge) => bridge.write(stringify(liste), stringify(options)));
+}
+
+/** Ein umgewandeltes Modell und was sich dabei geändert hat. */
+export interface Conversion<L extends Liste = Liste> {
+  /** Das Modell für die andere Version. */
+  liste: L;
+  /** Alles, was sich geändert hat oder noch offen ist. */
+  changes: Change[];
+}
+
+/** Das Modell zu einer Listenart. */
+type ModellZu<Listenart> = {
+  [M in keyof Modelle]: Listenart extends Modelle[M]['listenart'] ? Modelle[M] : never;
+}[keyof Modelle];
+
+/**
+ * Bereitet ein Modell für eine andere Version vor und nennt jede Änderung.
+ *
+ * Geraten wird nichts: Was die Zielversion verlangt oder nicht ausdrücken kann, bleibt offen und
+ * steht als `input-needed` unter `changes`. `write` lehnt das Modell ab, bis es behoben ist.
+ */
+export function convert<L extends Input<Liste>>(
+  liste: L,
+  options: { version: Version },
+): Conversion<ModellZu<L['listenart']>> {
+  return call((bridge) => bridge.convert(stringify(liste), stringify(options)));
 }
 
 /** Eine Zeile einer Datei. */

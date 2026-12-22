@@ -34,6 +34,7 @@ extern crate std;
 mod schema;
 mod api;
 mod check;
+mod convert;
 mod diagnostic;
 mod document;
 mod file;
@@ -47,12 +48,13 @@ pub mod tooling;
 mod value;
 
 pub use api::{Liste, Model, Reading, WriteOptions, check, read, read_as, write};
+pub use convert::{Change, ChangeKind, Conversion, convert};
 pub use diagnostic::{Diagnostic, DiagnosticCode, Language, Loss, ReadError, Severity, WriteError};
 pub use document::{Document, EditError, Element, FieldEdit, Line, LineKind};
 pub use file::DsvFile;
 pub use model::{
     Ausrichter, Ergebnisliste, Erzeuger, Kontakt, Qualifikation, Veranstaltung, Wertung,
-    WettkampfKey, ergebnisliste,
+    WettkampfKey, Wettkampfdefinitionsliste, ergebnisliste, wettkampfdefinitionsliste,
 };
 pub use schema::codes::{
     Ausuebung, Bahnlaenge, Bestenliste, Enm, Geschlecht, Kampfrichtergruppe, Kampfrichterposition,

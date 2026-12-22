@@ -1,0 +1,483 @@
+//! Ausschreibungen: Rundreise über alle Fixtures, Verluste, Regeln und der Wechsel der Version.
+
+// Clippy erkennt nur Funktionen mit `#[test]` als Test, nicht ihre Helfer.
+#![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
+
+use std::path::Path;
+
+use dsv::wettkampfdefinitionsliste::{Meldegeld, Pflichtzeit};
+use dsv::{
+    Altersklasse, Betrag, ChangeKind, Datum, DiagnosticCode, Geschlecht, Listenart, Meldegeldtyp,
+    Reading, Severity, Version, Wertungsklasse, Wettkampfart, Wettkampfdefinitionsliste,
+    WettkampfKey, Zeit,
+};
+use proptest::prelude::*;
+
+const VOLL: &str = include_str!("../../../test/fixtures/synth/ausschreibung.dsv8");
+const LASTSCHRIFT: &str = include_str!("../../../test/fixtures/synth/lastschrift-dsv8.dsv8");
+const DSV7: &str = include_str!("../../../test/fixtures/synth/bankverbindung-dsv7.dsv7");
+const DELTA: &str =
+    include_str!("../../../test/fixtures/synth/delta-wettkampfdefinitionsliste-dsv8.dsv8");
+
+fn read(text: &str) -> Reading<Wettkampfdefinitionsliste> {
+    dsv::read_as(text).unwrap()
+}
+
+/// Die Befunde einer Schwere beim Schreiben, als Code und Pfad.
+fn written(
+    liste: &Wettkampfdefinitionsliste,
+    version: Version,
+    severity: Severity,
+) -> Vec<(DiagnosticCode, String)> {
+    dsv::check(liste, version)
+        .into_iter()
+        .filter(|d| d.severity == severity)
+        .map(|d| (d.code, d.path.unwrap_or_default()))
+        .collect()
+}
+
+/// Lesen, Schreiben, Lesen ergibt dasselbe Modell, für jede echte und jede synthetische Datei.
+/// Wer sich nicht schreiben lässt, verstößt gegen die Norm; die Gründe stehen in der Ausgabe.
+#[test]
+fn rundreise_ueber_alle_fixtures() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../test/fixtures");
+    let mut geschrieben = [0, 0];
+    let mut abgelehnt = Vec::new();
+    for (index, folder) in ["real", "synth"].into_iter().enumerate() {
+        let mut files: Vec<_> =
+            std::fs::read_dir(root.join(folder)).unwrap().map(|e| e.unwrap().path()).collect();
+        files.sort();
+        for path in files.iter().filter(|p| p.extension().is_some_and(|e| e != "md")) {
+            let bytes = std::fs::read(path).unwrap();
+            let Ok(gelesen) = dsv::read_as::<Wettkampfdefinitionsliste>(&bytes) else { continue };
+            let name = path.file_name().unwrap().to_string_lossy().into_owned();
+            match dsv::write(&gelesen.liste, gelesen.version) {
+                Ok(file) => {
+                    let wieder = read(file.text());
+                    assert_eq!(wieder.liste, gelesen.liste, "{name}");
+                    assert!(!wieder.has_errors(), "{name}: {:?}", wieder.diagnostics);
+                    geschrieben[index] += 1;
+                }
+                Err(error) => {
+                    let mut gruende: Vec<_> = error
+                        .diagnostics()
+                        .iter()
+                        .filter(|d| d.severity == Severity::Error)
+                        .map(|d| {
+                            let place = [d.element.as_deref(), d.field.as_deref()];
+                            let place: Vec<_> = place.into_iter().flatten().collect();
+                            format!("{} {}", d.code, place.join("."))
+                        })
+                        .collect();
+                    gruende.sort();
+                    gruende.dedup();
+                    abgelehnt.push(format!("{folder}/{name}: {}", gruende.join(", ")));
+                }
+            }
+        }
+    }
+    println!("{geschrieben:?} geschrieben, abgelehnt:\n{}", abgelehnt.join("\n"));
+    let echte = abgelehnt.iter().filter(|line| line.starts_with("real/")).count();
+    assert_eq!(geschrieben[0] + echte, 31);
+    // Von den synthetischen nur die absichtlich ungültigen.
+    assert!(
+        abgelehnt.iter().filter(|line| line.starts_with("synth/")).all(|l| l.contains("verstoss")),
+        "{abgelehnt:?}"
+    );
+}
+
+#[test]
+fn vollstaendige_ausschreibung() {
+    let gelesen = read(VOLL);
+    assert_eq!(gelesen.diagnostics, []);
+    let liste = &gelesen.liste;
+
+    // Zahlen sind Zahlen; was mit einer Null beginnen kann, bleibt Text.
+    let halle = liste.schwimmhalle.as_ref().unwrap();
+    assert_eq!((halle.plz.as_deref(), halle.telefon.as_deref()), (Some("01067"), Some("0351 1")));
+    let staffel = &liste.wettkaempfe[1];
+    assert_eq!((staffel.strecke.starter, staffel.strecke.meter), (Some(4), 50));
+
+    let nachweis = liste.nachweis.as_ref().unwrap();
+    assert_eq!((nachweis.von, nachweis.bis), (Datum::new(2026, 1, 1), Datum::new(2026, 12, 31)));
+    assert!(liste.abschnitte[1].relativ);
+    assert_eq!(liste.abschnitte[1].kampfrichtersitzung.unwrap().to_string(), "00:15");
+    assert_eq!(liste.lastschrift, None);
+    assert_eq!(read(LASTSCHRIFT).liste.lastschrift, Some(true));
+
+    let mut pflichtzeit =
+        Pflichtzeit::new(Wertungsklasse::jahrgang(2010, 2011), "1:20,50".parse().unwrap());
+    pflichtzeit.geschlecht = Some(Geschlecht::Weiblich);
+    assert_eq!(liste.wettkaempfe[0].pflichtzeiten[1], pflichtzeit);
+    assert_eq!(liste.wettkaempfe[0].pflichtzeiten[0].geschlecht, None);
+    assert_eq!(liste.meldegelder[3], Meldegeld::fuer_wettkampf(101, Betrag::from_cents(700)));
+
+    let datei = dsv::write(liste, Version::Dsv8).unwrap();
+    assert_eq!(datei.name(), "2027-01-10-Musterst-Wk.DSV8");
+    let (_, ohne_kommentar) = VOLL.split_once("\r\n").unwrap();
+    assert_eq!(datei.text(), ohne_kommentar);
+}
+
+#[test]
+fn nachschlagen() {
+    let liste = read(VOLL).liste;
+    let index = liste.index();
+    let finale = index.wettkampf(&WettkampfKey::new(101, Wettkampfart::Finale)).unwrap();
+    assert_eq!((finale.nummer, finale.abschnitt), (101, 2));
+    assert!(index.wettkampf(&WettkampfKey::new(101, Wettkampfart::Vorlauf)).is_none());
+    let (wettkampf, wertung) = index.wertung(4).unwrap();
+    assert_eq!((wettkampf.nummer, wertung.name.as_str()), (2, "Masters-Staffel 100+"));
+    let nummern: Vec<_> = index.wettkaempfe(1).iter().map(|w| w.nummer).collect();
+    assert_eq!(nummern, [1, 2, 3]);
+    assert!(index.wettkaempfe(3).is_empty());
+    assert!(index.abschnitt(2).unwrap().relativ);
+    assert!(index.abschnitt(3).is_none());
+}
+
+/// Jedes Feld einmal verfälscht und einmal geleert: Entweder verweigert `write`, oder der Text
+/// steht wieder da, oder das Feld darf leer sein.
+#[test]
+fn kein_feld_geht_still_verloren() {
+    for original in [VOLL, LASTSCHRIFT, DSV7] {
+        let lines: Vec<&str> = original.lines().collect();
+        for (number, line) in lines.iter().enumerate().skip(2) {
+            let Some((name, fields)) = line.split_once(':') else { continue };
+            let fields: Vec<&str> = fields.strip_suffix(';').unwrap().split(';').collect();
+            for position in 0..fields.len() {
+                for value in ["§§§", ""] {
+                    let mut fields = fields.clone();
+                    fields[position] = value;
+                    let changed = format!("{name}:{};", fields.join(";"));
+                    let mut lines = lines.clone();
+                    lines[number] = &changed;
+                    let gelesen = read(&lines.join("\r\n"));
+                    let geschrieben = dsv::write(&gelesen.liste, gelesen.version);
+                    let Ok(datei) = geschrieben else {
+                        // „§§§“ als Ort ergibt erst beim Schreiben keinen Dateinamen.
+                        assert!(name == "VERANSTALTUNG" || gelesen.has_errors(), "{changed}");
+                        continue;
+                    };
+                    if value.is_empty() {
+                        assert!(gelesen.is_complete() && !gelesen.has_errors(), "{changed}");
+                        assert_eq!(read(datei.text()).liste, gelesen.liste, "{changed}");
+                    } else {
+                        assert!(datei.text().contains(value), "{changed}");
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Dieselbe Bedeutung in jeder Zeilenfolge: Eine Datei nennt Wertungen auch vor Wettkämpfen.
+#[test]
+fn reihenfolge_der_zeilen_ist_ohne_belang() {
+    let mut lines: Vec<&str> = VOLL.lines().collect();
+    let end = lines.len() - 1;
+    let start = lines.iter().position(|line| line.starts_with("WETTKAMPF")).unwrap();
+    let wertungen = lines.iter().position(|line| line.starts_with("WERTUNG")).unwrap();
+    lines[start..end].rotate_left(wertungen - start);
+    let gelesen = read(&lines.join("\r\n"));
+    assert!(gelesen.is_complete() && !gelesen.has_errors());
+    assert_eq!(gelesen.liste, read(VOLL).liste);
+}
+
+#[test]
+fn verluste_nennen_ihre_stelle() {
+    let text = VOLL
+        .replace("MELDEGELD:Einzelmeldegeld;5,00;", "MELDEGELD:Einzelmeldegeld;5.00;")
+        .replace("NACHWEIS:01.01.2026;", "NACHWEIS:1.1.26;")
+        .replace("WERTUNG:3;E;5;", "WERTUNG:9;E;5;");
+    let gelesen = read(&text);
+    let losses: Vec<_> = gelesen
+        .liste
+        .losses
+        .iter()
+        .map(|loss| (loss.element.as_str(), loss.field.as_deref(), loss.path.as_deref()))
+        .collect();
+    assert_eq!(losses.len(), 3, "{losses:?}");
+    assert!(losses.contains(&("NACHWEIS", Some("nachweisVon"), Some("nachweis.von"))));
+    assert!(losses.contains(&("MELDEGELD", None, None)));
+    assert!(losses.contains(&("WERTUNG", None, None)));
+    assert_eq!(gelesen.liste.meldegelder.len(), read(VOLL).liste.meldegelder.len() - 1);
+    assert!(dsv::write(&gelesen.liste, Version::Dsv8).is_err());
+}
+
+#[test]
+fn regeln_des_modells() {
+    let original = read(VOLL).liste;
+    assert_eq!(written(&original, Version::Dsv8, Severity::Error), []);
+    let errors = |change: &dyn Fn(&mut Wettkampfdefinitionsliste)| {
+        let mut liste = original.clone();
+        change(&mut liste);
+        written(&liste, Version::Dsv8, Severity::Error)
+    };
+    let invalid = |path: &str| [(DiagnosticCode::InvalidValue, path.to_owned())];
+
+    let nachweis = errors(&|l| l.nachweis.as_mut().unwrap().bis = Datum::new(2025, 12, 31));
+    assert_eq!(nachweis, invalid("nachweis.bis"));
+
+    // Masters stehen bei Staffeln mit Pluszeichen, einzeln ohne.
+    let einzeln = Wertungsklasse::Altersklasse {
+        von: Some(Altersklasse::Masters(100)),
+        bis: Some(Altersklasse::Masters(119)),
+    };
+    let found = errors(&|l| l.wettkaempfe[1].wertungen[0].klasse = einzeln.clone());
+    let path = |field| format!("wettkaempfe[1].wertungen[0].klasse.{field}");
+    let code = DiagnosticCode::InvalidValue;
+    assert_eq!(found, [(code, path("von")), (code, path("bis"))]);
+    let staffel = Wertungsklasse::Altersklasse {
+        von: Some(Altersklasse::MastersStaffel(80)),
+        bis: Some(Altersklasse::MastersStaffel(80)),
+    };
+    let found = errors(&|l| l.wettkaempfe[0].pflichtzeiten[0].klasse = staffel.clone());
+    assert_eq!(found, invalid("wettkaempfe[0].pflichtzeiten[0].klasse.von"));
+
+    // Beim Lesen sind es Warnungen, und nichts geht verloren.
+    let gelesen = read(&VOLL.replace("NACHWEIS:01.01.2026;", "NACHWEIS:01.01.2027;"));
+    assert!(gelesen.is_complete() && !gelesen.has_errors());
+    assert_eq!(gelesen.diagnostics[0].severity, Severity::Warning);
+    assert_eq!(gelesen.diagnostics[0].path.as_deref(), Some("nachweis.bis"));
+
+    // Vertauschte Jahrgänge sind in echten Dateien häufig: ein Hinweis für alle zusammen.
+    let mut liste = original.clone();
+    for wettkampf in &mut liste.wettkaempfe {
+        for wertung in &mut wettkampf.wertungen {
+            wertung.klasse = Wertungsklasse::jahrgang(2013, 2012);
+        }
+    }
+    let hinweise = written(&liste, Version::Dsv8, Severity::Info);
+    let path = "wettkaempfe[0].wertungen[0].klasse.von".to_owned();
+    assert_eq!(hinweise, [(DiagnosticCode::ImplausibleValue, path)]);
+
+    let mut liste = original;
+    liste.wettkaempfe[1].strecke.starter = None;
+    liste.wettkaempfe[1].wertungen.clear();
+    let warnungen = written(&liste, Version::Dsv8, Severity::Warning);
+    let path = "wettkaempfe[1].strecke.starter".to_owned();
+    assert_eq!(warnungen, [(DiagnosticCode::ConditionalFieldRequired, path)]);
+}
+
+/// Was die Norm verlangt, verlangt auch `write`, mit einem Befund je Angabe.
+#[test]
+fn pflichtangaben() {
+    let voll = read(VOLL).liste;
+    let mut liste = Wettkampfdefinitionsliste::new(
+        voll.erzeuger.clone(),
+        voll.veranstaltung.clone(),
+        voll.veranstalter.clone(),
+    );
+    let fehlt = |liste: &Wettkampfdefinitionsliste| -> Vec<String> {
+        let error = dsv::write(liste, Version::Dsv8).unwrap_err();
+        let missing =
+            error.diagnostics().iter().filter(|d| d.code == DiagnosticCode::MissingElement);
+        missing.filter_map(|d| d.element.clone()).collect()
+    };
+    let mut expected = vec![
+        "VERANSTALTUNGSORT",
+        "AUSRICHTER",
+        "MELDEADRESSE",
+        "MELDESCHLUSS",
+        "ABSCHNITT",
+        "WETTKAMPF",
+        "WERTUNG",
+        "MELDEGELD",
+    ];
+    assert_eq!(fehlt(&liste), expected);
+    liste.schwimmhalle = voll.schwimmhalle;
+    expected.remove(0);
+    assert_eq!(fehlt(&liste), expected);
+}
+
+#[test]
+fn nach_dsv8() {
+    let alt = read(DSV7).liste;
+    // Ohne Umwandlung ginge die Pauschale nie still mit anderer Bedeutung hinaus.
+    assert!(
+        written(&alt, Version::Dsv8, Severity::Error)
+            .contains(&(DiagnosticCode::NotInVersion, "meldegelder[0].art".to_owned()))
+    );
+
+    let mut neu = dsv::convert(alt.clone(), Version::Dsv8);
+    let changes: Vec<_> = neu.changes.iter().map(|c| (c.kind, c.path.as_str())).collect();
+    assert_eq!(
+        changes,
+        [
+            (ChangeKind::MeaningChanged, "meldegelder[0].art"),
+            (ChangeKind::InputNeeded, "bankverbindung.kontoinhaber"),
+        ]
+    );
+    assert_eq!(neu.changes[0].before.as_deref(), Some("pauschale-je-meldung"));
+    assert_eq!(neu.changes[0].after.as_deref(), Some("pauschale-je-verein"));
+    assert_eq!(neu.liste.meldegelder[0].betrag, alt.meldegelder[0].betrag);
+
+    neu.liste.bankverbindung.as_mut().unwrap().kontoinhaber = Some("SV Musterstadt".into());
+    let datei = dsv::write(&neu.liste, Version::Dsv8).unwrap();
+    assert_eq!(read(datei.text()).liste, neu.liste);
+    // Ein zweites Mal gibt es nichts mehr zu tun.
+    let wieder = dsv::convert(neu.liste.clone(), Version::Dsv8);
+    assert_eq!((wieder.liste, wieder.changes), (neu.liste, vec![]));
+}
+
+#[test]
+fn nach_dsv7() {
+    let neu = dsv::convert(read(VOLL).liste, Version::Dsv7);
+    let changes: Vec<_> = neu
+        .changes
+        .iter()
+        .map(|c| (c.kind, c.path.as_str(), c.before.as_deref()))
+        .collect();
+    assert_eq!(
+        changes,
+        [
+            (ChangeKind::MeaningChanged, "meldegelder[0].art", Some("pauschale-je-verein")),
+            (ChangeKind::Dropped, "bankverbindung.kontoinhaber", Some("SV Musterstadt")),
+            (ChangeKind::InputNeeded, "wettkaempfe[2].ausuebung", None),
+            (ChangeKind::InputNeeded, "wettkaempfe[2].geschlecht", None),
+            (ChangeKind::InputNeeded, "meldegelder[5].art", None),
+            (ChangeKind::InputNeeded, "meldegelder[6].art", None),
+        ]
+    );
+    assert_eq!(neu.liste.meldegelder[0].art, Meldegeldtyp::PauschaleJeMeldung);
+
+    let neu = dsv::convert(read(LASTSCHRIFT).liste, Version::Dsv7);
+    let lastschrift = neu.changes.iter().find(|c| c.path == "lastschrift").unwrap();
+    assert_eq!(
+        (lastschrift.kind, lastschrift.before.as_deref()),
+        (ChangeKind::Dropped, Some("true"))
+    );
+    assert_eq!(neu.liste.lastschrift, None);
+    assert!(dsv::write(&neu.liste, Version::Dsv7).is_ok());
+}
+
+/// Was `convert` als offen nennt, sind genau die Stellen, an denen `write` die Version
+/// beanstandet, in jeder Liste.
+#[test]
+fn umwandlung_nennt_alles_was_nicht_passt() {
+    let ergebnisse = include_str!("../../../test/fixtures/synth/vereinsergebnis.dsv8");
+    for text in [VOLL, LASTSCHRIFT, DELTA, DSV7, ergebnisse] {
+        for version in [Version::Dsv7, Version::Dsv8] {
+            let gelesen = dsv::read(text).unwrap();
+            let listenart = gelesen.liste.listenart();
+            let neu = dsv::convert(gelesen.liste, version);
+            assert_eq!(neu.liste.listenart(), listenart);
+            let offen: Vec<_> = neu
+                .changes
+                .iter()
+                .filter(|c| c.kind == ChangeKind::InputNeeded)
+                .map(|c| c.path.clone())
+                .collect();
+            let mut beanstandet: Vec<_> = dsv::check(&neu.liste, version)
+                .into_iter()
+                .filter(|d| {
+                    d.code == DiagnosticCode::NotInVersion
+                        || d.field.as_deref() == Some("kontoinhaber")
+                })
+                .filter_map(|d| d.path)
+                .collect();
+            beanstandet.dedup();
+            assert_eq!(offen, beanstandet, "{listenart} {version}");
+        }
+    }
+}
+
+/// Verluste wandern mit, sonst ließe sich das Verlorene nach der Umwandlung schreiben.
+#[test]
+fn umwandlung_behaelt_verluste() {
+    let gelesen = read(&DSV7.replace("ABSCHNITT:1;15.03.2026;", "ABSCHNITT:1;15.3.26;"));
+    assert_eq!(gelesen.liste.losses.len(), 1);
+    let neu = dsv::convert(gelesen.liste.clone(), Version::Dsv8);
+    assert_eq!(neu.liste.losses, gelesen.liste.losses);
+}
+
+#[cfg(feature = "serde")]
+#[test]
+fn json_ergibt_dasselbe_modell() {
+    for text in [VOLL, LASTSCHRIFT, DSV7] {
+        let liste = read(text).liste;
+        let json = serde_json::to_value(&liste).unwrap();
+        assert_eq!(json["listenart"], "Wettkampfdefinitionsliste");
+        assert_eq!(serde_json::from_value::<Wettkampfdefinitionsliste>(json).unwrap(), liste);
+    }
+    // Beide Pauschalen schreiben sich gleich; in JSON bleiben sie zwei.
+    let mut liste = read(DSV7).liste;
+    for (art, name) in [
+        (Meldegeldtyp::PauschaleJeMeldung, "pauschale-je-meldung"),
+        (Meldegeldtyp::PauschaleJeVerein, "pauschale-je-verein"),
+    ] {
+        liste.meldegelder[0].art = art;
+        let json = serde_json::to_value(&liste).unwrap();
+        assert_eq!(json["meldegelder"][0]["art"], name);
+        assert_eq!(serde_json::from_value::<Wettkampfdefinitionsliste>(json).unwrap(), liste);
+    }
+}
+
+/// Werte, die an anderer Stelle gültig wären, und solche, die nirgends passen.
+const WERTE: [&str; 26] = [
+    "", "0", "1", "2", "9999", "X", "E", "V", "Z", "AK", "JG", "25", "100+", "J", "N", "2010",
+    "24:00", "00:00:00,00", "0,00", "31.12.2026", "GER", "a:b", "(* x *)", "Wkmeldegeld",
+    "MELDEGELDPAUSCHALE", " ",
+];
+
+proptest! {
+    #![proptest_config(ProptestConfig {
+        cases: 4000,
+        failure_persistence: None,
+        ..ProptestConfig::default()
+    })]
+
+    /// Zufällig veränderte Dateien: Was sich schreiben lässt, liest sich ohne Fehler und
+    /// vollständig zurück, mit demselben Modell.
+    #[test]
+    fn veraenderte_dateien_verlieren_nichts_still(
+        edits in prop::collection::vec(
+            (
+                any::<prop::sample::Index>(),
+                any::<prop::sample::Index>(),
+                prop::sample::select(WERTE.to_vec()),
+            ),
+            1..4,
+        ),
+        weg in prop::option::weighted(0.3, any::<prop::sample::Index>()),
+        doppelt in prop::option::weighted(0.3, any::<prop::sample::Index>()),
+        version in prop::sample::select(vec!["7", "8"]),
+    ) {
+        let text = VOLL.replace("liste;8;", &format!("liste;{version};"));
+        let mut lines: Vec<String> = text.lines().map(str::to_owned).collect();
+        for (line, field, value) in edits {
+            let line = 2 + line.index(lines.len() - 3);
+            let (name, fields) = lines[line].split_once(':').unwrap();
+            let mut fields: Vec<_> = fields.split(';').collect();
+            let field = field.index(fields.len() - 1);
+            fields[field] = value;
+            lines[line] = format!("{name}:{}", fields.join(";"));
+        }
+        if let Some(line) = doppelt {
+            let line = 2 + line.index(lines.len() - 3);
+            lines.insert(line, lines[line].clone());
+        }
+        if let Some(line) = weg {
+            lines.remove(2 + line.index(lines.len() - 3));
+        }
+        let gelesen = read(&lines.join("\r\n"));
+        // Ein Verlust steht immer auch als Befund da.
+        prop_assert!(gelesen.is_complete() || !gelesen.diagnostics.is_empty());
+        if let Ok(datei) = dsv::write(&gelesen.liste, gelesen.version) {
+            prop_assert!(gelesen.is_complete());
+            let wieder = read(datei.text());
+            prop_assert!(!wieder.has_errors(), "{:?}", wieder.diagnostics);
+            prop_assert_eq!(wieder.liste, gelesen.liste);
+        }
+    }
+}
+
+/// Eine Zeit von null Sekunden ist eine Angabe und kein Fehlen.
+#[test]
+fn null_als_pflichtzeit_bleibt_stehen() {
+    let mut liste = read(VOLL).liste;
+    liste.wettkaempfe[0].pflichtzeiten[0].zeit = Zeit::from_hundredths(0).unwrap();
+    let datei = dsv::write(&liste, Version::Dsv8).unwrap();
+    let wieder = dsv::read(datei.text()).unwrap().liste;
+    assert_eq!(wieder.listenart(), Listenart::Wettkampfdefinitionsliste);
+    assert_eq!(read(datei.text()).liste, liste);
+}

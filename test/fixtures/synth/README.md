@@ -47,6 +47,7 @@ vorkommt, und dass jedes optionale Delta-Feld zusätzlich einmal leer steht.
 
 | Datei | Deckt ab |
 | --- | --- |
+| `ausschreibung.dsv8` | vollständige Ausschreibung ohne Mängel, jedes Element außer `LASTSCHRIFT` |
 | `nachweis.dsv7` | Element `NACHWEIS` — kommt in keiner echten Datei vor |
 | `lastschrift-dsv8.dsv8` | Element `LASTSCHRIFT` — DSV8-Neuheit |
 | `bankverbindung-dsv8.dsv8` | `BANKVERBINDUNG.kontoinhaber` — DSV8-Neuheit |

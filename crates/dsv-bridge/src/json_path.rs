@@ -8,14 +8,16 @@ use std::fmt::Write;
 
 /// Felder des Modells, die Listen sind. Jede andere Liste im JSON ist ein Irrtum: `serde`
 /// nähme sie als Struktur an, deren Felder der Reihe nach dastehen.
-const LIST_FIELDS: [&[u8]; 14] = [
+const LIST_FIELDS: [&[u8]; 16] = [
     b"abloesen",
     b"abschnitte",
     b"besetzung",
     b"kampfgericht",
     b"losses",
+    b"meldegelder",
     b"nationen",
     b"personen",
+    b"pflichtzeiten",
     b"platzierungen",
     b"staffeln",
     b"starts",

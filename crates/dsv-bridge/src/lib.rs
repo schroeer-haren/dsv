@@ -11,8 +11,8 @@ mod json_path;
 use std::collections::BTreeMap;
 
 use dsv::{
-    Diagnostic, Document, EditError, Ergebnisliste, FieldEdit, Language, LineKind, Model,
-    ReadError, Reading, Version, WriteError, WriteOptions,
+    Change, Diagnostic, Document, EditError, Ergebnisliste, FieldEdit, Language, LineKind, Liste,
+    Model, ReadError, Reading, Version, Wettkampfdefinitionsliste, WriteError, WriteOptions,
 };
 use serde::{Deserialize, Serialize};
 
@@ -24,6 +24,9 @@ pub fn read(data: &[u8], options: &str) -> String {
         let language = language.into();
         match expect {
             None => reading(dsv::read(data), language),
+            Some(Expect::Wettkampfdefinitionsliste) => {
+                reading(dsv::read_as::<Wettkampfdefinitionsliste>(data), language)
+            }
             Some(Expect::Ergebnisliste) => reading(dsv::read_as::<Ergebnisliste>(data), language),
         }
     })
@@ -57,6 +60,16 @@ pub fn write(liste: &str, options: &str) -> String {
             text: file.text(),
             diagnostics: Entry::list(file.diagnostics(), language),
         }))
+    })
+}
+
+/// Bereitet ein Modell für eine andere Version vor. `options`: `{ version }`.
+#[must_use]
+pub fn convert(liste: &str, options: &str) -> String {
+    respond(|| {
+        let options: WriteInput = parse("options", options)?;
+        let conversion = dsv::convert(model(liste)?, options.version()?);
+        Ok(ok(&ConversionOutput { liste: conversion.liste, changes: conversion.changes }))
     })
 }
 
@@ -108,6 +121,7 @@ struct ReadInput {
 
 #[derive(Deserialize)]
 enum Expect {
+    Wettkampfdefinitionsliste,
     Ergebnisliste,
 }
 
@@ -172,6 +186,12 @@ struct FileOutput<'a> {
     name: &'a str,
     text: &'a str,
     diagnostics: Vec<Entry>,
+}
+
+#[derive(Serialize)]
+struct ConversionOutput {
+    liste: Liste,
+    changes: Vec<Change>,
 }
 
 /// Ein Befund mit seinem Text in der gewünschten Sprache.
@@ -318,13 +338,28 @@ impl Failure {
     }
 }
 
+/// Welche Liste ein Modell beschreibt.
+#[derive(Deserialize)]
+struct Kopf {
+    listenart: Option<String>,
+}
+
 /// Liest ein Modell. Eine Liste, wo ein Objekt stehen muss, weist es ab.
-fn model(json: &str) -> Result<Ergebnisliste, Failure> {
+fn model(json: &str) -> Result<Liste, Failure> {
     if let Some(path) = json_path::misplaced_list(json) {
         let path = if path.is_empty() { "liste" } else { &path };
         return Err(Failure::input(path, "expected an object, found a list"));
     }
-    parse("liste", json)
+    let Kopf { listenart } = parse("liste", json)?;
+    match listenart.as_deref() {
+        Some("Wettkampfdefinitionsliste") => {
+            parse("liste", json).map(Liste::Wettkampfdefinitionsliste)
+        }
+        Some("Wettkampfergebnisliste" | "Vereinsergebnisliste") => {
+            parse("liste", json).map(Liste::Ergebnisliste)
+        }
+        _ => Err(Failure::input("listenart", "expected the name of a kind of list")),
+    }
 }
 
 /// Liest eine Eingabe; ein Fehler nennt die Stelle, etwa `personen[3].jahrgang`.
@@ -392,6 +427,48 @@ mod tests {
         let antwort = json(&read(b"", r#"{"language":"de"}"#));
         assert_eq!(antwort["error"]["message"], "Die Datei ist leer.");
         assert_eq!(json(&write("{}", r#"{"version":6}"#))["error"]["code"], "invalid-input");
+    }
+
+    /// Beide Pauschalen schreiben sich gleich. In JSON behalten sie ihre Bedeutung.
+    #[test]
+    fn pauschale_uebersteht_json_und_umwandlung() {
+        let datei = include_bytes!("../../../test/fixtures/synth/bankverbindung-dsv7.dsv7");
+        let gelesen = json(&read(datei, r#"{"expect":"Wettkampfdefinitionsliste"}"#));
+        let liste = &gelesen["ok"]["liste"];
+        assert_eq!(liste["listenart"], "Wettkampfdefinitionsliste");
+        assert_eq!(liste["meldegelder"][0]["art"], "pauschale-je-meldung");
+        let geschrieben = json(&write(&liste.to_string(), r#"{"version":7}"#));
+        let text = geschrieben["ok"]["text"].as_str().unwrap();
+        assert_eq!(json(&read(text.as_bytes(), "{}"))["ok"]["liste"], *liste);
+        let abgelehnt = json(&write(&liste.to_string(), r#"{"version":8}"#));
+        let befunde = abgelehnt["error"]["diagnostics"].as_array().unwrap();
+        assert!(befunde.iter().any(|b| {
+            b["code"] == "not-in-version" && b["path"] == "meldegelder[0].art"
+        }));
+
+        let neu = json(&convert(&liste.to_string(), r#"{"version":8}"#));
+        assert_eq!(neu["ok"]["liste"]["meldegelder"][0]["art"], "pauschale-je-verein");
+        assert_eq!(
+            neu["ok"]["changes"],
+            json(
+                r#"[{"kind":"meaning-changed","path":"meldegelder[0].art",
+                "before":"pauschale-je-meldung","after":"pauschale-je-verein"},
+                {"kind":"input-needed","path":"bankverbindung.kontoinhaber"}]"#
+            )
+        );
+        let mut neu = neu["ok"]["liste"].clone();
+        neu["bankverbindung"]["kontoinhaber"] = "SV Musterstadt".into();
+        let geschrieben = json(&write(&neu.to_string(), r#"{"version":8}"#));
+        let text = geschrieben["ok"]["text"].as_str().unwrap();
+        assert_eq!(json(&read(text.as_bytes(), "{}"))["ok"]["liste"], neu);
+    }
+
+    #[test]
+    fn unbekannte_listenart() {
+        for liste in ["{}", r#"{"listenart":"Meldung"}"#] {
+            let antwort = json(&write(liste, r#"{"version":8}"#));
+            assert_eq!(antwort["error"]["diagnostics"][0]["path"], "listenart");
+        }
     }
 
     #[test]

@@ -5,6 +5,9 @@
 //! Leser nie liefert und der Schreiber still umdeutet.
 #![no_main]
 
+#[path = "modell/ausschreibung.rs"]
+mod ausschreibung;
+
 use arbitrary::{Arbitrary, Result, Unstructured};
 use dsv::ergebnisliste::{
     Abloese, Abschnitt, Disqualifiziert, Ergebnisart, Kampfrichter, Person, Platzierung, Reaktion,
@@ -13,7 +16,7 @@ use dsv::ergebnisliste::{
 };
 use dsv::{
     Altersklasse, Ausrichter, Ausuebung, Bahnlaenge, Bestenliste, Datum, Enm, Ergebnisliste,
-    Erzeuger, Geschlecht, Kampfrichterposition, Kontakt, Nichtwertung, Qualifikation, Strecke,
+    Erzeuger, Geschlecht, Kampfrichterposition, Kontakt, Liste, Nichtwertung, Qualifikation, Strecke,
     Technik, Uhrzeit, Veranstaltung, Version, Wertung, Wertungsklasse, Wettkampfart, Zeit,
     Zeitmessung,
 };
@@ -21,14 +24,21 @@ use libfuzzer_sys::fuzz_target;
 use serde_json::Value;
 
 struct Eingabe {
-    liste: Ergebnisliste,
+    liste: Liste,
     version: Version,
 }
 
 impl<'a> Arbitrary<'a> for Eingabe {
     fn arbitrary(u: &mut Unstructured<'a>) -> Result<Self> {
         let version = if u.ratio(1, 3)? { Version::Dsv7 } else { Version::Dsv8 };
-        Ok(Self { liste: Bauer { u, version }.liste()?, version })
+        let ausschreibung = u.ratio(1, 3)?;
+        let mut bauer = Bauer { u, version };
+        let liste = if ausschreibung {
+            Liste::Wettkampfdefinitionsliste(bauer.ausschreibung()?)
+        } else {
+            Liste::Ergebnisliste(bauer.ergebnisliste()?)
+        };
+        Ok(Self { liste, version })
     }
 }
 
@@ -131,7 +141,7 @@ impl Bauer<'_, '_> {
         Ok(kontakt)
     }
 
-    fn liste(&mut self) -> Result<Ergebnisliste> {
+    fn ergebnisliste(&mut self) -> Result<Ergebnisliste> {
         let art = if self.u.arbitrary()? {
             Ergebnisart::Wettkampfergebnisliste
         } else {
@@ -345,8 +355,10 @@ const NULL_HEISST_NICHTS: [&str; 5] = ["dsvId", "kennzahl", "landesverband", "pl
 
 /// Das Modell als JSON, ohne Unterschiede, die nichts bedeuten: Leerraum um einen Text, ein
 /// leerer Text statt keinem und die Null, die in der Datei für „keine Angabe“ steht.
-fn bedeutung(liste: &mut Ergebnisliste) -> Value {
-    ordnen(liste);
+fn bedeutung(liste: &mut Liste) -> Value {
+    if let Liste::Ergebnisliste(liste) = liste {
+        ordnen(liste);
+    }
     let mut json = serde_json::to_value(&*liste).unwrap();
     vereinfachen(&mut json);
     json
@@ -398,7 +410,7 @@ fuzz_target!(|eingabe: Eingabe| {
     let Ok(datei) = dsv::write(&liste, version) else {
         return;
     };
-    let gelesen = dsv::read_as::<Ergebnisliste>(datei.text()).unwrap();
+    let gelesen = dsv::read(datei.text()).unwrap();
     assert!(!gelesen.has_errors(), "{:?}\n{}", gelesen.diagnostics, datei.text());
     assert!(gelesen.is_complete(), "{:?}\n{}", gelesen.liste.losses, datei.text());
 

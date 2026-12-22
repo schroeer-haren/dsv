@@ -7,6 +7,8 @@ import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 
 import {
+  Betrag,
+  convert,
   DsvDocument,
   gueltigeZeit,
   index,
@@ -14,11 +16,110 @@ import {
   Meldegeldtyp,
   read,
   Technik,
+  umfasst,
   write,
   Zeit,
 } from '@schroeer-haren/dsv';
 
 const datei = new URL('../../test/fixtures/synth/vereinsergebnis.dsv8', import.meta.url);
+
+const synth = (name: string): Promise<string> =>
+  readFile(new URL(name, datei), 'utf8');
+
+await test('9.3 Ausschreibung lesen', async () => {
+  const { liste: ausschreibung } = read(await synth('ausschreibung.dsv8'), {
+    expect: 'Wettkampfdefinitionsliste',
+  });
+  assert.deepEqual(ausschreibung.meldeschluss, { datum: '2027-01-03', uhrzeit: '18:00' });
+
+  // Was kann eine Schwimmerin des Jahrgangs 2012 schwimmen?
+  const zeilen: string[] = [];
+  for (const { nummer, strecke, technik, wertungen } of ausschreibung.wettkaempfe) {
+    const klassen = wertungen
+      .filter(({ geschlecht }) => geschlecht === 'weiblich' || geschlecht === 'gemischt')
+      .map(({ klasse }) => umfasst(klasse, 2012));
+
+    const passt = klassen.includes(true);
+    if (!passt && !klassen.includes(undefined)) continue;
+
+    const hinweis = passt ? 'passt' : 'Altersklasse bitte prüfen';
+    zeilen.push(`${String(nummer)}: ${String(strecke.meter)} m ${Technik.label(technik)}, ${hinweis}`);
+  }
+  assert.deepEqual(zeilen, [
+    '1: 100 m Freistil, passt',
+    '2: 50 m Lagen, Altersklasse bitte prüfen',
+    '101: 100 m Freistil, passt',
+  ]);
+
+  const nachschlag = index(ausschreibung);
+  assert.equal(nachschlag.wettkampf({ nummer: 101, art: 'finale' })?.abschnitt, 2);
+  assert.equal(nachschlag.wertung(4)?.wettkampf.strecke.starter, 4);
+  assert.deepEqual(
+    nachschlag.wettkaempfe(1).map(({ nummer }) => nummer),
+    [1, 2, 3],
+  );
+  assert.equal(nachschlag.abschnitt(2)?.relativ, true);
+  assert.equal(nachschlag.abschnitt(3), undefined);
+});
+
+await test('9.7 Von DSV7 zu DSV8', async () => {
+  const { liste: alt } = read(await synth('bankverbindung-dsv7.dsv7'), {
+    expect: 'Wettkampfdefinitionsliste',
+  });
+  const { liste: neu, changes } = convert(alt, { version: 8 });
+  assert.deepEqual(changes, [
+    {
+      kind: 'meaning-changed',
+      path: 'meldegelder[0].art',
+      before: 'pauschale-je-meldung',
+      after: 'pauschale-je-verein',
+    },
+    { kind: 'input-needed', path: 'bankverbindung.kontoinhaber' },
+  ]);
+  assert.throws(() => write(neu, { version: 8 }), isDsvError);
+
+  if (neu.bankverbindung) neu.bankverbindung.kontoinhaber = 'SV Musterstadt';
+  assert.match(write(neu, { version: 8 }).text, /^FORMAT:Wettkampfdefinitionsliste;8;/);
+});
+
+await test('Eine Ausschreibung von Hand bauen', () => {
+  const datei = write(
+    {
+      listenart: 'Wettkampfdefinitionsliste',
+      erzeuger: { software: 'Vereinsverwaltung', version: '3.2', kontakt: 'x@example.org' },
+      veranstaltung: {
+        bezeichnung: 'Vereinsmeisterschaft',
+        ort: 'Haren',
+        bahnlaenge: '25',
+        zeitmessung: 'handzeit',
+      },
+      schwimmhalle: { name: 'Hallenbad', ort: 'Haren', land: 'GER' },
+      veranstalter: 'SV Haren',
+      ausrichter: { name: 'SV Haren', kontakt: { name: 'Muster, Max', email: 'a@example.org' } },
+      meldeadresse: { name: 'Muster, Max', email: 'a@example.org' },
+      meldeschluss: { datum: '2027-01-03', uhrzeit: '18:00' },
+      abschnitte: [{ nummer: 1, datum: '2027-01-10', anfangszeit: '09:00', relativ: false }],
+      wettkaempfe: [
+        {
+          nummer: 1,
+          art: 'entscheidung',
+          abschnitt: 1,
+          strecke: { meter: 50 },
+          technik: 'freistil',
+          ausuebung: 'ganze-lage',
+          geschlecht: 'weiblich',
+          bestenliste: 'standard',
+          wertungen: [{ id: 1, klasse: { typ: 'offen' }, geschlecht: 'weiblich', name: 'Offen' }],
+        },
+      ],
+      meldegelder: [{ art: 'einzelmeldegeld', betrag: Betrag.parse('5,00') }],
+    },
+    { version: 8 },
+  );
+  assert.equal(datei.name, '2027-01-10-Haren-Wk.DSV8');
+  assert.deepEqual(datei.diagnostics, []);
+  assert.match(datei.text, /\r\nWETTKAMPF:1;E;1;;50;F;GL;W;SW;;;\r\n/);
+});
 
 await test('9.6 Ergebnisse lesen, Bestzeiten entnehmen', async () => {
   const { liste } = read(await readFile(datei), { expect: 'Ergebnisliste' });
@@ -121,9 +222,7 @@ await test('Codes, Zeiten und falsche Eingaben', async () => {
 });
 
 for (const [name, file] of [
-  ['9.3 Ausschreibung lesen (P6)', 'p6-ausschreibung.ts'],
   ['9.4 und 9.5 Vereinsmeldung schreiben und nachmelden (P5)', 'p5-vereinsmeldung.ts'],
-  ['9.7 Versionswechsel (P6)', 'p6-versionswechsel.ts'],
   ['9.8 Im Browser mit React (P8)', 'p8-react.tsx'],
 ] as const) {
   void test.todo(`${name}: tests/pending/${file}`);
