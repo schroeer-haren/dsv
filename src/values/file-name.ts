@@ -85,13 +85,19 @@ function shorten(name: string, max: number): string {
  * Buchstabe bleibt (`é` → `e`); alles Übrige, etwa `/`, `.` oder `&`, entfällt.
  * Der Name ist damit auf jedem Dateisystem zulässig.
  *
- * @throws {DsvWriteError} wenn das Datum nicht existiert, vom Ort oder Verein
+ * @throws {DsvWriteError} wenn das Datum nicht existiert oder vor 1900 liegt, vom Ort oder Verein
  * kein Zeichen übrig bleibt, der Verein bei einer Vereinsliste fehlt, die
  * laufende Nummer keine positive ganze Zahl ist oder DSV7 gepackt werden soll.
  */
 export function buildDsvFileName(options: DsvFileNameOptions): string {
   const { listenart, version, letzterAbschnitt, laufendeNummer } = options;
 
+  requireEncodable(
+    letzterAbschnitt.year >= 1900,
+    'file name',
+    letzterAbschnitt,
+    'a year from 1900 on',
+  );
   const [day, month, year] = encodeDatum(letzterAbschnitt).split('.');
 
   const ort = shorten(options.ort, MAX_ORT);
@@ -119,7 +125,8 @@ export function buildDsvFileName(options: DsvFileNameOptions): string {
 
   parts.push(ZUSATZ[listenart]);
 
-  const gepackt = options.gepackt === true;
+  const { gepackt = false } = options;
+  requireEncodable(typeof gepackt === 'boolean', 'file name', gepackt, 'true or false as gepackt');
   requireEncodable(!gepackt || version === 8, 'file name', version, 'version 8 for a packed file');
 
   return `${parts.join('-')}.DSV${String(version)}${gepackt ? 'z' : ''}`;
