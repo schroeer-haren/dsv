@@ -108,7 +108,8 @@ impl WriteCells for CellWriter<'_> {
             }
         } else if let Some(character) = forbidden_character(&value) {
             let code_point = format!("U+{:04X}", u32::from(character));
-            let finding = self.finding(DiagnosticCode::ForbiddenCharacter, def.name).value(code_point);
+            let finding =
+                self.finding(DiagnosticCode::ForbiddenCharacter, def.name).value(code_point);
             self.report.push(finding);
         } else if !def.is_none(&value) {
             self.check::<T>(def, &value);

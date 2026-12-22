@@ -2,7 +2,7 @@
 
 use alloc::{borrow::ToOwned, format, string::String};
 
-use super::{DiagnosticCode, Diagnostic, Language, ReadError, Severity};
+use super::{Diagnostic, DiagnosticCode, Language, ReadError, Severity};
 
 /// Wählt den Text der Sprache; ausgewertet wird nur der gewählte.
 macro_rules! text {
@@ -62,6 +62,12 @@ pub(super) fn diagnostic(d: &Diagnostic, language: Language) -> String {
             format!("{element} ließ sich nicht zuordnen: „{value}“"),
             format!("{element} could not be assigned: \"{value}\"")
         ),
+        // Der Sammeleintrag nennt kein Element, nur eine Zahl.
+        DiagnosticCode::DataLost if d.element.is_none() => text!(
+            language,
+            format!("{value} weitere Angaben waren nicht lesbar und fehlen im Modell"),
+            format!("{value} more items could not be read and are missing from the model")
+        ),
         DiagnosticCode::DataLost => text!(
             language,
             format!("{subject}: „{value}“ war nicht lesbar und fehlt im Modell"),
@@ -114,6 +120,11 @@ pub(super) fn diagnostic(d: &Diagnostic, language: Language) -> String {
             language,
             format!("{element} steht an der falschen Stelle"),
             format!("{element} is in the wrong position")
+        ),
+        DiagnosticCode::UnexpectedLineEnding => text!(
+            language,
+            "Mitten in der Zeile steht ein einzelnes CR; zulässig ist CRLF oder LF",
+            "there is a single CR within the line; lines must end with CRLF or LF"
         ),
         DiagnosticCode::UnterminatedFieldList => text!(
             language,

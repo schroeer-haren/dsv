@@ -196,7 +196,8 @@ fn nationen(nationen: &[String]) -> [Cell<'_, &str>; 3] {
 
 fn protokoll_person(person: &Person, place: Place, w: &mut RowWriter<'_>) {
     if person.starts.is_empty() {
-        w.report.push(Finding::new(DiagnosticCode::NotInListenart).place(place).element("PNERGEBNIS"));
+        w.report
+            .push(Finding::new(DiagnosticCode::NotInListenart).place(place).element("PNERGEBNIS"));
     }
     check_nationen(&person.nationen, place, w);
     for (index, start) in person.starts.iter().enumerate() {
@@ -302,7 +303,8 @@ fn einzelzeiten(id: u32, start: &Start, place: Place, w: &mut RowWriter<'_>) {
 
 fn protokoll_staffel(staffel: &Staffel, place: Place, w: &mut RowWriter<'_>) {
     if staffel.starts.is_empty() {
-        w.report.push(Finding::new(DiagnosticCode::NotInListenart).place(place).element("STERGEBNIS"));
+        w.report
+            .push(Finding::new(DiagnosticCode::NotInListenart).place(place).element("STERGEBNIS"));
     }
     if staffel.klasse.is_some() {
         w.report.push(

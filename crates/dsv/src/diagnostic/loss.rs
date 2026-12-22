@@ -22,4 +22,8 @@ pub struct Loss {
     /// Wo der Wert im Modell stünde.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub path: Option<String>,
+    /// Sammeleintrag: Zahl weiterer Verluste ab dieser Zeile, die nicht einzeln aufgeführt
+    /// sind. `value` ist dann leer.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    pub further: Option<u32>,
 }

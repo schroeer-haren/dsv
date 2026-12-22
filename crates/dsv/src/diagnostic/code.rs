@@ -101,6 +101,9 @@ diagnostic_codes! {
     ConditionalFieldRequired = "conditional-field-required", read Warning, write Warning;
     /// Die Reihenfolge der Elemente stimmt nicht.
     ElementOrderViolation = "element-order-violation", read Warning, write Never;
+    /// Ein einzelnes CR steht mitten in einer Zeile. Vermutlich trennt die Datei ihre Zeilen
+    /// damit; zulässig sind CRLF und LF.
+    UnexpectedLineEnding = "unexpected-line-ending", read Error, write Never;
     /// Die Feldliste endet nicht mit einem Semikolon.
     UnterminatedFieldList = "unterminated-field-list", read Warning, write Never;
     /// Die Zeile hat zu viele oder zu wenige Felder.

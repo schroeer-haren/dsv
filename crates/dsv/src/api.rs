@@ -7,7 +7,8 @@ use alloc::vec::Vec;
 
 use crate::check as rules;
 use crate::diagnostic::{
-    DiagnosticCode, Diagnostic, Direction, Finding, Loss, ModelField, ReadError, Report, Severity, WriteError,
+    Diagnostic, DiagnosticCode, Direction, Finding, Loss, ModelField, ReadError, Report, Severity,
+    WriteError,
 };
 use crate::document::lexer;
 use crate::file::{DsvFile, FileName, NameError};
