@@ -17,6 +17,7 @@
     "test:web": "node --import ./dsv-web/tests/ersatz.mjs --test tests/beispiele.ts tests/document.ts tests/werte.ts tests/vergleich.ts"
   },
   "devDependencies": {
+    "@gfx/zopfli": "1.0.15",
     "@napi-rs/cli": "3.13.0",
     "@types/node": "^26.1.1",
     "@typescript/typescript6": "^6.0.2",

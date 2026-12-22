@@ -6,7 +6,8 @@
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { gzipSync } from 'node:zlib';
+
+import zopfli from '@gfx/zopfli';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const target = 'wasm32-unknown-unknown';
@@ -32,5 +33,9 @@ const text = (value) => [Buffer.byteLength(value), ...Buffer.from(value)];
 const section = [...text('dsv-version'), ...Buffer.from(version)];
 appendFileSync(`${out}/dsv_bg.wasm`, Uint8Array.of(0, section.length, ...section));
 
-const packed = gzipSync(readFileSync(`${out}/dsv_bg.wasm`), { level: 9 });
-writeFileSync(`${out}/dsv-base64.js`, `export default '${packed.toString('base64')}';\n`);
+// Dasselbe Format wie gzip, ein Zwanzigstel kleiner. Das Packen dauert dafür einige Sekunden.
+const packed = await zopfli.gzipAsync(readFileSync(`${out}/dsv_bg.wasm`), { numiterations: 50 });
+writeFileSync(
+  `${out}/dsv-base64.js`,
+  `export default '${Buffer.from(packed).toString('base64')}';\n`,
+);
