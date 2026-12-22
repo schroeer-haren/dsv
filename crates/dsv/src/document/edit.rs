@@ -1,7 +1,9 @@
-use alloc::{borrow::ToOwned, collections::BTreeMap, string::String, vec::Vec};
+use alloc::{collections::BTreeMap, format, string::String, vec::Vec};
 use core::fmt;
 
-use super::{Document, LineKind, lexer};
+use super::lexer::{self, Lexed, RawElement};
+use super::{Document, Element, LineKind, field_names};
+use crate::diagnostic::Language;
 
 /// Eine Änderung an einem Feld, siehe [`Document::set_fields`].
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -31,7 +33,8 @@ pub enum EditError {
         /// Nummer der Zeile.
         line: u32,
     },
-    /// Das Element hat kein solches Feld.
+    /// Das Element hat kein solches Feld, oder seine Felder sind unbekannt, siehe
+    /// [`Element::field_names`](super::Element::field_names).
     UnknownField {
         /// Nummer der Zeile.
         line: u32,
@@ -45,6 +48,12 @@ pub enum EditError {
         /// Das Zeichen.
         character: char,
     },
+    /// Vor dem Element steht ein Kommentar, und mit dem neuen Inhalt gälte die ganze Zeile
+    /// als Kommentar. Das geschieht, wenn er `*)` enthält.
+    NotRepresentable {
+        /// Nummer der Zeile.
+        line: u32,
+    },
 }
 
 impl EditError {
@@ -55,21 +64,46 @@ impl EditError {
             Self::NoElement { .. } => "no-element",
             Self::UnknownField { .. } => "unknown-field",
             Self::ForbiddenCharacter { .. } => "forbidden-character",
+            Self::NotRepresentable { .. } => "not-representable",
+        }
+    }
+
+    /// Die Meldung als Satz. Der Wortlaut darf sich jederzeit ändern.
+    #[must_use]
+    pub fn message(&self, language: Language) -> String {
+        match (self, language) {
+            (Self::NoElement { line }, Language::De) => {
+                format!("Zeile {line}: Hier steht kein Element.")
+            }
+            (Self::NoElement { line }, Language::En) => {
+                format!("Line {line}: there is no element.")
+            }
+            (Self::UnknownField { line, field }, Language::De) => {
+                format!("Zeile {line}: Ein Feld „{field}“ ist hier nicht bekannt.")
+            }
+            (Self::UnknownField { line, field }, Language::En) => {
+                format!("Line {line}: no field \"{field}\" is known here.")
+            }
+            (Self::ForbiddenCharacter { line, character }, Language::De) => {
+                format!("Zeile {line}: Das Zeichen {character:?} ist in einem Feld nicht zulässig.")
+            }
+            (Self::ForbiddenCharacter { line, character }, Language::En) => {
+                format!("Line {line}: the character {character:?} is not allowed in a field.")
+            }
+            (Self::NotRepresentable { line }, Language::De) => format!(
+                "Zeile {line}: Mit „*)“ im Feld gälte die Zeile hinter dem Kommentar als gestrichen."
+            ),
+            (Self::NotRepresentable { line }, Language::En) => format!(
+                "Line {line}: with \"*)\" in a field, the line would count as commented out."
+            ),
         }
     }
 }
 
+/// Der englische Text von [`message`](EditError::message).
 impl fmt::Display for EditError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::NoElement { line } => write!(f, "line {line}: there is no element"),
-            Self::UnknownField { line, field } => {
-                write!(f, "line {line}: the element has no field {field}")
-            }
-            Self::ForbiddenCharacter { line, character } => {
-                write!(f, "line {line}: the character {character:?} is not allowed in a field")
-            }
-        }
+        f.write_str(&self.message(Language::En))
     }
 }
 
@@ -85,6 +119,9 @@ pub(crate) fn forbidden_character(value: &str) -> Option<char> {
 impl Document {
     /// Ändert ein Feld. Alle anderen Bytes bleiben, wie sie sind.
     ///
+    /// Wer viele Felder ändert, nimmt [`set_fields`](Self::set_fields): Jeder Aufruf geht
+    /// einmal durch die ganze Datei.
+    ///
     /// # Errors
     ///
     /// Siehe [`set_fields`](Self::set_fields).
@@ -94,10 +131,16 @@ impl Document {
 
     /// Ändert mehrere Felder: alle oder, bei einem Fehler, keins.
     ///
+    /// Der neue Inhalt ersetzt das Feld mit seinen Leerzeichen. Alle anderen Bytes bleiben,
+    /// mit zwei Ausnahmen, ohne die das Feld nicht zu erkennen wäre: Endet die Zeile vor dem
+    /// Feld, entstehen dazwischen leere Felder. Und fehlt ihr das Semikolon am Ende, kommt es
+    /// nötigenfalls hinzu. Wird ein Feld mehrmals genannt, gilt die letzte Änderung.
+    ///
     /// # Errors
     ///
-    /// Wenn in einer Zeile kein Element steht, das Element das Feld nicht hat oder der neue
-    /// Inhalt ein Semikolon, einen Zeilenumbruch oder ein anderes Steuerzeichen enthält.
+    /// Wenn in einer Zeile kein Element steht, das Feld unbekannt ist oder der neue Inhalt
+    /// ein Semikolon, einen Zeilenumbruch oder ein anderes Steuerzeichen enthält, siehe
+    /// [`EditError`].
     pub fn set_fields(
         &mut self,
         edits: impl IntoIterator<Item = FieldEdit>,
@@ -110,33 +153,17 @@ impl Document {
             by_line.entry(edit.line).or_default().push(edit);
         }
 
-        let schema = self.schema();
         let mut text = String::with_capacity(self.text.len());
         for line in self.lines() {
-            let Some(edits) = by_line.remove(&line.number) else {
-                text.push_str(line.text);
-                text.push_str(line.ending);
-                continue;
-            };
-            let LineKind::Element(element) = line.kind else {
-                return Err(EditError::NoElement { line: line.number });
-            };
-            let mut fields: Vec<String> = element.raw.raw_fields().map(ToOwned::to_owned).collect();
-            for edit in edits {
-                let slot = schema
-                    .and_then(|s| s.position(element.name(), &edit.field))
-                    .and_then(|position| fields.get_mut(position));
-                match slot {
-                    Some(slot) => *slot = edit.value,
-                    None => {
-                        return Err(EditError::UnknownField {
-                            line: line.number,
-                            field: edit.field,
-                        });
-                    }
+            match by_line.remove(&line.number) {
+                None => text.push_str(line.text),
+                Some(edits) => {
+                    let LineKind::Element(element) = line.kind else {
+                        return Err(EditError::NoElement { line: line.number });
+                    };
+                    text.push_str(&edit_line(line.text, element, &edits)?);
                 }
             }
-            push_line(&mut text, line.text, &fields);
             text.push_str(line.ending);
         }
         if let Some((&line, _)) = by_line.first_key_value() {
@@ -147,20 +174,39 @@ impl Document {
     }
 }
 
-/// Schreibt eine Zeile mit neuen Feldern. Was vor und hinter der Feldliste steht, bleibt.
-fn push_line(text: &mut String, line: &str, fields: &[String]) {
-    let Some((name, rest)) = line.split_once(':') else {
-        text.push_str(line);
-        return;
-    };
-    let length = match lexer::lex(line) {
-        lexer::Lexed::Element(element) => {
-            element.raw_fields().map(|f| f.len() + 1).sum::<usize>().saturating_sub(1)
+/// Die Zeile mit geänderten Feldern.
+fn edit_line(line: &str, element: Element<'_>, edits: &[FieldEdit]) -> Result<String, EditError> {
+    let number = element.line;
+    let mut fields: Vec<&str> = element.raw.raw_fields().collect();
+    for FieldEdit { field, value, .. } in edits {
+        let position = field_names(element.schema, element.raw.name)
+            .position(|name| name == field)
+            .ok_or_else(|| EditError::UnknownField { line: number, field: field.clone() })?;
+        if fields.len() <= position {
+            fields.resize(position + 1, "");
         }
-        lexer::Lexed::Blank | lexer::Lexed::Comment { .. } => 0,
+        if let Some(slot) = fields.get_mut(position) {
+            *slot = value.as_str();
+        }
+    }
+
+    let list = fields.join(";");
+    let (before, after) = element.raw.around_list(line);
+    let colon = if element.raw.has_list() { "" } else { ":" };
+    ["", ";"]
+        .into_iter()
+        .map(|end| [before, colon, list.as_str(), end, after].concat())
+        .find(|edited| still_means(edited, element.raw, &fields))
+        .ok_or(EditError::NotRepresentable { line: number })
+}
+
+/// Ob die Zeile noch dasselbe Element mit denselben Kommentaren ist und genau diese Felder hat.
+fn still_means(line: &str, original: RawElement<'_>, fields: &[&str]) -> bool {
+    let Lexed::Element(edited) = lexer::lex(line) else {
+        return false;
     };
-    text.push_str(name);
-    text.push(':');
-    text.push_str(&fields.join(";"));
-    text.push_str(rest.get(length..).unwrap_or_default());
+    (edited.name, edited.comment, edited.leading_comment)
+        == (original.name, original.comment, original.leading_comment)
+        && (edited.terminated || !original.terminated)
+        && edited.fields().eq(fields.iter().map(|field| lexer::trim(field)))
 }

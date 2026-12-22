@@ -109,6 +109,8 @@ diagnostic_codes! {
     ElementAfterComment = "element-after-comment", read Info, write Never;
     /// Ein Kommentar ist nicht geschlossen, oder es folgt Text. Die Zeile zählt nicht.
     MalformedComment = "malformed-comment", read Warning, write Never;
+    /// Zeilen enden mit einem einzelnen CR. Gemeldet wird die erste.
+    BareCarriageReturn = "bare-carriage-return", read Warning, write Never;
     /// Die Datei beginnt mit einer Bytereihenfolge-Marke.
     UnexpectedBom = "unexpected-bom", read Warning, write Never;
     /// Die Datei enthält das Ersatzzeichen U+FFFD; Text ging schon vorher verloren.

@@ -166,6 +166,7 @@ export type DiagnosticCode =
   | 'unexpected-field-count'
   | 'element-after-comment'
   | 'malformed-comment'
+  | 'bare-carriage-return'
   | 'unexpected-bom'
   | 'replacement-character'
   | 'too-many-diagnostics'

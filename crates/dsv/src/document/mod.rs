@@ -7,6 +7,7 @@ use alloc::string::String;
 
 pub use edit::{EditError, FieldEdit};
 use lexer::RawElement;
+pub(crate) use lexer::trim;
 
 use crate::diagnostic::ReadError;
 use crate::schema::{FieldDef, Listenart, Version, list_def};
@@ -15,7 +16,8 @@ use crate::schema::{FieldDef, Listenart, Version, list_def};
 ///
 /// Der Text bleibt am Stück erhalten, auch Kommentare, Leerzeilen, Zeilenenden und eine
 /// Bytereihenfolge-Marke. Unverändert zurückgeschrieben ergibt sich dieselbe Datei. Anders
-/// als [`read`](crate::read) nimmt `Document` jede Version und jede Listenart an.
+/// als [`read`](crate::read) nimmt `Document` jede Version und jede Listenart an, auch DSV6,
+/// und jede noch so kaputte Zeile. Befunde gibt es hier nicht.
 ///
 /// ```
 /// use dsv::Document;
@@ -25,6 +27,24 @@ use crate::schema::{FieldDef, Listenart, Version, list_def};
 /// assert_eq!(document.listenart(), Some("Vereinsergebnisliste"));
 /// assert_eq!(document.as_bytes(), bytes);
 /// # Ok::<(), dsv::ReadError>(())
+/// ```
+///
+/// Einen Mangel in einer fremden Datei beheben, ohne sonst ein Byte zu ändern:
+///
+/// ```
+/// use dsv::{Document, FieldEdit};
+///
+/// let mut document = Document::parse(
+///     "FORMAT:Vereinsergebnisliste;8;\nKAMPFGERICHT:1;SCH;Meier, Jan;; (* Bahn 1 *)\n",
+/// )?;
+/// let edits: Vec<FieldEdit> = document
+///     .elements()
+///     .filter(|e| e.field("vereinDesKampfrichters") == Some(""))
+///     .map(|e| FieldEdit::new(e.line(), "vereinDesKampfrichters", "SV Musterstadt"))
+///     .collect();
+/// document.set_fields(edits)?;
+/// assert!(document.as_str().ends_with("Meier, Jan;SV Musterstadt; (* Bahn 1 *)\n"));
+/// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Document {
@@ -108,15 +128,22 @@ struct Schema {
     version: Version,
 }
 
-impl Schema {
-    /// Die Stelle eines Felds in seinem Element.
-    fn position(self, element: &str, field: &str) -> Option<usize> {
-        let def = list_def(self.listenart)?.find(element)?;
-        def.fields
-            .iter()
-            .filter(|f: &&FieldDef| f.exists_in(self.version))
-            .position(|f| f.name == field)
-    }
+/// Das Element `FORMAT` ist in jeder Listenart und Version gleich und steht deshalb nicht
+/// in den Tabellen des Schemas.
+const FORMAT_FIELDS: [&str; 2] = ["listart", "version"];
+
+/// Die Namen der Felder eines Elements in ihrer Reihenfolge; leer, wenn sie unbekannt sind.
+fn field_names(
+    schema: Option<Schema>,
+    element: &str,
+) -> impl Iterator<Item = &'static str> + use<> {
+    let is_format = element.eq_ignore_ascii_case("FORMAT");
+    let format = is_format.then_some(FORMAT_FIELDS).into_iter().flatten();
+    let def = schema.and_then(|s| Some((s.version, list_def(s.listenart)?.find(element)?)));
+    let listed = def.into_iter().flat_map(|(version, def)| {
+        def.fields.iter().filter(move |f: &&FieldDef| f.exists_in(version)).map(|f| f.name)
+    });
+    format.chain(listed)
 }
 
 /// Eine Zeile der Datei.
@@ -127,7 +154,7 @@ pub struct Line<'a> {
     pub number: u32,
     /// Inhalt ohne Zeilenende.
     pub text: &'a str,
-    /// `\r\n`, `\n` oder leer am Ende der Datei.
+    /// `\r\n`, `\n`, ein einzelnes `\r` oder leer am Ende der Datei.
     pub ending: &'a str,
     /// Was in der Zeile steht.
     pub kind: LineKind<'a>,
@@ -138,7 +165,8 @@ pub struct Line<'a> {
 pub enum LineKind<'a> {
     /// Ein Element der Norm.
     Element(Element<'a>),
-    /// Nur ein Kommentar.
+    /// Nur Kommentare, auch eine auskommentierte oder nicht sicher deutbare Zeile, die mit
+    /// `(*` beginnt.
     Comment,
     /// Nichts oder nur Leerzeichen.
     Blank,
@@ -170,18 +198,33 @@ impl<'a> Element<'a> {
         self.raw.fields()
     }
 
-    /// Ein Feld nach seinem Namen in der Norm, etwa `vereinDesKampfrichters`.
+    /// Die Namen der Felder nach der Norm, in der Reihenfolge von [`fields`](Self::fields).
     ///
-    /// `None`, wenn das Element kein solches Feld hat oder die Datei zu einer Listenart
-    /// oder Version gehört, deren Felder die Bibliothek nicht kennt.
-    #[must_use]
-    pub fn field(&self, name: &str) -> Option<&'a str> {
-        self.raw.fields().nth(self.schema?.position(self.raw.name, name)?)
+    /// Leer, wenn die Bibliothek das Element nicht kennt oder die Datei zu einer anderen
+    /// Listenart oder Version gehört, etwa zu DSV6. Eine mangelhafte Zeile kann mehr oder
+    /// weniger Felder haben als Namen.
+    pub fn field_names(&self) -> impl Iterator<Item = &'static str> + use<> {
+        field_names(self.schema, self.raw.name)
     }
 
-    /// Ein Kommentar hinter dem letzten Feld.
+    /// Ein Feld nach seinem Namen in der Norm, etwa `vereinDesKampfrichters`.
+    ///
+    /// `None`, wenn das Element kein solches Feld hat, die Zeile davor endet oder die Namen
+    /// unbekannt sind, siehe [`field_names`](Self::field_names).
+    #[must_use]
+    pub fn field(&self, name: &str) -> Option<&'a str> {
+        self.raw.fields().nth(self.field_names().position(|n| n == name)?)
+    }
+
+    /// Ein Kommentar hinter dem letzten Feld, mit seinen Klammern.
     #[must_use]
     pub const fn comment(&self) -> Option<&'a str> {
         self.raw.comment
+    }
+
+    /// Kommentare vor dem Element in derselben Zeile, mit ihren Klammern.
+    #[must_use]
+    pub const fn leading_comment(&self) -> Option<&'a str> {
+        self.raw.leading_comment
     }
 }

@@ -85,7 +85,12 @@ impl<'a> RowSource<'a> {
         let mut counts = vec![0_u32; self.list.elements.len()];
         let mut frame = Frame::default();
 
+        let mut bare_cr = false;
         for line in lexer::lines(self.text) {
+            if line.ending == "\r" && !bare_cr {
+                bare_cr = true;
+                report.push(Finding::new(Code::BareCarriageReturn).line(line.number));
+            }
             if line.text.contains(char::REPLACEMENT_CHARACTER) {
                 report.push(Finding::new(Code::ReplacementCharacter).line(line.number));
             }

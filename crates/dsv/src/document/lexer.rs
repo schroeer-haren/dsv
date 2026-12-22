@@ -10,15 +10,14 @@ pub(crate) fn decode(data: &[u8]) -> Result<&str, ReadError> {
         return Err(ReadError::Empty);
     }
     core::str::from_utf8(data).map_err(|error| {
-        let valid = data.iter().take(error.valid_up_to());
-        let breaks = valid.filter(|b| **b == b'\n').count();
-        ReadError::InvalidEncoding { line: line_number(breaks) }
+        let valid = data.get(..error.valid_up_to()).unwrap_or_default();
+        let valid = core::str::from_utf8(valid).unwrap_or_default();
+        let line = lines(valid).last().map_or(1, |last| {
+            // Hinter einem Zeilenende beginnt schon die nächste Zeile.
+            last.number.saturating_add(u32::from(!last.ending.is_empty()))
+        });
+        ReadError::InvalidEncoding { line }
     })
-}
-
-/// Zeilennummer ab 1. Mehr Zeilen, als `u32` zählt, passen in keine echte Datei.
-fn line_number(index: usize) -> u32 {
-    u32::try_from(index).unwrap_or(u32::MAX).saturating_add(1)
 }
 
 /// Eine Zeile ohne Deutung.
@@ -29,12 +28,22 @@ pub(crate) struct RawLine<'a> {
     pub(crate) ending: &'a str,
 }
 
-/// Zerlegt an `\n`; ein `\r` davor gehört zum Zeilenende.
+/// Zerlegt an `\r\n`, `\n` und einem einzelnen `\r`. Ohne das letzte wäre eine Datei mit
+/// Zeilenenden vom alten Mac eine einzige Zeile.
 pub(crate) fn lines(text: &str) -> impl Iterator<Item = RawLine<'_>> {
-    text.split_inclusive('\n').enumerate().map(|(index, line)| {
-        let content = line.strip_suffix('\n').map_or(line, |l| l.strip_suffix('\r').unwrap_or(l));
-        let (text, ending) = line.split_at(content.len());
-        RawLine { number: line_number(index), text, ending }
+    let mut rest = text;
+    let mut number = 0_u32;
+    core::iter::from_fn(move || {
+        if rest.is_empty() {
+            return None;
+        }
+        let end = rest.bytes().position(|b| matches!(b, b'\r' | b'\n')).unwrap_or(rest.len());
+        let (text, tail) = rest.split_at(end);
+        let length = if tail.starts_with("\r\n") { 2 } else { tail.len().min(1) };
+        let (ending, next) = tail.split_at(length);
+        rest = next;
+        number = number.saturating_add(1);
+        Some(RawLine { number, text, ending })
     })
 }
 
@@ -75,6 +84,11 @@ impl<'a> RawElement<'a> {
     /// Felder mit ihren Leerzeichen; Teile des Textes der Zeile.
     pub(crate) fn raw_fields(self) -> impl Iterator<Item = &'a str> {
         self.list.into_iter().flat_map(|list| list.split(';'))
+    }
+
+    /// Ob es einen Doppelpunkt gibt.
+    pub(crate) const fn has_list(self) -> bool {
+        self.list.is_some()
     }
 
     /// Was in seiner Zeile vor und hinter der Feldliste steht.
@@ -298,11 +312,22 @@ mod tests {
     }
 
     #[test]
+    fn trennt_auch_an_einem_einzelnen_cr() {
+        let endings: Vec<_> = lines("a\rb\r\nc\n\r").map(|l| (l.text, l.ending)).collect();
+        assert_eq!(endings, [("a", "\r"), ("b", "\r\n"), ("c", "\n"), ("", "\r")]);
+        let cases: [(&[u8], u32); 3] =
+            [(b"\xff", 1), (b"a\n\xff", 2), (b"a\rb\r\nc\xff", 3)];
+        for (data, line) in cases {
+            assert_eq!(decode(data), Err(ReadError::InvalidEncoding { line }));
+        }
+    }
+
+    #[test]
     fn zeilen_ergeben_den_text() {
         let text = "a\r\nb\nc\r\r\n\nletzte";
         let joined: Vec<_> = lines(text).flat_map(|l| [l.text, l.ending]).collect();
         assert_eq!(joined.concat(), text);
-        assert_eq!(lines(text).last().map(|l| (l.number, l.ending)), Some((5, "")));
+        assert_eq!(lines(text).last().map(|l| (l.number, l.ending)), Some((6, "")));
     }
 
     #[test]

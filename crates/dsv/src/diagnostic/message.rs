@@ -135,6 +135,11 @@ pub(super) fn diagnostic(d: &Diagnostic, language: Language) -> String {
             "Der Kommentar ist nicht geschlossen, oder es folgt Text; die Zeile zählt nicht",
             "the comment is not closed or is followed by text; the line was ignored"
         ),
+        Code::BareCarriageReturn => text!(
+            language,
+            "Die Zeile endet mit einem einzelnen CR statt mit CRLF",
+            "the line ends with a single CR instead of CRLF"
+        ),
         Code::UnexpectedBom => text!(
             language,
             "Die Datei beginnt mit einer Bytereihenfolge-Marke",
