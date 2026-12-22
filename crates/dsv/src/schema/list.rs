@@ -56,7 +56,7 @@ pub enum Listenart {
 }
 
 impl Listenart {
-    const ALL: [Self; 4] = [
+    pub(crate) const ALL: [Self; 4] = [
         Self::Wettkampfdefinitionsliste,
         Self::Vereinsmeldeliste,
         Self::Wettkampfergebnisliste,

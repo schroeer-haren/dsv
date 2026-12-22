@@ -7,7 +7,7 @@ use alloc::vec::Vec;
 
 use crate::check as rules;
 use crate::diagnostic::{
-    Code, Diagnostic, Direction, Finding, Loss, ModelField, ReadError, Report, Severity, WriteError,
+    Code, Diagnostic, Direction, Finding, Loss, ReadError, Report, Severity, WriteError,
 };
 use crate::document::lexer;
 use crate::file::{DsvFile, FileName, NameError};
@@ -74,13 +74,12 @@ mod sealed {
     use alloc::vec::Vec;
 
     use super::{FileName, Listenart, Report, RowSource, RowWriter, Version};
-    use crate::diagnostic::{Loss, ModelField};
+    use crate::diagnostic::Loss;
 
     /// Was jede Liste können muss. Von außen nicht erreichbar.
     pub trait Sealed: Sized {
         /// Name in Fehlermeldungen.
         const NAME: &'static str;
-        const MODEL_FIELD: ModelField;
 
         /// Liest die Zeilen; `None`, wenn die Listenart nicht zum Modell gehört.
         fn read(source: &RowSource<'_>, listenart: Listenart, report: &mut Report) -> Option<Self>;
@@ -96,7 +95,6 @@ mod sealed {
 
 impl sealed::Sealed for Ergebnisliste {
     const NAME: &'static str = "Ergebnisliste";
-    const MODEL_FIELD: ModelField = format::ergebnisliste::model_field;
 
     fn read(source: &RowSource<'_>, listenart: Listenart, report: &mut Report) -> Option<Self> {
         let art = match listenart {
@@ -141,8 +139,6 @@ impl sealed::Sealed for Ergebnisliste {
 
 impl sealed::Sealed for Liste {
     const NAME: &'static str = "Liste";
-    // Solange es nur ein Modell gibt; jede Liste übersetzt ihre Felder später selbst.
-    const MODEL_FIELD: ModelField = <Ergebnisliste as sealed::Sealed>::MODEL_FIELD;
 
     fn read(source: &RowSource<'_>, listenart: Listenart, report: &mut Report) -> Option<Self> {
         <Ergebnisliste as sealed::Sealed>::read(source, listenart, report).map(Self::Ergebnisliste)
@@ -204,7 +200,7 @@ pub fn read_as<L: Model>(data: impl AsRef<[u8]>) -> Result<Reading<L>, ReadError
     let (version, listenart) = (header.version, header.listenart);
     let source = RowSource::new(text, listenart)?;
 
-    let mut report = Report::new(Direction::Read, version, listenart, L::MODEL_FIELD);
+    let mut report = Report::new(Direction::Read, version, listenart, format::model_field);
     let mut liste = L::read(&source, listenart, &mut report)
         .ok_or(ReadError::WrongListenart { expected: L::NAME, found: listenart })?;
     liste.check(&mut report);
@@ -259,7 +255,7 @@ impl WriteOptions {
     /// Wenn mindestens ein Befund ein Fehler ist.
     pub fn write<L: Model>(&self, liste: &L) -> Result<DsvFile, WriteError> {
         let listenart = liste.listenart();
-        let mut report = Report::new(Direction::Write, self.version, listenart, L::MODEL_FIELD);
+        let mut report = Report::new(Direction::Write, self.version, listenart, format::model_field);
         for loss in liste.losses() {
             report.push_loss(loss);
         }
