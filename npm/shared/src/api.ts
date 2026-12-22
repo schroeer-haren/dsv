@@ -68,12 +68,12 @@ export interface DsvFile {
  * nichts Verwertbares gibt oder die Datei eine andere Liste enthält als mit `expect` verlangt.
  */
 export function read<M extends keyof Modelle>(
-  data: Uint8Array | string,
+  data: Uint8Array | ArrayBuffer | string,
   options: ReadOptions & { expect: M },
 ): Reading<Modelle[M]>;
-export function read(data: Uint8Array | string, options?: ReadOptions): Reading;
+export function read(data: Uint8Array | ArrayBuffer | string, options?: ReadOptions): Reading;
 export function read(
-  data: Uint8Array | string,
+  data: Uint8Array | ArrayBuffer | string,
   options: ReadOptions & { expect?: keyof Modelle } = {},
 ): Reading {
   return call((bridge) => bridge.read(toBytes(data), stringify(options)));
@@ -102,10 +102,16 @@ export interface Line {
   /** `\r\n`, `\n`, in mangelhaften Dateien `\r` oder `\r\r\n`; leer am Ende der Datei. */
   ending: string;
   /** Was in der Zeile steht. */
-  kind: 'element' | 'comment' | 'blank';
+  kind: 'element' | 'comment' | 'malformed-comment' | 'blank';
 }
 
-/** Ein Element der Norm mit seinen Feldern. */
+/**
+ * Ein Element der Norm mit seinen Feldern.
+ *
+ * Eine Kopie zum Lesen: Wer sie verändert, verändert nicht das Dokument. Als Nachricht an einen
+ * Worker, mit `structuredClone` und mit `{ ...element }` kommen alle Angaben mit, nur die
+ * Methode `field` nicht.
+ */
 export interface DsvElement {
   /** Nummer der Zeile, ab 1. */
   line: number;
@@ -149,8 +155,35 @@ interface DocumentData {
   version?: string;
   fieldNames: Record<string, string[]>;
   elements: Omit<DsvElement, 'fieldNames' | 'field'>[];
-  /** Nummern der Kommentarzeilen. */
+  /** Nummern der Kommentarzeilen, die eindeutig sind, und der übrigen. */
   comments: number[];
+  malformedComments: number[];
+}
+
+const NO_NAMES: readonly string[] = Object.freeze([]);
+
+/** `field` steht am Prototyp, damit sich ein Element klonen und verschicken lässt. */
+class Element implements DsvElement {
+  readonly line: number;
+  readonly name: string;
+  readonly fields: string[];
+  readonly fieldNames: readonly string[];
+  declare readonly comment?: string;
+  declare readonly leadingComment?: string;
+
+  constructor(data: DocumentData['elements'][number], fieldNames: readonly string[]) {
+    this.line = data.line;
+    this.name = data.name;
+    this.fields = [...data.fields];
+    this.fieldNames = fieldNames;
+    if (data.comment !== undefined) this.comment = data.comment;
+    if (data.leadingComment !== undefined) this.leadingComment = data.leadingComment;
+  }
+
+  field(name: string): string | undefined {
+    const position = this.fieldNames.indexOf(name);
+    return position === -1 ? undefined : this.fields[position];
+  }
 }
 
 /**
@@ -169,7 +202,7 @@ export class DsvDocument {
   }
 
   /** Nimmt eine Datei an. Wirft einen `DsvError`, wenn sie leer oder nicht in UTF-8 ist. */
-  static parse(data: Uint8Array | string): DsvDocument {
+  static parse(data: Uint8Array | ArrayBuffer | string): DsvDocument {
     const bytes = toBytes(data);
     const document = call<DocumentData>((bridge) => bridge.document(bytes));
     return new DsvDocument(decoder.decode(bytes), document);
@@ -190,16 +223,23 @@ export class DsvDocument {
     return this.#data.version;
   }
 
-  /** Alle Zeilen; zusammen ergeben sie den Text. */
+  /**
+   * Alle Zeilen; zusammen ergeben sie den Text.
+   *
+   * Je Zeile entsteht ein Objekt. Wer bei sehr großen Dateien nur die Elemente braucht, nimmt
+   * `elements` und spart Speicher.
+   */
   lines(): Line[] {
-    const elements = new Set(this.#data.elements.map(({ line }) => line));
-    const comments = new Set(this.#data.comments);
+    const { elements, comments, malformedComments } = this.#data;
+    const kinds = new Map<number, Line['kind']>();
+    for (const { line } of elements) kinds.set(line, 'element');
+    for (const line of comments) kinds.set(line, 'comment');
+    for (const line of malformedComments) kinds.set(line, 'malformed-comment');
     const lines: Line[] = [];
     for (const [, text = '', ending = ''] of this.#text.matchAll(LINE)) {
       if (text === '' && ending === '') break;
       const number = lines.length + 1;
-      const kind = elements.has(number) ? 'element' : comments.has(number) ? 'comment' : 'blank';
-      lines.push({ number, text, ending, kind });
+      lines.push({ number, text, ending, kind: kinds.get(number) ?? 'blank' });
     }
     return lines;
   }
@@ -207,16 +247,13 @@ export class DsvDocument {
   /** Alle Elemente in ihrer Reihenfolge. */
   elements(): DsvElement[] {
     // Als `Map`, weil ein Element auch `constructor` heißen könnte.
-    const names = new Map(Object.entries(this.#data.fieldNames));
-    return this.#data.elements.map((element) => {
-      const fields = [...element.fields];
-      const fieldNames = names.get(element.name) ?? [];
-      const field = (name: string): string | undefined => {
-        const position = fieldNames.indexOf(name);
-        return position === -1 ? undefined : fields[position];
-      };
-      return { ...element, fields, fieldNames, field };
-    });
+    // Eingefroren, weil sich alle gleichnamigen Elemente eine Liste teilen.
+    const names = new Map(
+      Object.entries(this.#data.fieldNames).map(([name, fields]) => [name, Object.freeze(fields)]),
+    );
+    return this.#data.elements.map(
+      (element) => new Element(element, names.get(element.name) ?? NO_NAMES),
+    );
   }
 
   /**
@@ -235,8 +272,14 @@ export class DsvDocument {
    * entstehen dazwischen leere Felder. Fehlt ihr das Semikolon am Ende, kommt es hinzu, wenn
    * das Feld sonst nicht zu erkennen wäre. Wird ein Feld mehrmals genannt, gilt die letzte
    * Änderung.
+   *
+   * Welche Felder es gibt, richtet sich nach `FORMAT` **vor** dem Aufruf. Wer die Version
+   * umstellt und dann ein Feld der neuen Version setzen will, braucht zwei Aufrufe.
    */
   setFields(edits: Iterable<FieldEdit>): void {
+    if (typeof (edits as Iterable<FieldEdit> | undefined)?.[Symbol.iterator] !== 'function') {
+      throw new DsvError('invalid-input', 'edits: expected a list');
+    }
     const changes = stringify([...edits]);
     const { text, ...data } = call<DocumentData & { text: string }>((bridge) =>
       bridge.documentSetFields(toBytes(this.#text), changes),

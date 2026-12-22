@@ -54,6 +54,21 @@ fn liest_auch_unbekannte_und_kaputte_dateien() {
 }
 
 #[test]
+fn unterscheidet_unklare_kommentarzeilen() {
+    let text = "(* a *)\n(* STARTPN:1;1;; *)\n(* offen\n(* a *) bitte beachten\n(* a *) DATEIENDE\n ";
+    let kinds: Vec<_> = document(text)
+        .lines()
+        .map(|line| match line.kind {
+            LineKind::Element(_) => "Element",
+            LineKind::Comment => "Kommentar",
+            LineKind::MalformedComment => "unklar",
+            _ => "leer",
+        })
+        .collect();
+    assert_eq!(kinds, ["Kommentar", "Kommentar", "unklar", "unklar", "Element", "leer"]);
+}
+
+#[test]
 fn nennt_felder_beim_namen() {
     let text = format!("{KOPF}abschnitt: 1 ;15.03.2026;09:00;N;\nABSCHNITT:2;\nQUATSCH:1;\n");
     let document = document(&text);
@@ -172,7 +187,7 @@ fn aendert_echte_dateien_nur_an_ihrem_feld() {
             assert_eq!(old.ending, new.ending, "{name}");
             let known = |line: LineKind<'_>| match line {
                 LineKind::Element(e) => e.name() != "FORMAT" && e.field_names().next().is_some(),
-                LineKind::Comment | LineKind::Blank => false,
+                _ => false,
             };
             if !known(old.kind) || old.text == new.text {
                 assert_eq!(old.text, new.text, "{name}");

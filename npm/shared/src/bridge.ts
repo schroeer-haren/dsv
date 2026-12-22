@@ -50,6 +50,20 @@ export function call<T>(use: (bridge: Bridge) => string): T {
 
 const encoder = new TextEncoder();
 
-export function toBytes(data: Uint8Array | string): Uint8Array {
-  return typeof data === 'string' ? encoder.encode(data) : data;
+/** Nimmt eine Datei so, wie `fetch`, `File` und `readFile` sie liefern. */
+export function toBytes(data: Uint8Array | ArrayBuffer | string): Uint8Array {
+  // Über den Namen statt `instanceof`: Werte aus einem anderen Fenster haben eigene Klassen.
+  switch (Object.prototype.toString.call(data)) {
+    case '[object String]':
+      return encoder.encode(String(data));
+    case '[object Uint8Array]':
+      return data as Uint8Array;
+    case '[object ArrayBuffer]':
+      return new Uint8Array(data as ArrayBuffer);
+    default:
+      throw new DsvError(
+        'invalid-input',
+        'data: expected a Uint8Array, an ArrayBuffer or a string',
+      );
+  }
 }

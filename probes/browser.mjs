@@ -58,7 +58,8 @@ for (const name of [
     await dsv.init();
     const init = performance.now() - beforeInit;
     const data = new Uint8Array(await (await fetch(`/daten/${path}`)).arrayBuffer());
-    const reading = dsv.read(data);
+    // So liefert der Browser eine Datei; beide Formen müssen dasselbe ergeben.
+    const reading = dsv.read(data.buffer);
     const times = [];
     for (let i = 0; i < 70; i++) {
       const start = performance.now();
