@@ -224,19 +224,6 @@ impl Frame {
                 check_listenart(raw, line, report);
             }
             check_frame_fields("FORMAT", FORMAT_FIELDS, raw, line, report);
-            // Die Norm sagt nichts zur Schreibweise; ein strenger Empfänger vergleicht genau.
-            let listart = raw.fields().next().unwrap_or_default();
-            if self.formats == 1 && listart != report.listenart.name() {
-                report.push(
-                    Finding::new(DiagnosticCode::UnknownCode)
-                        .severity(Severity::Info)
-                        .line(line)
-                        .element("FORMAT")
-                        .field("listart")
-                        .value(listart)
-                        .expected(report.listenart.name()),
-                );
-            }
             if self.formats > 1 {
                 // Es gilt das erste; ein zweites könnte etwas anderes sagen.
                 report.lose_row(line, "FORMAT", &raw.fields().collect::<Vec<_>>().join(";"));

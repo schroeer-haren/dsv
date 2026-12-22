@@ -43,8 +43,6 @@ const NEU: Record<string, string> = {
   'row-skipped error WERTUNG.': '2 in 2',
   // Jahrgänge in vertauschter Reihenfolge, ein Hinweis je Ausschreibung.
   'swapped-bounds info WERTUNG.mindestJgAk': '5 in 5',
-  // Eine Datei schreibt die Listenart in Großbuchstaben.
-  'unknown-code info FORMAT.listart': '1 in 1',
   // Finals in Meldelisten. Die Norm nennt die Art dort nicht; 1.2.0 nahm sie ohne Hinweis an.
   'unlisted-code info WETTKAMPF.wettkampfart': '170 in 8',
 };

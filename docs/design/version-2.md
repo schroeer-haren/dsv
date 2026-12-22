@@ -767,8 +767,8 @@ Zieldatei einen Fehler:
 - `start.gueltige_zeit()`: die Endzeit, sofern gewertet.
 - `ergebnisse.index()`: Wettkampf zum Schlüssel, Starts und Staffeln zum Wettkampf,
   Wertung und Person zur ID.
-- `ausschreibung.neue_meldung(…)`: eine Meldung mit Veranstaltung, Abschnitten und
-  Wettkämpfen der Ausschreibung.
+- `ausschreibung.neue_meldung(…)`: eine Meldung mit Veranstaltung, Abschnitten, Vorläufen und
+  Entscheidungen der Ausschreibung.
 
 Nicht enthalten bleiben Meldegeldsumme, Bestzeitenlogik und Altersklassenrechnung.
 
@@ -2002,9 +2002,6 @@ verstehen: klein (S), mittel (M), groß (L).
 
 Aus der Prüfung der Pakete 1 und 2 kommt hinzu:
 
-- **P6, Regeln:** Verweise, Kennungen, Formen und Bedingungen innerhalb einer Zeile
-  gelten schon (Abschnitt 13.3). Das Modell ruft nur `check::check_klasse` für seine
-  Wertungsklassen auf, und die Liste verlässt `PENDING` in `format/mod.rs`.
 - **P7:** `read`, `check` und `write` weisen falsche Eingabetypen als `invalid-input` ab, etwa
   `null`; `ArrayBuffer` wird angenommen. Heute endet beides als `internal`. `Diagnostic` und
   `DsvErrorCode` entstehen aus Rust, und eine gemeinsame Wertetabelle prüft, was es in beiden
@@ -2175,6 +2172,30 @@ entfällt. `read()` braucht bei der größten Datei 0,55 der Zeit von 1.2.0.
 Angabe und nach der tatsächlichen Menge. Pfade, mehrere Dateien, Verschlüsselung und falsche
 Prüfsummen sind ein `ReadError`. Gelesen wird auch eine gepackte DSV7-Datei, geschrieben nicht: Die
 Norm erlaubt das Packen erst seit DSV8.
+
+### 13.5 Was Paket 6 ergeben hat
+
+**`convert` errät nichts.** Je Liste stehen nur die Angaben im Code, die eine Version anders
+versteht oder nicht kennt. Alles Übrige fragt es beim Schreiber der Zielversion ab. Ein neuer Code
+erscheint so von selbst im Bericht.
+
+**Entschieden:**
+
+- `neue_meldung` übernimmt Vorläufe und Entscheidungen, denn auf Zwischenläufe und Finals meldet
+  niemand. Verluste in Veranstaltung, Abschnitten und Wettkämpfen gehen mit über.
+- Vertauschte Jahrgänge gelten und werden so geschrieben, wie sie dastehen. Echte Ausschreibungen
+  tun das hundertfach; gemeldet wird es einmal je Liste (`swapped-bounds`).
+- Eine Altersklasse ab 1000 ist ein Jahrgang, und eine gemischte Strecke ohne Zahl der
+  Teilnehmenden ist unklar. Beides ist beim Lesen eine Warnung und beim Schreiben ein Fehler.
+- Eine Zeile `BESONDERES` ohne Text ergibt beim Lesen einen Befund und entfällt beim Schreiben.
+- `not-yet-supported` gibt es nicht mehr: Jede Listenart hat ihr Modell.
+
+**Verglichen mit 1.2.0** (`npm/tests/ausschreibung.ts`, in jedem Lauf): dieselben Werte für alle 31
+echten Ausschreibungen. 28 davon lassen sich wieder schreiben und ergeben beim Lesen dasselbe
+Modell. Die übrigen drei verstoßen gegen die Norm: ein Verweis auf einen Wettkampf, den es nicht
+gibt, eine Wertung ohne ihren Wettkampf und eine doppelte Kennung.
+
+@@MESSUNG@@
 
 ## 14. Risiken
 
