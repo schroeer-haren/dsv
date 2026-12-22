@@ -1,8 +1,9 @@
 # Entwurf: Version 2.0
 
 Aufbau und Schnittstelle der DSV-Bibliothek als Rust-Kern mit dünnen Hüllen für
-Node.js und den Browser. Entwurf zu #15, Stand 22.12.2026. **Nichts davon ist
-gebaut oder gemessen**; wo eine Zahl geschätzt ist, steht das dabei.
+Node.js und den Browser. Entwurf zu #15, Stand 22.12.2026, **festgelegt** nach einer
+unabhängigen Durchsicht. Gebaut oder gemessen ist noch nichts; wo eine Zahl geschätzt
+ist, steht das dabei.
 
 Zahlen über echte Dateien stammen aus `test/fixtures/real` (142 anonymisierte
 Dateien) und aus [`architecture.md`](../architecture.md).
@@ -27,40 +28,46 @@ Dateien) und aus [`architecture.md`](../architecture.md).
 
 ## 1. Entscheidungen auf einen Blick
 
-| Frage            | Entscheidung                                                                                                 |
-| ---------------- | ------------------------------------------------------------------------------------------------------------ |
-| Kern             | Ein Crate, reines Rust, `no_std` mit `alloc`, `#![forbid(unsafe_code)]`                                      |
-| Schema           | TOML-Dateien; ein Generator erzeugt daraus eingecheckten Rust- und TypeScript-Code sowie die Formatreferenz  |
-| Ebenen           | `Document` (Text, verlustfrei) und Modell (fachlich). Beide entstehen beim Lesen, keine hängt an der anderen |
-| Modell           | Drei statt vier: Die beiden Ergebnislisten teilen sich `Ergebnisliste`                                       |
-| Bezüge           | Besitz ist geschachtelt, Bezug ist eine Nummer. Keine Zeiger, keine Zyklen                                   |
-| Lesen            | `read` liefert Modell und Befunde; ein Fehler entsteht nur, wenn nichts Verwertbares da ist                  |
-| Schreiben        | `write` prüft vollständig und liefert Dateiname, Text und auf Wunsch das ZIP                                 |
-| Übergabe nach JS | Ein JSON-Text je Aufruf, reine Funktionen, keine nativen Klassen                                             |
-| Node.js          | `@schroeer-haren/dsv` mit allen acht Binärdateien, sofern gepackt höchstens 5 MB; sonst Plattformpakete      |
-| Browser          | `@schroeer-haren/dsv-web`: WebAssembly **ohne Threads** (`wasm32-unknown-unknown`), gleiche Schnittstelle    |
-| Rust-Nutzer      | Git-Abhängigkeit mit Tag; crates.io vorerst nicht, der Crate ist aber dafür vorbereitet                      |
-| Mindestversionen | Rust 1.88, Node.js 22.12                                                                                     |
-| 1.x              | Zweig `1.x`; Maßstab für die Gleichheit ist das veröffentlichte Paket 1.1.0                                  |
+| Frage            | Entscheidung                                                                                                                 |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Kern             | Ein Crate, reines Rust, `no_std` mit `alloc`, `#![forbid(unsafe_code)]`                                                      |
+| Schema           | Tabellen im Kern über `macro_rules!`; Rückfallweg ist TOML mit kleinem Generator. Paket 1 vergleicht beide an zwei Elementen |
+| Ebenen           | Das Modell für den Inhalt, `Document` für die Datei. Zwei getrennte Einstiege, keiner hängt am anderen                       |
+| Datenverlust     | Was beim Lesen nicht ins Modell passt, steht **im Modell** unter `losses`. Solange dort etwas steht, verweigert `write`      |
+| Modell           | Drei statt vier: Die beiden Ergebnislisten teilen sich `Ergebnisliste`                                                       |
+| Bezüge           | Besitz ist geschachtelt, Bezug ist eine Nummer. Keine Zeiger, keine Zyklen                                                   |
+| Lesen            | `read` liefert Modell und Befunde; ein Fehler entsteht nur, wenn nichts Verwertbares da ist                                  |
+| Schreiben        | `write` prüft vollständig und liefert Dateiname, Text und auf Wunsch das ZIP                                                 |
+| DSV7 und DSV8    | `convert` wandelt um und nennt jede Änderung; `write` ändert nie still eine Bedeutung                                        |
+| Übergabe nach JS | Ein JSON-Text je Aufruf, reine Funktionen, keine nativen Klassen                                                             |
+| Node.js          | `@schroeer-haren/dsv` mit allen acht Binärdateien, höchstens 5 MB gepackt und 12 MB entpackt; sonst Plattformpakete          |
+| Browser          | `@schroeer-haren/dsv-web`: WebAssembly **ohne Threads** (`wasm32-unknown-unknown`), gleiche Schnittstelle, Teil von 2.0.0    |
+| Rust-Nutzer      | Git-Abhängigkeit mit Tag; crates.io vorerst nicht, der Crate ist aber dafür vorbereitet                                      |
+| Mindestversionen | Rust 1.88, Node.js 22.12                                                                                                     |
+| 1.x              | Bleibt auf `main`, bis die erste Vorversion steht; 2.0 entsteht auf dem Zweig `v2`                                           |
 
 ## 2. Drei Weichenstellungen mit Alternativen
 
 ### 2.1 Woraus entsteht das Formatwissen?
 
-| Weg                                                 | Dafür                                                                                                      | Dagegen                                                                                    |
-| --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| **A. Datendatei (TOML) und Generator** (gewählt)    | Neben der Norm lesbar; ein DSV9 ist ein lesbarer Diff; das heutige Schema lässt sich maschinell übertragen | Ein Generator ist zu pflegen; erzeugter Code liegt im Repo                                 |
-| B. Derive-Makro an den Rust-Strukturen              | Eine Stelle, Sprung zur Definition im Editor                                                               | Zweiter Crate; schwer lesbare Makrofehler; TypeScript und Doku müssten das Makro nachbauen |
-| C. Konstante Tabellen in Rust, zur Laufzeit gelesen | Kein Generator für Rust                                                                                    | Kein Typ je Element: Ein vergessenes Feld fällt erst im Test auf, nicht beim Übersetzen    |
+| Weg                                                    | Dafür                                                                                        | Dagegen                                                                                           |
+| ------------------------------------------------------ | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| **A. Tabelle über `macro_rules!` im Kern** (bevorzugt) | Eine Stelle, reines Rust, kein erzeugter Rust-Code im Repo, kein Generatorlauf vor dem Bauen | Fehlermeldungen in Makros sind gröber; das Makro selbst ist schwerer zu lesen als seine Anwendung |
+| **B. TOML mit Generator** (Rückfallweg)                | Neben der Norm lesbar, sprachneutral                                                         | Ein Generator ist zu pflegen (Grenze: 600 Zeilen); erzeugter Code liegt im Repo                   |
+| C. Derive-Makro an den Rust-Strukturen                 | Sprung zur Definition im Editor                                                              | Zweiter Crate mit eigenen Abhängigkeiten                                                          |
+| D. Reine Laufzeittabellen                              | Kein Makro, kein Generator                                                                   | Kein Typ je Element: Ein vergessenes Feld fällt erst im Test auf                                  |
 
-Den Ausschlag für A geben zwei Punkte. Erstens gibt es ein geprüftes Schema in
-TypeScript; ein einmaliges Skript schreibt es nach TOML, **niemand tippt die
-Felder ab**. Zweitens lässt sich aus der Datei je Element eine Rust-Struktur
-erzeugen, die der Übersetzungscode vollständig zerlegen muss (Abschnitt 4.3).
-Der Compiler nennt dann bei einem DSV9 jede Stelle, die anzupassen ist.
+A und B leisten dasselbe: Tabelle **und** Zeilentyp aus einer Quelle, damit der
+Compiler jede Stelle nennt, die ein neues Feld berührt (Abschnitt 4.3). A kommt
+mit weniger Teilen aus. Paket 1 setzt `ABSCHNITT` und `PNERGEBNIS` auf beide Arten
+um. A gewinnt, wenn
 
-Der Generator läuft von Hand (`cargo xtask generate`), nicht als `build.rs`. Wer
-die Bibliothek einbindet, baut nur fertigen Code.
+- ein Tippfehler in der Tabelle eine Meldung **mit der richtigen Zeile** ergibt,
+- das Makro unter 200 Zeilen bleibt und
+- der Editor Felder der Zeilentypen vorschlägt.
+
+Verfehlt A einen dieser Punkte, wird es B. In beiden Fällen schreibt ein einmaliges
+Skript das geprüfte Schema aus 1.1.0 um; **niemand tippt die Felder ab**.
 
 ### 2.2 Was ist das Modell: Zeilen, Graph oder fachliche Objekte?
 
@@ -77,8 +84,9 @@ Ergebniszeile, die andere führt sie einmal. Inhaltlich stehen in beiden dieselb
 Wettkämpfe, Personen, Starts und Platzierungen. Ein gemeinsames Modell
 `Ergebnisliste` heißt für den Nutzer: **ein** Import für beide Dateien.
 
-Der Preis: `art` muss sagen, welche Datei gemeint ist, und die Wertungsklasse
-einer Staffel steht nur in der Vereinsergebnisliste. `write` prüft beides.
+Ganz deckungsgleich sind die Dateien nicht; Abschnitt 6.6 zählt jeden Unterschied
+auf. Er ist klein genug: Ein Feld gibt es nur in einer der beiden, und beim Wechsel
+der Art meldet `write` jede Angabe, für die in der Zieldatei kein Platz ist.
 
 ### 2.3 Wie kommen große Listen nach JavaScript?
 
@@ -91,28 +99,22 @@ einer Staffel steht nur in der Vereinsergebnisliste. `write` prüft beides.
 Die napi-rs-Doku nennt die Umwandlung zwischen `Array` und `Vec<T>` ausdrücklich
 teuer. Ob C wirklich schneller ist als A, **ist eine Vermutung** und wird in
 Paket 1 an der größten echten Datei (0,9 MB) gemessen. Auch bei Gleichstand bleibt
-es bei C, weil die Verdopplung aller Strukturen entfällt; nur wenn A mehr als
-doppelt so schnell ist, wird neu entschieden. Die öffentliche Schnittstelle hängt
+es bei C, weil die Verdopplung aller Strukturen entfällt; wann neu entschieden wird,
+steht in Abschnitt 13.1. Die öffentliche Schnittstelle hängt
 nicht daran.
 
 ## 3. Aufbau des Repositorys
 
 ```
-schema/                     einzige Quelle des Formatwissens
-  codes.toml                Wertelisten: Technik, Geschlecht, …
-  wettkampfdefinitionsliste.toml
-  vereinsmeldeliste.toml
-  wettkampfergebnisliste.toml
-  vereinsergebnisliste.toml
 crates/
   dsv/                      der Kern, eine vollständige Rust-Bibliothek
     src/
       lib.rs                öffentliche Schnittstelle, sonst nichts
       document/             verlustfreie Ebene: Zeilen, Felder, Ändern
-      schema/               Tabellentypen; generated.rs
-      value/                Datum, Uhrzeit, Zeit, Betrag, Wertungsklasse; codes.rs (erzeugt)
+      schema/               einzige Quelle des Formatwissens: codes.rs und eine Datei je Listenart
+      value/                Datum, Uhrzeit, Zeit, Betrag, Wertungsklasse
       model/                fachliches Modell je Liste
-      format/               Übersetzung Zeilen ↔ Modell je Liste; rows.rs (erzeugt)
+      format/               Übersetzung Zeilen ↔ Modell je Liste
       check/                Regeln über mehrere Felder und Zeilen
       diagnostic/           Befunde, Codes, Texte (de, en)
       file/                 Dateiname, ZIP
@@ -121,7 +123,7 @@ crates/
   dsv-bridge/               JSON hinein, JSON heraus; für beide Hüllen
   dsv-node/                 napi-rs-Hülle
   dsv-wasm/                 wasm-bindgen-Hülle
-  xtask/                    Generator, Vergleich mit 1.1.0, Messung
+  xtask/                    TypeScript-Typen und Formatreferenz erzeugen, Vergleich mit 1.1.0, Messung
 npm/
   shared/                   gemeinsamer TypeScript-Code: Schnittstelle, Werttypen, Fehler; generated/
   dsv/                      Paket @schroeer-haren/dsv (Node.js)
@@ -189,8 +191,8 @@ Beides steht mit 2.0 so in der README. Der Crate heißt `dsv-schwimmen`, die Bib
 (ebenso `dsv-format`, `dsv7`, `dsv8`). `dsv-format` klänge nach
 „delimiter-separated values“, `dsv8` trüge die Version im Namen.
 
-**Schlank bleibt die Abhängigkeit** so: Der Kern hat kein `build.rs`, der erzeugte
-Code ist eingecheckt, und kein Pfad führt vom Kern zu den Hüllen, `npm/` oder
+**Schlank bleibt die Abhängigkeit** so: Der Kern hat kein `build.rs` und braucht
+keinen Generatorlauf, und kein Pfad führt vom Kern zu den Hüllen, `npm/` oder
 `xtask`. Cargo klont zwar das ganze Repo (heute knapp 5 MB Git-Daten), baut aber
 nur den Kern und seine zwei Abhängigkeiten. Eine CI-Prüfung bindet das Repo in
 einem Container ohne Node.js als Git-Abhängigkeit in ein leeres Projekt ein und
@@ -211,11 +213,13 @@ bietet es erst für einen vorhandenen Crate an.
 
 ### 3.3 Was aus 1.x wird
 
-- Vom Tag `v1.1.0` geht der Zweig `1.x` ab. Dort bleibt alles, wie es ist,
-  einschließlich `release.yml`. Er bekommt nur Fehler- und Sicherheitskorrekturen.
-- Auf `main` wird der TypeScript-Kern in Paket 1 entfernt. Zwei Umsetzungen
-  nebeneinander hießen zwei Werkzeugketten in jedem Lauf, ohne dass jemand die
-  alte dort ändern sollte.
+- 2.0 entsteht auf dem Zweig `v2`; seine Pull Requests gehen dorthin. **Auf `main`
+  bleibt die TypeScript-Fassung**, bis die erste Vorversion veröffentlicht ist. Bis
+  dahin sind Korrekturen an 1.x Alltag auf `main` und keine Sonderbehandlung.
+- Mit der ersten Vorversion geht von `main` der Zweig `1.x` ab, und `v2` wird nach
+  `main` übernommen. `1.x` bekommt danach nur Fehler- und Sicherheitskorrekturen.
+- `release.yml` heißt auf allen Zweigen gleich, weil die Verknüpfung bei npm am
+  Dateinamen hängt.
 - **Vergleichsmaßstab ist das veröffentlichte Paket**, als Entwicklungsabhängigkeit
   `"dsv-1": "npm:@schroeer-haren/dsv@1.1.0"`. Es kann nicht versehentlich
   mitgeändert werden.
@@ -223,168 +227,228 @@ bietet es erst für einen vorhandenen Crate an.
   `beta`. Danach erscheinen Korrekturen an 1.x unter `v1`.
 - 1.x endet sechs Monate nach 2.0.0, frühestens wenn SwimDesk umgestellt ist.
 
+### 3.4 Stabilitätsregeln
+
+Sie gelten ab 2.0.0 für Rust, TypeScript und gespeichertes JSON.
+
+| Änderung                                                                                 | Fassung                                                                                                                              |
+| ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Neuer Code, neuer Befundcode, neue Formatversion, neues freiwilliges Feld, neue Funktion | Minor                                                                                                                                |
+| Neue Prüfregel                                                                           | Minor, zuerst als **Warnung**. Zum Fehler wird sie erst in der nächsten Hauptversion, außer die geschriebene Datei wäre nicht lesbar |
+| Anderer Wortlaut einer Meldung oder eines Klartexts                                      | Patch                                                                                                                                |
+| Anhebung der Mindestversion von Rust oder Node.js                                        | Minor, mit Hinweis im Changelog                                                                                                      |
+| Umbenennen, Entfernen, freiwilliges Feld wird Pflicht, andere Bedeutung                  | Major                                                                                                                                |
+
+- **Aufzählungen sind offen.** Wer über Codes, Versionen oder Befundcodes
+  unterscheidet, braucht einen Zweig für alles Übrige. In Rust erzwingt das
+  `#[non_exhaustive]`; in TypeScript steht es in der Doku, und
+  `unbekannt:…` macht es für Codes sichtbar.
+- **Gespeichertes JSON** (das Modell, wie `read` es liefert) lässt sich mit jeder
+  späteren 2.x-Fassung schreiben. Umgekehrt gilt das nicht: Eine ältere Fassung
+  weist Felder ab, die sie nicht kennt.
+- **`unbekannt:XY` heilt von selbst.** Beim Einlesen von JSON wird ein solcher Wert
+  auf seinen Namen gebracht, sobald die Bibliothek den Code kennt. Wer Modelle über
+  Jahre speichert, muss nichts nachziehen.
+
 ## 4. Schema
 
 ### 4.1 Form
 
-```toml
-# schema/vereinsmeldeliste.toml (Auszug)
-listenart = "Vereinsmeldeliste"
-
-[[element]]
-name = "KARIMELDUNG"
-row = "KampfrichterRow"
-occurs = "0..n"
-doc = "Ein gemeldeter Kampfrichter."
-spec = { 7 = 20, 8 = 21 }          # Seite der Norm
-fields = [
-  { name = "nummerKampfrichter", type = "Zahl", required = true, key = true, doc = "Kennung innerhalb der Datei." },
-  { name = "name",               type = "Text", required = true, doc = "Nachname, Vorname." },
-  { name = "kampfrichtergruppe", type = "Code", required = true, codes = "Kampfrichtergruppe", doc = "Einsatzgruppe." },
-  { name = "geschlecht",         type = "Code", codes = "Geschlecht", allow = ["M", "W", "D"], since = 8, doc = "Geschlecht der Person." },
-]
-
-[[element]]
-name = "KARIABSCHNITT"
-row = "EinsatzRow"
-occurs = "0..n"
-doc = "Ein Abschnitt, für den die Person bereitsteht."
-spec = { 7 = 20, 8 = 21 }
-fields = [
-  { name = "nummerKampfrichter", type = "Zahl", required = true, ref = "KARIMELDUNG", doc = "Der Kampfrichter." },
-  { name = "abschnittsnummer",   type = "Zahl", required = true, ref = "ABSCHNITT", range = [0, 99], doc = "Der Abschnitt." },
-  { name = "einsatzwunsch",      type = "Code", codes = "Kampfrichterposition", doc = "Gewünschte Aufgabe." },
-]
+```rust
+// schema/vereinsmeldeliste.rs (Auszug)
+elements! {
+    /// Ein gemeldeter Kampfrichter.
+    "KARIMELDUNG" as KampfrichterRow, 0.., spec "S. 21" {
+        /// Kennung innerhalb der Datei.
+        nummer_kampfrichter: "nummerKampfrichter" => Zahl, required;
+        /// Nachname, Vorname.
+        name: "name" => Text, required;
+        /// Einsatzgruppe.
+        kampfrichtergruppe: "kampfrichtergruppe" => Kampfrichtergruppe, required;
+        /// Geschlecht der Person.
+        geschlecht: "geschlecht" => Geschlecht, only [M, W, D], since 8;
+    }
+    /// Ein Abschnitt, für den die Person bereitsteht.
+    "KARIABSCHNITT" as EinsatzRow, 0.., spec "S. 21" {
+        /// Der Kampfrichter.
+        nummer_kampfrichter: "nummerKampfrichter" => Zahl, required;
+        /// Der Abschnitt.
+        abschnittsnummer: "abschnittsnummer" => Zahl, required, range 0..=99;
+        /// Gewünschte Aufgabe.
+        einsatzwunsch: "einsatzwunsch" => Kampfrichterposition;
+    }
+}
 ```
 
-```toml
-# schema/codes.toml (Auszug)
-[Technik]
-doc = "Schwimmart."
-values = [
-  { code = "F", name = "Freistil",      label = "Freistil" },
-  { code = "R", name = "Ruecken",       label = "Rücken" },
-  { code = "S", name = "Schmetterling", label = "Schmetterling" },
-]
-
-[Kampfrichterposition]
-doc = "Aufgabe im Kampfgericht."
-values = [
-  { code = "SP",  name = "Sprecher", label = "Sprecher" },
-  { code = "SPR", alias_of = "SP", read = "warning" },   # kommt in echten Dateien vor
-]
+```rust
+// schema/codes.rs (Auszug)
+codes! {
+    /// Schwimmart.
+    Technik {
+        "F" => Freistil,      "Freistil";
+        "R" => Ruecken,       "Rücken";
+        "S" => Schmetterling, "Schmetterling";
+    }
+    /// Aufgabe im Kampfgericht.
+    Kampfrichterposition {
+        "SP"  => Sprecher, "Sprecher";
+        "SPR" => Sprecher, tolerated;     // kommt in echten Dateien vor
+    }
+}
 ```
 
-Ob ein Wert der Norm fehlt, aber gelesen oder auch geschrieben werden darf
-(heute `tolerated` und `specGap`), steht als `read` und `write` am Wert, je Liste
-überschreibbar. `since`, `until` und ein nach Version aufgeschlüsselter Wert
-(`required = { 7 = false, 8 = true }`) sind an Elementen, Feldern und Codes
-erlaubt. Seitenzahlen ersetzen die heutigen Zeilenverweise auf eine private
-Textfassung; mit ihnen kann jeder die Norm aufschlagen. (Die Seitenzahlen im
-Auszug sind Beispiele und werden beim Export geprüft.)
+**Nur Schlüssel mit heutigem Bedarf.** Es gibt `required`, `default`, `range`,
+`only`, `since` und an Codes `tolerated` und `gap` (heute `tolerated` und
+`specGap`). Ein `until`, ein nach Versionen aufgeschlüsseltes `required` oder eine
+Sprache für Bezüge gibt es nicht: Beide Normen brauchen sie nicht. Bezüge sind
+Regeln und stehen in `check/`. Ein DSV9, das Felder entfernt, bekommt den Schlüssel
+dann.
 
+Seitenzahlen ersetzen die heutigen Zeilenverweise auf eine private Textfassung.
 Erklärende Texte sind eigene Formulierungen, keine Abschrift der Norm.
 
 ### 4.2 Was daraus entsteht
 
-| Aus dem Schema erzeugt                                     | Von Hand geschrieben                             |
-| ---------------------------------------------------------- | ------------------------------------------------ |
-| Tabellen für Feldzahl, Pflicht, Bereich, Vorkommen         | Das fachliche Modell mit seinen Doku-Kommentaren |
-| Zeilentypen `rows::*` samt Lesen und Schreiben eines Felds | Übersetzung Zeilen ↔ Modell (`format/`)          |
-| Code-Aufzählungen in Rust und TypeScript mit Klartext      | Regeln über mehrere Felder (`check/`)            |
-| `docs/format/*.md`: Referenz aller Elemente mit Versionen  | Werttypen                                        |
+| Aus dem Schema, beim Übersetzen                    | Von Hand geschrieben                             |
+| -------------------------------------------------- | ------------------------------------------------ |
+| Tabellen für Feldzahl, Pflicht, Bereich, Vorkommen | Das fachliche Modell mit seinen Doku-Kommentaren |
+| Zeilentypen samt Lesen und Schreiben eines Felds   | Übersetzung Zeilen ↔ Modell (`format/`)          |
+| Code-Aufzählungen mit Klartext                     | Regeln über mehrere Felder (`check/`), Werttypen |
 
-Die TypeScript-Typen des Modells entstehen **aus den Rust-Strukturen** (`ts-rs`,
-nur beim Generieren aktiv), samt Doku-Kommentar an jedem Feld. Damit hat jede
-Aussage genau eine Quelle: das Format im Schema, die Bedeutung im Modell. Eine
-CI-Prüfung generiert neu und verlangt, dass sich nichts ändert.
-
-Verworfen: auch das Modell in TOML zu beschreiben. Es wäre eine selbst erfundene
-Sprache für etwas, das Rust-Strukturen besser ausdrücken.
+`cargo xtask generate` erzeugt nur, was nicht Rust ist: die TypeScript-Typen und die
+Formatreferenz `docs/format/*.md`. Die Modelltypen kommen **aus den
+Rust-Strukturen** (`ts-rs`, nur beim Generieren aktiv), samt Doku-Kommentar an jedem
+Feld; die Codes aus der Tabelle. Damit hat jede Aussage genau eine Quelle: das Format
+im Schema, die Bedeutung im Modell. Eine CI-Prüfung generiert neu und verlangt, dass
+sich nichts ändert.
 
 ### 4.3 Der Compiler als Wächter
 
-Jede Zeile wird zu einer erzeugten, internen Struktur, und die Übersetzung
-zerlegt sie **ohne `..`**:
+Jede Zeile wird zu einer internen Struktur, und die Übersetzung zerlegt sie
+**ohne `..`**:
 
 ```rust
-// erzeugt
-pub(crate) struct EinsatzRow {
-    pub nummer_kampfrichter: Cell<u32>,
-    pub abschnittsnummer: Cell<u32>,
-    pub einsatzwunsch: Cell<Kampfrichterposition>,
-}
-
-// von Hand, format/vereinsmeldeliste.rs
 let EinsatzRow { nummer_kampfrichter, abschnittsnummer, einsatzwunsch } = row;
 ```
 
 Kommt ein Feld hinzu, übersetzt diese Zeile nicht mehr. Kein Feld geht so still
-verloren wie Meldeschluss und Meldegeld in 1.0. `Cell<T>` unterscheidet leer,
-gültig und ungültig (mit Rohtext).
+verloren wie Meldeschluss und Meldegeld in 1.0. Jedes Feld ist ein `Cell<T>` und
+unterscheidet leer, gültig und unlesbar (mit Rohtext).
 
 ### 4.4 Was ein DSV9 kostet
 
-| Änderung in der Norm                   | Arbeit                                                                                                                      |
-| -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| Neuer Code (wie die Kicks in DSV8)     | Eine Zeile in `codes.toml`, neu generieren                                                                                  |
-| Neues Feld                             | Eine Zeile im Schema, ein `Option`-Feld im Modell, die vom Compiler genannten Stellen                                       |
-| Feld entfällt oder wird Pflicht        | `until = 8` oder `required = { 9 = true }`                                                                                  |
-| Neues Element                          | Ein Abschnitt im Schema, ein Modelltyp, Übersetzung in beide Richtungen                                                     |
-| Gleiche Schreibweise, andere Bedeutung | Doku am Modellfeld und Regel in `check/`. Beispiel heute: Die Meldegeldpauschale gilt in DSV7 je Meldung, in DSV8 je Verein |
-| Ganz anderes Dateiformat               | Neues Modul neben `format/`; Modell und Regeln bleiben                                                                      |
+| Änderung in der Norm                   | Arbeit                                                                                           |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Neuer Code (wie die Kicks in DSV8)     | Eine Zeile in der Tabelle, TypeScript neu erzeugen                                               |
+| Neues Feld                             | Eine Zeile im Schema, ein `Option`-Feld im Modell, die vom Compiler genannten Stellen            |
+| Neues Element                          | Ein Abschnitt im Schema, ein Modelltyp, Übersetzung in beide Richtungen                          |
+| Feld entfällt                          | Ein neuer Schlüssel im Makro, eine Zeile im Schema, eine Regel in `convert`                      |
+| Gleiche Schreibweise, andere Bedeutung | Zwei Werte im Modell und eine Regel in `convert`, wie bei der Meldegeldpauschale (Abschnitt 6.7) |
+| Ganz anderes Dateiformat               | Neues Modul neben `format/`; Modell und Regeln bleiben                                           |
 
-Dazu `Version::Dsv9`. Nichts davon bricht die Schnittstelle: Aufzählungen und
-Strukturen sind `#[non_exhaustive]`, ein DSV9 ist also eine 2.x-Fassung.
+Dazu `Version::Dsv9`. Nichts davon bricht die Schnittstelle, ein DSV9 ist also eine
+2.x-Fassung.
 
 ## 5. Ebenen: Dokument und Modell
 
 ```
-Bytes ──► Document ──► Zeilen (intern) ──► Modell
-             │                               │
-             │ as_bytes(): dieselben Bytes   │ write(): geprüfte, neue Datei
+        ┌─ read ────────────► Modell ─── write ───► geprüfte, neue Datei
+Bytes ──┤
+        └─ Document::parse ─► Document ─ as_bytes ► dieselben Bytes
 ```
-
-**`Document`** hält den Text am Stück und je Zeile nur Positionen. Die Zeilen
-decken den Text lückenlos ab, deshalb ist das bytegleiche Zurückschreiben keine
-Leistung des Schreibers, sondern die Rückgabe des Originals. Der Speicherbedarf
-sinkt gegenüber heute (rund das Zehnfache der Eingabe) erwartbar deutlich.
 
 **Das Modell** enthält, was fachlich gemeint ist: aufgelöste Unterlassungswerte,
 Werttypen, keine Randleerzeichen, keine Kommentare. Geschrieben wird daraus eine
 neue Datei in kanonischer Form.
 
-`read` liefert beides. So bleibt alles Unbekannte und Kaputte erhalten:
+**`Document`** hält den Text am Stück und je Zeile nur Positionen. Die Zeilen
+decken den Text lückenlos ab, deshalb ist das bytegleiche Zurückschreiben keine
+Leistung des Schreibers, sondern die Rückgabe des Originals. `read` liefert es nicht
+mit: Die meisten brauchen es nicht, und wer es braucht, hat die Bytes noch.
 
-| In der Datei                                   | Im `Document` | Im Modell                                                              |
-| ---------------------------------------------- | ------------- | ---------------------------------------------------------------------- |
-| Kommentar, Leerzeile, Leerzeichen, BOM         | ja            | nein                                                                   |
-| Unbekanntes Element, überzählige Felder        | ja            | nein, Befund                                                           |
-| Unbekannter Code, etwa Technik `Q`             | ja            | `Technik::Unbekannt("Q")`, Befund                                      |
-| Pflichttext leer (35 Kampfrichter ohne Verein) | ja            | leerer Text, Befund                                                    |
-| Datum, Zeit oder Zahl fehlt oder ist unlesbar  | ja            | `None`, Befund                                                         |
-| Schlüssel oder Bezug unlesbar                  | ja            | Zeile fehlt, Befund `row-skipped`: Ohne Nummer ist ihr Platz unbekannt |
-| Verweis ins Leere                              | ja            | Nummer bleibt stehen, Befund `dangling-reference`                      |
-| Gleiche Kennung, andere Person                 | ja            | zwei Personen mit gleicher Kennung, Befund `ambiguous-reference`       |
+### 5.1 Nichts geht still verloren
 
-Kleine Zeilen, deren einziger Inhalt ein Wert ist (Zwischenzeit, Reaktion,
-Pflichtzeit, Meldegeld), entfallen mit `row-skipped`, wenn dieser Wert unlesbar
-ist.
+Das Lesen ist tolerant, und darin steckt die gefährlichste Falle des Entwurfs. Eine
+unlesbare Endzeit `1:O2,45` ergibt im Modell „keine Zeit“, und „keine Zeit“ schreibt
+die Norm als `00:00:00,00`. Aus einem Tippfehler würde beim Neuschreiben eine
+gültige Falschangabe; bei der DSV-ID ebenso eine gültige `0`.
 
-Daraus folgt eine einfache Regel für Nutzer: **Fremde Datei ändern heißt
-`Document` ändern, eigene Datei erzeugen heißt Modell schreiben.**
+Drei Wege, das zu verhindern:
+
+| Weg                                               | Dafür                                                                                                                | Dagegen                                                                                                                         |
+| ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Nur ein Kennzeichen am Leseergebnis               | Einfach                                                                                                              | Man kann es vergessen, und es ist weg, sobald das Modell weitergereicht oder gespeichert wird                                   |
+| Jedes Feld kennt „fehlt“, „Wert“ und „unlesbar“   | Am genauesten                                                                                                        | Jeder Zugriff auf jede Zahl muss drei Fälle behandeln, in beiden Sprachen, für einen Fall, der im echten Bestand nicht vorkommt |
+| **Das Modell führt seine Verluste mit** (gewählt) | `write` meldet den Fehler selbst; die Angabe übersteht Weiterreichen, JSON und Datenbank; die Felder bleiben einfach | Wer den Wert nachträgt, muss den Eintrag ausdrücklich entfernen                                                                 |
+
+Jedes der drei Modelle hat deshalb das Feld `losses`:
+
+```rust
+pub struct Loss {
+    pub line: u32,
+    pub element: String,          // "PNERGEBNIS"
+    pub field: Option<String>,    // "endzeit"; fehlt, wenn die ganze Zeile entfiel
+    pub value: String,            // "1:O2,45" oder der Text der Zeile
+    pub path: Option<String>,     // wo der Wert im Modell stünde
+}
+```
+
+Eingetragen wird:
+
+- jeder unlesbare Wert, der im Modell durch `None` oder `0` ersetzt ist;
+- jedes **leere** Pflichtfeld, dessen `None` eine gültige Schreibweise hätte
+  (Endzeit, DSV-ID, Vereinskennzahl, Platz);
+- jede Zeile ohne Platz im Modell: unbekanntes Element, unlesbare Nummer,
+  widersprüchliche Wiederholung;
+- überzählige Felder mit Inhalt.
+
+Nicht eingetragen wird, was `write` ohnehin erkennt oder was nichts aussagt:
+unbekannte Codes (sie stehen im Modell), leere Pflichttexte, Kommentare, Leerzeichen.
+
+`write` und `check` melden je Eintrag `data-lost` als Fehler. Wer die Verluste
+geprüft hat, sagt es ausdrücklich: `liste.losses.clear()`. Funktionen, die aus einem
+Modell ein neues machen, nehmen die Verluste mit: `convert` und `fuer_verein` alle,
+`neue_meldung` die der übernommenen Teile. Offen bleibt nur, wer einzelne Werte von Hand
+in ein anderes Modell überträgt; dafür ist `is_complete()` da. Zur Abfrage gleich nach
+dem Lesen gibt es zusätzlich `reading.is_complete()` und an jedem Befund
+`data_lost`; beide sagen dasselbe wie `losses` und können ihm nicht widersprechen,
+weil sie daraus entstehen.
+
+### 5.2 Was wohin kommt
+
+| In der Datei                                                                      | Im `Document` | Im Modell                                                        |
+| --------------------------------------------------------------------------------- | ------------- | ---------------------------------------------------------------- |
+| Kommentar, Leerzeile, Leerzeichen, BOM                                            | ja            | nein                                                             |
+| Unbekannter Code, etwa Technik `Q`                                                | ja            | `Technik::Unbekannt("Q")`, Befund                                |
+| Pflichttext leer (Kampfrichter ohne Verein in 16 Dateien)                         | ja            | leerer Text, Befund                                              |
+| Datum, Zeit oder Zahl unlesbar                                                    | ja            | `None`, Befund, Eintrag in `losses`                              |
+| Unbekanntes Element, überzählige Felder                                           | ja            | Befund, Eintrag in `losses`                                      |
+| Schlüssel oder Bezug unlesbar                                                     | ja            | Zeile fehlt, Befund `row-skipped`, Eintrag in `losses`           |
+| Kleine Zeile mit unlesbarem Wert (Zwischenzeit, Reaktion, Pflichtzeit, Meldegeld) | ja            | ebenso                                                           |
+| Verweis ins Leere                                                                 | ja            | Nummer bleibt stehen, Befund `dangling-reference`                |
+| Gleiche Kennung, andere Person                                                    | ja            | zwei Personen mit gleicher Kennung, Befund `ambiguous-reference` |
+
+### 5.3 Eine bestehende Datei ändern
+
+**Den Inhalt ändern: über das Modell.** Wer jemanden nachmeldet, liest die eigene
+Meldung, ergänzt die Person und schreibt neu. Alle Prüfungen greifen, die
+Reihenfolge stimmt, und ist etwas verloren gegangen, verweigert `write`. Beispiel in
+Abschnitt 8.3.
+
+**Einen Mangel in einer fremden Datei beheben: über `Document`.** Ist das Modell
+unvollständig oder soll sonst kein Byte anders werden, ändert man einzelne Felder:
 
 ```rust
 document.set_field(214, "vereinDesKampfrichters", "SV Musterstadt")?;
 ```
 
-ändert genau dieses Feld. Alle anderen Zeilen bleiben Byte für Byte, wie sie
-waren. Der neue Wert darf keine Zeichen enthalten, die Feld oder Zeile beenden.
+Alle anderen Zeilen bleiben, wie sie waren. Der neue Wert darf keine Zeichen
+enthalten, die Feld oder Zeile beenden. `set_fields` nimmt viele Änderungen auf
+einmal und führt alle oder keine aus.
 
-Das ersetzt die vier `…PreservingDefects`-Funktionen. Ihr Zweck war „Protokoll
-lesen, einen Eintrag ändern, speichern“, obwohl die Datei an anderer Stelle
-Mängel hat. Dabei verloren sie Kommentare und Leerzeilen; `set_field` verliert
-nichts. Eine Schreiboption, die Mängel durchlässt, gibt es nicht mehr.
+Das ersetzt die vier `…PreservingDefects`-Funktionen aus 1.x. Sie verloren
+Kommentare und Leerzeilen; `set_field` verliert nichts. Eine Schreiboption, die
+Mängel durchlässt, gibt es nicht mehr.
 
 ## 6. Fachliches Modell
 
@@ -395,16 +459,19 @@ nichts. Eine Schreiboption, die Mängel durchlässt, gibt es nicht mehr.
    seine Nummer.
 2. **Ein Ort je Angabe.** Kein Start steht zusätzlich unter dem Wettkampf. Für die
    andere Blickrichtung gibt es `index()`.
-3. **`None` heißt: steht nicht da.** Für fehlende DSV-ID, Vereinskennzahl und Zeit
-   schreibt die Norm `0` oder `00:00:00,00` vor; das übernimmt die Bibliothek in
-   beide Richtungen.
+3. **`None` heißt: steht nicht da.** Für fehlende DSV-ID, Vereinskennzahl, Zeit und
+   Platz schreibt die Norm `0` oder `00:00:00,00` vor; das übernimmt die Bibliothek
+   in beide Richtungen. War etwas **unlesbar**, steht es zusätzlich in `losses`.
 4. **Unterlassungswerte sind eingesetzt**, etwa bei der leeren Obergrenze einer
-   Wertung, die „wie die untere“ bedeutet und nicht „offen“.
+   Wertung, die „wie die untere“ bedeutet und nicht „offen“, und beim leeren
+   Geschlecht einer Wertung, für die dann das des Wettkampfs gilt.
 5. **Namen folgen der Norm, ohne ihre Wiederholungen**: `wettkampf.nummer` statt
    `wettkampfnr`, `person.id` statt `veranstaltungsId`.
 6. **Felder, die eine Version nicht kennt, sind optional.** Ist eines gesetzt und
    wird als DSV7 geschrieben, ist das ein Fehler (`not-in-version`), kein stiller
-   Verlust.
+   Verlust. `convert` hilft beim Wechsel.
+7. **Fachbegriffe sind deutsch, alles Übrige englisch**: `wettkaempfe`,
+   `gueltige_zeit`, aber `read`, `losses`, `path`, `language`.
 
 ### 6.2 Werttypen
 
@@ -436,21 +503,27 @@ pub enum Wertungsklasse {
 pub enum Altersklasse { A, B, C, D, E, J, Masters(u16), MastersStaffel(u16) }
 
 impl Wertungsklasse {
-    /// Ob der Jahrgang in die Klasse fällt. Die offene Klasse nimmt alle;
-    /// `None`, wenn die Klasse nicht nach Jahrgängen teilt.
+    /// Ob der Jahrgang in die Klasse fällt. Die offene Klasse nimmt alle.
+    /// `None`, wenn sich das nicht entscheiden lässt, etwa bei Altersklassen.
     pub fn umfasst(&self, jahrgang: u16) -> Option<bool>;
 }
 ```
 
-Damit ist die offene Frage aus 1.0 („JGAK ist eine Zeichenkette“) beantwortet:
-Auf Ebene des Elements ist der Typ (`JG`, `AK`) bekannt, der einem einzelnen Feld
-fehlte. In echten Dateien sind Grenzen vertauscht (829 Wertungen); die Werte
-bleiben, wie sie sind, `umfasst` kommt mit beiden Reihenfolgen zurecht.
+- **Altersklassen** beantwortet `umfasst` mit `None`: Welche Jahrgänge hinter `A` bis
+  `E` und `J` stehen, sagt die Norm nicht. Wer Vorschläge macht, zeigt solche
+  Wertungen als „bitte prüfen“ und verschweigt sie nicht.
+- **Vertauschte Grenzen** kommen in echten Dateien vor (829 Wertungen). Die Werte
+  bleiben, wie sie sind, `umfasst` kommt mit beiden Reihenfolgen zurecht.
+- **Schreibweise der offenen Klasse:** Gelesen wird jede untere Grenze `0` mit oberer
+  Grenze `9999`, `0` oder leer, bei beiden Typen. Geschrieben wird immer
+  `JG;0;9999;`, die Form aus den Beispielen der Norm. „Und jünger“ wird als `0`
+  geschrieben, wie ihr Text es verlangt, „und älter“ als untere Grenze `0`.
 
 ### 6.3 Gemeinsame Bausteine
 
 In den Übersichten der Abschnitte 6.3 bis 6.6 sind alle Felder öffentlich und alle
-Typen `#[non_exhaustive]`; `pub` ist der Kürze halber weggelassen.
+Typen `#[non_exhaustive]`; `pub` und das Feld `losses: Vec<Loss>` der drei Modelle
+sind der Kürze halber weggelassen.
 
 ```rust
 struct Erzeuger      { software: String, version: String, kontakt: String }
@@ -462,7 +535,7 @@ struct Kontakt {
 }
 struct Ausrichter    { name: String, kontakt: Kontakt }
 struct Qualifikation { nummer: u16, art: Option<Wettkampfart> }
-struct Wertung       { id: u32, klasse: Wertungsklasse, geschlecht: Option<Geschlecht>, name: String }
+struct Wertung       { id: u32, klasse: Wertungsklasse, geschlecht: Geschlecht, name: String }
 /// Nummer und Art zusammen: Dieselbe Nummer gibt es als Vorlauf und als Finale.
 struct WettkampfKey  { nummer: u16, art: Wettkampfart }
 ```
@@ -530,7 +603,7 @@ struct Person {
 }
 struct Staffel {
     id: u32, mannschaft: u32, klasse: Wertungsklasse, name: Option<String>,
-    starts: Vec<Staffelstart>,                // { wettkampf, meldezeit, besetzung: [{ platz, person }] }
+    starts: Vec<Staffelstart>,                // { wettkampf, meldezeit, besetzung: [{ position, person }] }
 }
 ```
 
@@ -541,13 +614,13 @@ hergibt.
 
 ```rust
 struct Ergebnisliste {
-    art: Ergebnisart,                         // Wettkampf oder Verein: welche der beiden Dateien
+    listenart: Ergebnisart,                   // Wettkampfergebnisliste oder Vereinsergebnisliste
     erzeuger: Erzeuger, veranstaltung: Veranstaltung,
     veranstalter: String, ausrichter: Option<Ausrichter>,
     abschnitte: Vec<Abschnitt>,
     kampfgericht: Vec<Kampfrichter>,          // { abschnitt, position, name, verein }
     wettkaempfe: Vec<Wettkampf>,              // mit bestenliste und wertungen
-    vereine: Vec<Verein>,                     // genau einer bei Ergebnisart::Verein
+    vereine: Vec<Verein>,                     // genau einer in der Vereinsergebnisliste
     personen: Vec<Person>,
     staffeln: Vec<Staffel>,
 }
@@ -556,43 +629,112 @@ struct Person {
     geschlecht: Geschlecht, jahrgang: Option<u16>, altersklasse: Option<u16>,
     nationen: Vec<String>,
     verein: Vereinsbezug,                     // { name, kennzahl }; bei beiden Dateien gefüllt
-    starts: Vec<Start>,
+    starts: Vec<Start>,                       // darf leer sein
 }
 struct Start {
     wettkampf: WettkampfKey,
     endzeit: Option<Zeit>,
     nichtwertung: Option<Nichtwertung>,       // DS, NA, AB, AU, ZU
     bemerkung: Option<String>,
-    platzierungen: Vec<Platzierung>,          // { wertung, platz }
+    platzierungen: Vec<Platzierung>,          // { wertung, platz: Option<u32> }; mindestens eine
     enm: Option<Enm>,                         // erhöhtes nachträgliches Meldegeld
     zwischenzeiten: Vec<Zwischenzeit>,        // { meter, zeit }
     reaktion: Option<Reaktion>,               // { zeit, vor_signal }
 }
 struct Staffel {
     id: u32, mannschaft: u32, verein: Vereinsbezug,
-    klasse: Option<Wertungsklasse>,           // nur in der Vereinsergebnisliste
-    starts: Vec<Staffelstart>,                // wie Start, dazu besetzung, abloesen, disqualifizierter_platz
+    klasse: Option<Wertungsklasse>,           // nur in der Vereinsergebnisliste, dort Pflicht
+    starts: Vec<Staffelstart>,
+}
+struct Staffelstart {
+    wettkampf: WettkampfKey,
+    endzeit: Option<Zeit>, nichtwertung: Option<Nichtwertung>, bemerkung: Option<String>,
+    platzierungen: Vec<Platzierung>, enm: Option<Enm>,
+    disqualifiziert: Option<Disqualifiziert>,
+    besetzung: Vec<Staffelschwimmer>,
+    zwischenzeiten: Vec<Staffelzwischenzeit>, // { position, meter, zeit }
+    abloesen: Vec<Abloese>,                   // { position, zeit, vor_signal }
+}
+struct Staffelschwimmer {
+    position: u8, name: String, dsv_id: Option<u32>,
+    geschlecht: Geschlecht, jahrgang: Option<u16>, altersklasse: Option<u16>, nationen: Vec<String>,
+}
+/// Wer den Fehler gemacht hat. `None`: Die Datei sagt es nicht.
+enum Disqualifiziert { Staffel, Position(u8) }
+```
+
+- **`platz` ist nur die Platzierung**, die Stelle in der Staffel heißt `position`.
+  `platz` fehlt bei Nichtwertung und wenn die Datei `0` ohne Grund nennt (neunmal im
+  echten Bestand).
+- **`besetzung` hat eigene Felder.** In den Ergebnisdateien stehen die Angaben zur
+  Person in der Staffelzeile selbst und verweisen auf niemanden.
+- **Eine `0` bei der Disqualifikation** heißt „allgemeiner Grund“ und wird
+  `Disqualifiziert::Staffel`. Ein leeres Feld ist etwas anderes: In den echten
+  Dateien ist es bei 86 von 132 nicht gewerteten Staffeln leer.
+- **Ein Start ohne Platzierung ist ein Fehler** (`start-without-wertung`): Die Datei
+  hat keine Zeile, die ohne Wertung auskommt.
+- **Ein Verein, der nicht unter `vereine` steht, ist nur eine Warnung**
+  (`unknown-verein`), auch beim Schreiben. 1.753 Ergebniszeilen in sieben echten
+  Dateien sind so.
+- **Eine Angabe je Start:** Die Datei wiederholt ein Ergebnis je Wertung. Zeit, Grund
+  und Bemerkung hängen trotzdem am Start: In allen 13.903 Wiederholungen bei Personen
+  und 134 bei Staffeln weichen sie nie voneinander ab. Tun sie es doch, gilt die
+  erste Zeile; die andere steht in `losses`, dazu der Befund `conflicting-rows`.
+- **Die `id` einer Staffel** ist in der Wettkampfergebnisliste nur je Wettkampf
+  eindeutig. Zusammengefasst wird über Kennung, Verein und Mannschaftsnummer.
+
+**Von der einen Datei zur anderen.** `ergebnisse.fuer_verein(1234)` liefert die
+Vereinsergebnisliste eines Vereins aus einem Protokoll: seine Personen und Staffeln,
+dazu alle Wettkämpfe und Wertungen. Die Wertungsklasse einer Staffel steht im
+Protokoll nicht; sie wird aus der Wertung übernommen, wenn alle Platzierungen der
+Staffel dieselbe Klasse haben. Sonst bleibt sie leer, und `write` verlangt sie. Wer
+stattdessen `listenart` von Hand umstellt, bekommt je Angabe ohne Platz in der
+Zieldatei einen Fehler:
+
+| Nach                   | Ohne Platz (`not-in-listenart`)                        | Zusätzlich nötig     |
+| ---------------------- | ------------------------------------------------------ | -------------------- |
+| Wettkampfergebnisliste | Personen und Staffeln ohne Start, Klasse einer Staffel | –                    |
+| Vereinsergebnisliste   | weitere Vereine, Personen und Staffeln anderer Vereine | Klasse jeder Staffel |
+
+**Helfer**, die jeder sonst selbst und leicht falsch schreibt:
+
+- `start.gueltige_zeit()`: die Endzeit, sofern gewertet.
+- `ergebnisse.index()`: Wettkampf zum Schlüssel, Starts und Staffeln zum Wettkampf,
+  Wertung und Person zur ID.
+- `ausschreibung.neue_meldung(…)`: eine Meldung mit Veranstaltung, Abschnitten und
+  Wettkämpfen der Ausschreibung.
+
+Nicht enthalten bleiben Meldegeldsumme, Bestzeitenlogik und Altersklassenrechnung.
+
+### 6.7 Wechsel zwischen DSV7 und DSV8
+
+```rust
+pub fn convert<L: Model>(liste: L, version: Version) -> Conversion<L>;
+
+pub struct Conversion<L> { pub liste: L, pub changes: Vec<Change> }
+pub struct Change { pub kind: ChangeKind, pub path: String, pub before: Option<String>, pub after: Option<String> }
+pub enum ChangeKind {
+    MeaningChanged,   // gleiche Schreibweise, andere Bedeutung: bitte prüfen
+    Dropped,          // die Zielversion kennt das Feld nicht
+    InputNeeded,      // die Zielversion verlangt eine Angabe oder kennt den Wert nicht
 }
 ```
 
-Die Datei wiederholt ein Ergebnis je Wertung. Endzeit, Grund der Nichtwertung und
-Bemerkung hängen trotzdem am Start: In allen 13.903 Wiederholungen von
-Einzelergebnissen im echten Bestand weichen diese Angaben nie voneinander ab. Tun
-sie es doch, gilt die erste Zeile, und es entsteht `conflicting-rows`.
+Der gefährlichste Fall ist die `Meldegeldpauschale`: Sie gilt in DSV7 **je Meldung**,
+in DSV8 **je Verein**, geschrieben wird beides gleich. Im Modell sind es deshalb zwei
+Werte, `PauschaleJeMeldung` und `PauschaleJeVerein`. Welcher gelesen wird, bestimmt die
+Version der Datei. Eine DSV7-Ausschreibung ohne Umwandlung als DSV8 zu schreiben,
+scheitert mit `not-in-version`; niemand verlangt versehentlich etwas anderes.
 
-Die `id` einer Staffel ist in der Wettkampfergebnisliste nur je Wettkampf
-eindeutig. Zusammengefasst wird deshalb über Kennung, Verein und
-Mannschaftsnummer.
+| Richtung | Angabe                                                                           | Ergebnis                                                          |
+| -------- | -------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| 7 → 8    | Meldegeldpauschale                                                               | `MeaningChanged`: wird zur Pauschale je Verein, der Betrag bleibt |
+| 7 → 8    | Bankverbindung ohne Kontoinhaber                                                 | `InputNeeded`                                                     |
+| 8 → 7    | Meldegeldpauschale                                                               | `MeaningChanged`                                                  |
+| 8 → 7    | Kontoinhaber, Lastschrift, Geschlecht von Kampfrichter und Trainer               | `Dropped`                                                         |
+| 8 → 7    | Kicks, Wettkampf oder Wertung `divers`, Teilnehmermeldegeld, Abschnittspauschale | `InputNeeded`: bleibt stehen, `write` verweigert                  |
 
-Kleine Helfer, die jeder sonst selbst und leicht falsch schreibt:
-
-- `start.gueltige_zeit()`: die Endzeit, sofern gewertet.
-- `liste.index()`: Wettkampf zum Schlüssel, Starts und Staffeln zum Wettkampf,
-  Wertung und Person zur ID.
-- `Vereinsmeldeliste::zu(&ausschreibung, …)`: übernimmt Veranstaltung, Abschnitte
-  und Wettkämpfe einer Ausschreibung.
-
-Nicht enthalten bleiben Meldegeldsumme, Bestzeitenlogik und Altersklassenrechnung.
+`convert` errät nichts. Was offen ist, bleibt offen, und `write` besteht darauf.
 
 ## 7. Fehler und Befunde
 
@@ -608,6 +750,7 @@ Option, die das abschaltet.
 pub struct Diagnostic {
     pub code: Code,                 // stabil: "missing-required-field"
     pub severity: Severity,         // Error, Warning, Info
+    pub data_lost: bool,            // gehört zu einem Eintrag in `losses`
     pub line: Option<u32>,          // beim Lesen: Zeile, ab 1
     pub path: Option<String>,       // Stelle im Modell: "personen[3].starts[0].meldezeit"
     pub element: Option<String>,    // "STARTPN"
@@ -617,34 +760,41 @@ pub struct Diagnostic {
 }
 ```
 
-- Fundstellen gibt es nur, wo sie echt sind. `line` fehlt beim Schreiben, `path`
-  fehlt, wenn die Zeile kein Gegenstück im Modell hat. Eine Spalte wird nicht
-  versprochen; `element` und `field` nennen die Stelle genauer als eine Zahl, die
-  in Rust Bytes und in JavaScript UTF-16-Einheiten zählte.
+- Fundstellen gibt es nur, wo sie echt sind. `line` fehlt beim Schreiben (außer bei
+  `data-lost`, das die Zeile der gelesenen Datei nennt), `path` fehlt, wenn die Zeile
+  kein Gegenstück im Modell hat. Eine Spalte wird nicht versprochen.
+- **Pfade schreiben sich in beiden Sprachen gleich**, mit den Feldnamen des JSON:
+  `personen[3].dsvId`.
 - **Eine Regel, zwei Strengen.** Lesen und Schreiben benutzen dieselben Regeln. Je
   Code legt eine Tabelle die Stufe für beide Richtungen fest; ein neuer Code ohne
   beide Angaben übersetzt nicht. Beim Lesen laufen damit auch die Prüfungen, die in
   1.x nur `checkVereinsmeldeliste` kannte.
-- Texte gibt es deutsch und englisch, erzeugt aus Code und Angaben. Der Wortlaut
-  ist nicht zugesichert, die Codes sind es. Neue Codes sind keine brechende
-  Änderung.
-- Gegen übergroße Befundlisten aus feindlichen Dateien: höchstens 1000 je Datei,
-  danach ein `too-many-diagnostics` mit der Gesamtzahl.
+- **Neue Regeln beginnen als Warnung** und werden erst mit der nächsten Hauptversion
+  zum Fehler (Abschnitt 3.4). Sonst scheiterte nach einem kleinen Update eine
+  Meldung, die gestern noch durchging.
+- Texte gibt es deutsch und englisch, erzeugt aus Code und Angaben.
+- **Grenze gegen feindliche Dateien:** höchstens 1000 Befunde **je Stufe** und 1000
+  Verluste, dazu ein `too-many-diagnostics` mit den Gesamtzahlen. Weil jede Stufe
+  ihren eigenen Platz hat, können tausend Warnungen keinen Fehler verdrängen:
+  `has_errors` und `is_complete` bleiben richtig.
 
-| Code                                                                           | Lesen    | Schreiben |
-| ------------------------------------------------------------------------------ | -------- | --------- |
-| `missing-required-field`, `missing-element`                                    | error    | error     |
-| `cardinality-violation`, `mutually-exclusive-elements`                         | error    | error     |
-| `invalid-value`, `unknown-code`                                                | error¹   | error¹    |
-| `not-in-version`                                                               | error    | error     |
-| `unknown-element`, `row-skipped`                                               | error    | –         |
-| `dangling-reference`, `ambiguous-reference`, `duplicate-entry`                 | warning  | error     |
-| `start-type-mismatch`, `implausible-value`                                     | warning  | error     |
-| `conditional-field-required`                                                   | warning¹ | warning¹  |
-| `element-order-violation`, `unterminated-field-list`, `unexpected-field-count` | warning  | –         |
-| `unexpected-bom`, `replacement-character`, `conflicting-rows`                  | warning  | –         |
-| `forbidden-character`, `unknown-field`                                         | –        | error     |
-| `missing-dsv-id`                                                               | –        | info      |
+| Code                                                                                  | Lesen    | Schreiben |
+| ------------------------------------------------------------------------------------- | -------- | --------- |
+| `missing-required-field`, `missing-element`                                           | error    | error     |
+| `cardinality-violation`, `mutually-exclusive-elements`                                | error    | error     |
+| `invalid-value`, `unknown-code`                                                       | error¹   | error¹    |
+| `not-in-version`                                                                      | error    | error     |
+| `unknown-element`, `row-skipped`                                                      | error    | –         |
+| `data-lost`                                                                           | –        | error     |
+| `not-in-listenart`, `start-without-wertung`                                           | –        | error     |
+| `dangling-reference`, `ambiguous-reference`, `duplicate-entry`                        | warning  | error     |
+| `start-type-mismatch`, `implausible-value`                                            | warning  | error     |
+| `unknown-verein`                                                                      | warning  | warning   |
+| `conditional-field-required`                                                          | warning¹ | warning¹  |
+| `element-order-violation`, `unterminated-field-list`, `unexpected-field-count`        | warning  | –         |
+| `unexpected-bom`, `replacement-character`, `conflicting-rows`, `too-many-diagnostics` | warning  | –         |
+| `forbidden-character`, `invalid-input`, `unknown-field`                               | –        | error     |
+| `missing-dsv-id`                                                                      | –        | info      |
 
 ¹ Einzelne Regeln und Werte weichen ab, wie heute im Schema vermerkt. Beispiel:
 Gemischte Wettkämpfe ohne Zuordnung `SW` sind in echten Dateien häufig und bleiben
@@ -664,9 +814,12 @@ pub struct Reading<L = Liste> {
     pub version: Version,
     pub liste: L,
     pub diagnostics: Vec<Diagnostic>,
-    pub document: Document,
 }
-impl<L> Reading<L> { pub fn has_errors(&self) -> bool; }
+impl<L: Model> Reading<L> {
+    pub fn has_errors(&self) -> bool;
+    /// Ob alles aus der Datei im Modell steht, also `liste.losses` leer ist.
+    pub fn is_complete(&self) -> bool;
+}
 
 pub enum Liste {
     Wettkampfdefinitionsliste(Wettkampfdefinitionsliste),
@@ -683,14 +836,15 @@ impl ReadOptions {
     pub fn read_as<L: Model>(&self, data: impl AsRef<[u8]>) -> Result<Reading<L>, ReadError>;
 }
 
-// Prüfen und schreiben. Model ist versiegelt: Liste und die drei Modelle.
+// Prüfen, schreiben, umwandeln. Model ist versiegelt: Liste und die drei Modelle.
 pub fn check(liste: &impl Model, version: Version) -> Vec<Diagnostic>;
 pub fn write(liste: &impl Model, version: Version) -> Result<DsvFile, WriteError>;
+pub fn convert<L: Model>(liste: L, version: Version) -> Conversion<L>;   // Abschnitt 6.7
 
 pub struct WriteOptions { /* … */ }
 impl WriteOptions {
     pub fn new(version: Version) -> Self;
-    pub fn sequence_number(self, number: u32) -> Self;     // Haren1, Haren2, …
+    pub fn sequence_number(self, number: u32) -> Self;     // im Dateinamen: Haren1, Haren2, …
     pub fn write(&self, liste: &impl Model) -> Result<DsvFile, WriteError>;
 }
 
@@ -722,6 +876,7 @@ pub enum ReadError {
 pub struct WriteError { /* … */ }
 impl WriteError { pub fn diagnostics(&self) -> &[Diagnostic]; }
 // Alle Fehlertypen: core::error::Error, Display (englisch), code() -> &'static str, message(Language) -> String
+// Diagnostic ebenso: Display (englisch), message(Language) -> String
 
 // Verlustfreie Ebene. Liest jede Version und jede Listenart, auch DSV6.
 impl Document {
@@ -733,7 +888,10 @@ impl Document {
     pub fn lines(&self) -> impl Iterator<Item = Line<'_>>;
     pub fn elements(&self) -> impl Iterator<Item = Element<'_>>;
     pub fn set_field(&mut self, line: u32, field: &str, value: &str) -> Result<(), EditError>;
+    /// Alle Änderungen oder keine.
+    pub fn set_fields(&mut self, edits: impl IntoIterator<Item = FieldEdit>) -> Result<(), EditError>;
 }
+pub struct FieldEdit { pub line: u32, pub field: String, pub value: String }   // FieldEdit::new(line, field, value)
 pub struct Line<'a> { pub number: u32, pub text: &'a str, pub ending: &'a str, pub kind: LineKind<'a> }
 pub enum LineKind<'a> { Element(Element<'a>), Comment, Blank }
 impl<'a> Element<'a> {
@@ -744,26 +902,39 @@ impl<'a> Element<'a> {
     pub fn comment(&self) -> Option<&'a str>;
 }
 
+// Helfer
+impl Ergebnisliste {
+    pub fn index(&self) -> ErgebnisIndex<'_>;              // wettkampf(), starts(), staffeln(), wertung(), person()
+    pub fn fuer_verein(&self, kennzahl: u16) -> Option<Ergebnisliste>;
+}
+impl Wettkampfdefinitionsliste {
+    pub fn neue_meldung(&self, erzeuger: Erzeuger, verein: Verein, ansprechpartner: Kontakt) -> Vereinsmeldeliste;
+}
+
 // Werttypen
 impl Zeit    { pub fn from_hundredths(value: u32) -> Option<Zeit>; pub fn hundredths(self) -> u32; }
 impl Betrag  { pub fn from_cents(value: u32) -> Betrag; pub fn cents(self) -> u32; }
 impl Datum   { pub fn new(jahr: u16, monat: u8, tag: u8) -> Option<Datum>; /* jahr(), monat(), tag() */ }
 impl Uhrzeit { pub fn new(stunde: u8, minute: u8) -> Option<Uhrzeit>; /* stunde(), minute() */ }
-// Alle vier: Copy, Ord, FromStr, Display. Zeit zeigt sich kurz („1:02,45“).
+// Alle vier: Copy, Ord, FromStr, Display. Datum zeigt sich als 2027-01-10, Zeit kurz als 1:02,45.
 
-// Jeder Code-Typ
-impl Technik { pub fn code(&self) -> &str; pub fn label(&self) -> &str; pub fn from_code(code: &str) -> Technik; }
+// Jeder Code-Typ. Die Version zählt, weil derselbe Code Verschiedenes heißen kann (Abschnitt 6.7).
+impl Technik {
+    pub fn code(&self) -> &str;
+    pub fn label(&self) -> &str;
+    pub fn from_code(code: &str, version: Version) -> Technik;
+}
 ```
 
 Im Wurzelmodul liegen Funktionen, Werttypen, Codes, gemeinsame Bausteine und die
 drei Modelle. Untertypen liegen im Modul ihrer Liste, etwa
 `dsv::vereinsmeldeliste::Person`. Das ersetzt die Präfixe aus 1.x.
 
-`#[non_exhaustive]` verbietet Struktur-Literale außerhalb des Crates. Deshalb hat
-jeder Typ ein `new` mit den Angaben, ohne die er sinnlos ist, und je freiwilligem
-Feld einen gleichnamigen Setzer; bei Listen fügt ein Setzer in der Einzahl
-(`start`, `einsatz`) einen Eintrag an. Das ist etwas mehr Code in der Bibliothek,
-aber der Grund, warum ein neues Feld kein 3.0 erzwingt.
+`#[non_exhaustive]` verbietet Struktur-Literale außerhalb des Crates; ein neues Feld
+bricht deshalb niemanden. Jeder Typ hat ein `new` mit den Angaben, ohne die er sinnlos
+ist, alles Weitere setzt man über die öffentlichen Felder. **Verkettbare Setzer gibt
+es nur für die Typen der `Vereinsmeldeliste`**, weil Vereine allein diese Liste von
+Hand aufbauen. Ein Setzer in der Einzahl (`start`, `einsatz`) fügt einen Eintrag an.
 
 ### 8.1 Ausschreibung lesen
 
@@ -779,12 +950,21 @@ if let Some(schluss) = &ausschreibung.meldeschluss {
 
 // Was kann eine Schwimmerin des Jahrgangs 2012 schwimmen?
 for wettkampf in &ausschreibung.wettkaempfe {
-    let passt = matches!(wettkampf.geschlecht, Geschlecht::Weiblich | Geschlecht::Gemischt)
-        && wettkampf.wertungen.iter().any(|w| w.klasse.umfasst(2012) == Some(true));
+    let klassen: Vec<Option<bool>> = wettkampf
+        .wertungen
+        .iter()
+        .filter(|w| matches!(w.geschlecht, Geschlecht::Weiblich | Geschlecht::Gemischt))
+        .map(|w| w.klasse.umfasst(2012))
+        .collect();
 
-    if passt {
-        println!("{}: {} {}", wettkampf.nummer, wettkampf.strecke, wettkampf.technik.label());
-    }
+    let hinweis = if klassen.contains(&Some(true)) {
+        "passt"
+    } else if klassen.contains(&None) {
+        "Altersklasse bitte prüfen"
+    } else {
+        continue;
+    };
+    println!("{}: {} {}, {hinweis}", wettkampf.nummer, wettkampf.strecke, wettkampf.technik.label());
 }
 ```
 
@@ -792,10 +972,9 @@ for wettkampf in &ausschreibung.wettkaempfe {
 
 ```rust
 use dsv::vereinsmeldeliste::{Kampfrichter, Person, Staffel, Staffelstart, Start, Verein};
-use dsv::{Erzeuger, Geschlecht, Kampfrichtergruppe, Kontakt, Version, Vereinsmeldeliste, Wertungsklasse};
+use dsv::{Erzeuger, Geschlecht, Kampfrichtergruppe, Kontakt, Version, Wertungsklasse};
 
-let mut meldung = Vereinsmeldeliste::zu(
-    &ausschreibung,
+let mut meldung = ausschreibung.neue_meldung(
     Erzeuger::new("Vereinsverwaltung", "3.2", "info@example.org"),
     Verein::new("SV Musterstadt", "GER").kennzahl(1234).landesverband(9),
     Kontakt::new("Meier, Anna", "anna@example.org"),
@@ -811,7 +990,8 @@ meldung.personen = vec![
 ];
 
 meldung.staffeln.push(
-    Staffel::new(1, Wertungsklasse::jahrgang(2012, 2013))
+    // Kennung 1, 1. Mannschaft
+    Staffel::new(1, 1, Wertungsklasse::jahrgang(2012, 2013))
         .start(Staffelstart::new(12).meldezeit("2:18,40".parse()?).besetzung([1, 2, 3, 4])),
 );
 
@@ -838,13 +1018,37 @@ Wettkampf::new(12, Strecke::staffel(4, 50), Technik::Freistil, Geschlecht::Weibl
 
 Vorgaben sind hier Entscheidung, ganze Lage, Abschnitt 1.
 
-### 8.3 Ergebnisse lesen, Bestzeiten entnehmen
+### 8.3 Jemanden nachmelden
+
+```rust
+use dsv::{Erzeuger, Vereinsmeldeliste, WriteOptions};
+
+let gelesen = dsv::read_as::<Vereinsmeldeliste>(&bytes)?;
+let version = gelesen.version;
+let mut meldung = gelesen.liste;
+
+meldung.erzeuger = Erzeuger::new("Vereinsverwaltung", "3.2", "info@example.org");
+meldung.personen.push(
+    Person::new(5, "Neu, Pia", Geschlecht::Weiblich, 2012).start(Start::new(1)),
+);
+
+let datei = WriteOptions::new(version).sequence_number(2).write(&meldung)?;
+// 2027-01-10-Haren2-SVMusterstadt-Me.DSV8
+```
+
+Der Erzeuger gehört ausgetauscht: Er nennt die Software, die **diese** Datei
+geschrieben hat. Die neue Datei enthält immer die ganze Meldung, nicht nur den
+Nachtrag. War in der alten etwas unlesbar, scheitert `write` mit `data-lost` und nennt
+Zeile und Wert.
+
+### 8.4 Ergebnisse lesen, Bestzeiten entnehmen
 
 ```rust
 use std::collections::BTreeMap;
 use dsv::{Ergebnisliste, Zeit};
 
 let ergebnisse = dsv::read_as::<Ergebnisliste>(&bytes)?.liste;     // Protokoll oder Vereinsliste
+let bahn = &ergebnisse.veranstaltung.bahnlaenge;
 let index = ergebnisse.index();
 
 for person in ergebnisse.personen.iter().filter(|p| p.verein.kennzahl == Some(1234)) {
@@ -854,8 +1058,13 @@ for person in ergebnisse.personen.iter().filter(|p| p.verein.kennzahl == Some(12
         let Some(wettkampf) = index.wettkampf(&start.wettkampf) else { continue };
         let Some(zeit) = start.gueltige_zeit() else { continue };
 
+        // „25 m, 50 m, Brust, Beine“ ist eine andere Bestzeit als „25 m, 50 m, Brust, ganze Lage“.
+        let disziplin = format!(
+            "{}, {}, {}, {}",
+            bahn.label(), wettkampf.strecke, wettkampf.technik.label(), wettkampf.ausuebung.label(),
+        );
         bestzeiten
-            .entry(format!("{} {}", wettkampf.strecke, wettkampf.technik.label()))
+            .entry(disziplin)
             .and_modify(|beste| *beste = zeit.min(*beste))
             .or_insert(zeit);
     }
@@ -863,7 +1072,10 @@ for person in ergebnisse.personen.iter().filter(|p| p.verein.kennzahl == Some(12
 }
 ```
 
-### 8.4 Fehlerhafte Datei
+Die Ausübung gehört dazu: 2.306 gewertete Ergebnisse in 22 echten Dateien sind reine
+Beinschläge.
+
+### 8.5 Fehlerhafte Datei
 
 ```rust
 use dsv::{Language, ReadError};
@@ -874,6 +1086,9 @@ match dsv::read(&bytes) {
             println!("{}", befund.message(Language::De));
             // Zeile 214: Beim Kampfrichter fehlt der Verein.
         }
+        if !gelesen.is_complete() {
+            println!("Nicht alles aus der Datei war lesbar.");
+        }
         importiere(gelesen.liste);
     }
     Err(ReadError::UnsupportedVersion { found }) => println!("DSV{found} wird nicht unterstützt."),
@@ -881,28 +1096,53 @@ match dsv::read(&bytes) {
 }
 ```
 
-### 8.5 Unverändert zurückschreiben, ein Feld ändern
+### 8.6 Einen Mangel in einer fremden Datei beheben
 
 ```rust
-let mut document = dsv::Document::parse(&bytes)?;
-assert_eq!(document.as_bytes(), bytes);
+use dsv::{Document, FieldEdit};
 
-let luecken: Vec<u32> = document
+let mut document = Document::parse(&bytes)?;
+assert_eq!(document.as_bytes(), bytes);            // unverändert zurückschreiben
+
+let edits: Vec<FieldEdit> = document
     .elements()
     .filter(|e| e.name() == "KAMPFGERICHT" && e.field("vereinDesKampfrichters") == Some(""))
-    .map(|e| e.line())
+    .map(|e| FieldEdit::new(e.line(), "vereinDesKampfrichters", "SV Musterstadt"))
     .collect();
 
-for zeile in luecken {
-    document.set_field(zeile, "vereinDesKampfrichters", "SV Musterstadt")?;
-}
+document.set_fields(edits)?;
 std::fs::write("protokoll.dsv7", document.as_bytes())?;
+```
+
+### 8.7 Von DSV7 zu DSV8
+
+```rust
+use dsv::{ChangeKind, Version, Wettkampfdefinitionsliste};
+
+let alt = dsv::read_as::<Wettkampfdefinitionsliste>(&bytes)?.liste;
+let mut neu = dsv::convert(alt, Version::Dsv8);
+
+for change in &neu.changes {
+    match change.kind {
+        // meldegelder[0].art: je Meldung → je Verein. Stimmt der Betrag noch?
+        ChangeKind::MeaningChanged => println!("Bitte prüfen: {}", change.path),
+        ChangeKind::Dropped => println!("Entfällt: {}", change.path),
+        // bankverbindung.kontoinhaber
+        ChangeKind::InputNeeded => println!("Bitte ergänzen: {}", change.path),
+        _ => {}
+    }
+}
+
+if let Some(bank) = &mut neu.liste.bankverbindung {
+    bank.kontoinhaber = Some("SV Musterstadt".into());
+}
+let datei = dsv::write(&neu.liste, Version::Dsv8)?;
 ```
 
 ## 9. Schnittstelle in TypeScript
 
 Sie gilt für beide Pakete, `@schroeer-haren/dsv` und `@schroeer-haren/dsv-web`. Im
-Browser kommt allein `init` hinzu (Abschnitt 9.6).
+Browser kommt allein `init` hinzu (Abschnitt 9.8).
 
 ```ts
 export function read(data: Uint8Array | string, options?: ReadOptions): Reading;
@@ -915,15 +1155,18 @@ export interface ReadOptions {
   /** Höchstgröße einer entpackten .DSV8z in Bytes; Vorgabe 16 MiB. */
   maxUnpackedBytes?: number;
   /** Sprache von `message`; Vorgabe `en`. */
-  language?: 'de' | 'en';
+  language?: Language;
 }
 export interface Reading<L extends Liste = Liste> {
   version: Version;
   liste: L;
   diagnostics: Diagnostic[];
-  document: DsvDocument;
+  hasErrors: boolean;
+  /** Ob alles aus der Datei im Modell steht, also `liste.losses` leer ist. */
+  complete: boolean;
 }
 export type Version = 7 | 8;
+export type Language = 'de' | 'en';
 export type Liste = Wettkampfdefinitionsliste | Vereinsmeldeliste | Ergebnisliste; // unterscheidbar über `listenart`
 export interface Modelle {
   Wettkampfdefinitionsliste: Wettkampfdefinitionsliste;
@@ -931,14 +1174,28 @@ export interface Modelle {
   Ergebnisliste: Ergebnisliste;
 }
 
-export function check(liste: Liste, options: CheckOptions): Diagnostic[];
-export function write(liste: Liste, options: WriteOptions): DsvFile;
+export function check(liste: Input<Liste>, options: CheckOptions): Diagnostic[];
+export function write(liste: Input<Liste>, options: WriteOptions): DsvFile;
+export function convert<L extends Liste>(
+  liste: Input<L>,
+  options: { version: Version },
+): Conversion<L>;
 export interface CheckOptions {
   version: Version;
-  language?: 'de' | 'en';
+  language?: Language;
 }
 export interface WriteOptions extends CheckOptions {
   sequenceNumber?: number;
+}
+export interface Conversion<L> {
+  liste: L;
+  changes: Change[];
+}
+export interface Change {
+  kind: 'meaning-changed' | 'dropped' | 'input-needed';
+  path: string;
+  before?: string;
+  after?: string;
 }
 
 export interface DsvFile {
@@ -957,11 +1214,19 @@ export class DsvDocument {
   lines(): Line[];
   elements(): DsvElement[]; // { line, name, fields, comment?, field(name) }
   setField(line: number, field: string, value: string): void;
+  /** Alle Änderungen oder keine. */
+  setFields(edits: Iterable<FieldEdit>): void;
+}
+export interface FieldEdit {
+  line: number;
+  field: string;
+  value: string;
 }
 
 export interface Diagnostic {
   code: DiagnosticCode;
   severity: 'error' | 'warning' | 'info';
+  dataLost: boolean;
   message: string;
   line?: number;
   path?: string;
@@ -1004,27 +1269,68 @@ export type Technik =
 export const Technik: {
   code(value: Technik): string;
   label(value: Technik): string;
-  fromCode(code: string): Technik;
+  fromCode(code: string, version: Version): Technik;
 };
 
-// Helfer; Methoden am Modell gibt es nicht, weil es reine Daten sind
+// Helfer
 export function gueltigeZeit(
   start: Ergebnisliste.Start | Ergebnisliste.Staffelstart,
 ): Zeit | undefined;
 export function umfasst(klasse: Wertungsklasse, jahrgang: number): boolean | undefined;
-export function indexOf(liste: Ergebnisliste): ErgebnisIndex; // wettkampf(), starts(), staffeln(), wertung(), person()
-export function meldungZu(
+export function index(liste: Ergebnisliste): ErgebnisIndex; // wettkampf(), starts(), staffeln(), wertung(), person()
+export function fuerVerein(liste: Ergebnisliste, kennzahl: number): Ergebnisliste | undefined;
+export function neueMeldung(
   ausschreibung: Wettkampfdefinitionsliste,
-  angaben: Pick<Vereinsmeldeliste, 'erzeuger' | 'verein' | 'ansprechpartner'>,
+  angaben: Input<Pick<Vereinsmeldeliste, 'erzeuger' | 'verein' | 'ansprechpartner'>>,
 ): Vereinsmeldeliste;
 ```
 
-Das Modell ist dasselbe wie in Rust, mit `camelCase` und nach drei Regeln:
+### 9.1 Gleich aufgebaut, jeweils idiomatisch
 
-- `Option<T>` wird `feld?: T | null`. Beim Lesen **fehlt** die Eigenschaft; beim
-  Schreiben ist auch `null` erlaubt, weil Datenbanken es liefern.
-- Listen sind immer da, notfalls leer.
-- Untertypen liegen im Namensraum ihrer Liste, wie in Rust im Modul.
+Die Entsprechung folgt festen Regeln, damit niemand zweimal nachschlagen muss:
+
+| Rust                                                             | TypeScript                                                                               |
+| ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `snake_case`                                                     | `camelCase`                                                                              |
+| Methode am Modell: `ergebnisse.index()`                          | gleichnamige Funktion, Modell zuerst: `index(ergebnisse)`. Das Modell bleibt reines JSON |
+| `read_as::<Ergebnisliste>(data)`                                 | `read(data, { expect: 'Ergebnisliste' })`                                                |
+| `ReadOptions`, `WriteOptions`                                    | dieselben Angaben als Objekt                                                             |
+| `Result` mit `ReadError`, `WriteError`, `EditError`, `PackError` | `DsvError`; `code` ist derselbe                                                          |
+| `befund.message(Language::De)`                                   | Option `language`, der Text steht in `message`                                           |
+| `reading.is_complete()`, `has_errors()`                          | `reading.complete`, `hasErrors`                                                          |
+| `Option<T>`                                                      | Eigenschaft fehlt                                                                        |
+| `dsv::vereinsmeldeliste::Person`                                 | `Vereinsmeldeliste.Person`                                                               |
+| `Technik::Ruecken`                                               | `'ruecken'`                                                                              |
+| `Disqualifiziert::Staffel`, `Position(3)`                        | `'staffel'`, `3`                                                                         |
+
+### 9.2 Lesetyp und Eingabetyp
+
+Beim Lesen ist jede Liste da, notfalls leer, und eine fehlende Angabe **fehlt**; `null`
+kommt nicht vor. Beim Schreiben wäre diese Genauigkeit lästig. Der Eingabetyp wird
+deshalb aus dem Lesetyp **abgeleitet**, nicht ein zweites Mal geschrieben:
+
+```ts
+type Skalar = string | number | boolean;
+type Weglassbar<T> = {
+  [K in keyof T]-?: undefined extends T[K] ? K : T[K] extends readonly unknown[] ? K : never;
+}[keyof T];
+
+/** Wie `T`, aber leere Listen dürfen fehlen und freiwillige Angaben auch `null` sein. */
+export type Input<T> = T extends Skalar
+  ? T
+  : T extends readonly (infer E)[]
+    ? readonly Input<E>[]
+    : { [K in Exclude<keyof T, Weglassbar<T>>]: Input<T[K]> } & {
+        [K in Weglassbar<T>]?: Input<NonNullable<T[K]>> | null;
+      };
+```
+
+Jedes gelesene Modell ist eine gültige Eingabe. Ein neues Feld erscheint von selbst in
+beiden Typen. (Diese Ableitung ist als einziger Teil des Entwurfs schon erprobt: Sie
+übersetzt mit TypeScript 7 im strengen Modus und weist falsche Feldnamen, fehlende
+Pflichtangaben und nackte Zahlen statt einer `Zeit` ab.) Ein Typtest hält beides fest; Paket 1 prüft, ob Editoren die
+Doku-Kommentare durch die Ableitung noch zeigen. Tun sie es nicht, erzeugt `xtask`
+denselben Typ ausgeschrieben.
 
 ```ts
 export interface Vereinsmeldeliste {
@@ -1032,6 +1338,7 @@ export interface Vereinsmeldeliste {
   erzeuger: Erzeuger;
   // …
   personen: Vereinsmeldeliste.Person[];
+  losses: Loss[];
 }
 export namespace Vereinsmeldeliste {
   export interface Person {
@@ -1040,20 +1347,18 @@ export namespace Vereinsmeldeliste {
     /** Nachname, Vorname. */
     name: string;
     /** Sechsstellige DSV-ID; ohne Angabe schreibt die Bibliothek die vorgeschriebene `0`. */
-    dsvId?: number | null;
+    dsvId?: number;
     // …
+    starts: Start[];
   }
 }
 ```
-
-`Ergebnisliste.listenart` ist `'Wettkampfergebnisliste'` oder
-`'Vereinsergebnisliste'` und übernimmt die Rolle von `art` in Rust.
 
 Die Marken an `Zeit` und `Betrag` sind bewusst benannte Eigenschaften und kein
 `unique symbol`: So sind die Typen beider Pakete miteinander verträglich, und der
 Browser kann ein Modell verarbeiten, das der Server gelesen hat.
 
-### 9.1 Ausschreibung lesen
+### 9.3 Ausschreibung lesen
 
 ```ts
 import { readFile } from 'node:fs/promises';
@@ -1066,24 +1371,26 @@ const { liste: ausschreibung } = read(await readFile('ausschreibung.dsv8'), {
 ausschreibung.meldeschluss; // { datum: '2027-01-03', uhrzeit: '18:00' }
 
 // Was kann eine Schwimmerin des Jahrgangs 2012 schwimmen?
-const passend = ausschreibung.wettkaempfe.filter(
-  ({ geschlecht, wertungen }) =>
-    (geschlecht === 'weiblich' || geschlecht === 'gemischt') &&
-    wertungen.some(({ klasse }) => umfasst(klasse, 2012)),
-);
+for (const { nummer, strecke, technik, wertungen } of ausschreibung.wettkaempfe) {
+  const klassen = wertungen
+    .filter(({ geschlecht }) => geschlecht === 'weiblich' || geschlecht === 'gemischt')
+    .map(({ klasse }) => umfasst(klasse, 2012));
 
-for (const { nummer, strecke, technik } of passend) {
-  console.log(`${nummer}: ${strecke.meter} m ${Technik.label(technik)}`);
+  const passt = klassen.includes(true);
+  if (!passt && !klassen.includes(undefined)) continue;
+
+  const hinweis = passt ? 'passt' : 'Altersklasse bitte prüfen';
+  console.log(`${nummer}: ${strecke.meter} m ${Technik.label(technik)}, ${hinweis}`);
 }
 ```
 
-### 9.2 Vereinsmeldung schreiben
+### 9.4 Vereinsmeldung schreiben
 
 ```ts
-import { meldungZu, write, Zeit, type Vereinsmeldeliste } from '@schroeer-haren/dsv';
+import { neueMeldung, write, Zeit, type Input, type Vereinsmeldeliste } from '@schroeer-haren/dsv';
 
-const meldung: Vereinsmeldeliste = {
-  ...meldungZu(ausschreibung, {
+const meldung = {
+  ...neueMeldung(ausschreibung, {
     erzeuger: { software: 'Vereinsverwaltung', version: '3.2', kontakt: 'info@example.org' },
     verein: { name: 'SV Musterstadt', kennzahl: 1234, landesverband: 9, nation: 'GER' },
     ansprechpartner: { name: 'Meier, Anna', email: 'anna@example.org' },
@@ -1095,12 +1402,11 @@ const meldung: Vereinsmeldeliste = {
       dsvId: 123456,
       geschlecht: 'weiblich',
       jahrgang: 2012,
-      nationen: [],
       starts: [{ wettkampf: 1, meldezeit: Zeit.parse('32,10') }],
     },
-    { id: 2, name: 'Berg, Mia', geschlecht: 'weiblich', jahrgang: 2012, nationen: [], starts: [] },
-    { id: 3, name: 'Lang, Ida', geschlecht: 'weiblich', jahrgang: 2013, nationen: [], starts: [] },
-    { id: 4, name: 'Kurz, Eva', geschlecht: 'weiblich', jahrgang: 2013, nationen: [], starts: [] },
+    { id: 2, name: 'Berg, Mia', dsvId: null, geschlecht: 'weiblich', jahrgang: 2012 },
+    { id: 3, name: 'Lang, Ida', geschlecht: 'weiblich', jahrgang: 2013 },
+    { id: 4, name: 'Kurz, Eva', geschlecht: 'weiblich', jahrgang: 2013 },
   ],
   staffeln: [
     {
@@ -1111,7 +1417,7 @@ const meldung: Vereinsmeldeliste = {
         {
           wettkampf: 12,
           meldezeit: Zeit.parse('2:18,40'),
-          besetzung: [1, 2, 3, 4].map((person, i) => ({ platz: i + 1, person })),
+          besetzung: [1, 2, 3, 4].map((person, i) => ({ position: i + 1, person })),
         },
       ],
     },
@@ -1124,7 +1430,7 @@ const meldung: Vereinsmeldeliste = {
       einsaetze: [{ abschnitt: 1 }, { abschnitt: 2 }],
     },
   ],
-};
+} satisfies Input<Vereinsmeldeliste>;
 
 const datei = write(meldung, { version: 8 });
 
@@ -1133,35 +1439,67 @@ datei.text; //   'FORMAT:Vereinsmeldeliste;8;\r\n…'
 datei.pack(); // { name: '….DSV8z', bytes: Uint8Array }
 ```
 
-### 9.3 Ergebnisse lesen, Bestzeiten entnehmen
+### 9.5 Jemanden nachmelden
 
 ```ts
-import { gueltigeZeit, indexOf, read, type Zeit } from '@schroeer-haren/dsv';
+const { liste, version } = read(bytes, { expect: 'Vereinsmeldeliste' });
+
+const datei = write(
+  {
+    ...liste,
+    erzeuger: { software: 'Vereinsverwaltung', version: '3.2', kontakt: 'info@example.org' },
+    personen: [
+      ...liste.personen,
+      {
+        id: 5,
+        name: 'Neu, Pia',
+        geschlecht: 'weiblich',
+        jahrgang: 2012,
+        starts: [{ wettkampf: 1 }],
+      },
+    ],
+  },
+  { version, sequenceNumber: 2 },
+);
+
+datei.name; // '2027-01-10-Haren2-SVMusterstadt-Me.DSV8'
+```
+
+`losses` wandert mit `...liste` mit. War in der alten Datei etwas unlesbar, wirft
+`write` deshalb auch hier.
+
+### 9.6 Ergebnisse lesen, Bestzeiten entnehmen
+
+```ts
+import { gueltigeZeit, index, read, type Zeit } from '@schroeer-haren/dsv';
 
 const { liste } = read(bytes, { expect: 'Ergebnisliste' }); // Protokoll oder Vereinsliste
-const index = indexOf(liste);
+const { bahnlaenge } = liste.veranstaltung;
+const nachschlag = index(liste);
 
 for (const person of liste.personen.filter((p) => p.verein.kennzahl === 1234)) {
   const bestzeiten = new Map<string, Zeit>();
 
   for (const start of person.starts) {
-    const wettkampf = index.wettkampf(start.wettkampf);
+    const wettkampf = nachschlag.wettkampf(start.wettkampf);
     const zeit = gueltigeZeit(start);
-    if (!wettkampf || !zeit) continue;
+    if (!wettkampf || zeit === undefined) continue;
 
-    const strecke = `${wettkampf.strecke.meter} ${wettkampf.technik}`;
-    const bisher = bestzeiten.get(strecke);
-    if (!bisher || zeit < bisher) bestzeiten.set(strecke, zeit);
+    const { strecke, technik, ausuebung } = wettkampf;
+    const disziplin = [bahnlaenge, strecke.meter, technik, ausuebung].join('/');
+    const bisher = bestzeiten.get(disziplin);
+    if (bisher === undefined || zeit < bisher) bestzeiten.set(disziplin, zeit);
   }
 }
 ```
 
-### 9.4 Fehlerhafte Datei
+### 9.7 Fehler, Mängel, Versionswechsel
 
 ```ts
 try {
-  const { liste, diagnostics } = read(bytes, { language: 'de' });
+  const { liste, diagnostics, complete } = read(bytes, { language: 'de' });
   for (const { line, message } of diagnostics) console.log(line, message);
+  if (!complete) console.log('Nicht alles aus der Datei war lesbar.');
 
   switch (liste.listenart) {
     case 'Wettkampfdefinitionsliste':
@@ -1177,21 +1515,35 @@ try {
 }
 ```
 
-### 9.5 Unverändert zurückschreiben, ein Feld ändern
-
 ```ts
+// Einen Mangel in einer fremden Datei beheben, sonst kein Byte ändern
 const document = DsvDocument.parse(bytes);
-document.text; // unverändert, einschließlich BOM, Kommentaren und Zeilenenden
-
-for (const element of document.elements()) {
-  if (element.name === 'KAMPFGERICHT' && element.field('vereinDesKampfrichters') === '') {
-    document.setField(element.line, 'vereinDesKampfrichters', 'SV Musterstadt');
-  }
-}
+document.setFields(
+  document
+    .elements()
+    .filter((e) => e.name === 'KAMPFGERICHT' && e.field('vereinDesKampfrichters') === '')
+    .map(({ line }) => ({ line, field: 'vereinDesKampfrichters', value: 'SV Musterstadt' })),
+);
 await writeFile('protokoll.dsv7', document.text);
 ```
 
-### 9.6 Im Browser, hier mit React
+```ts
+// Eine Ausschreibung von DSV7 nach DSV8 bringen
+const { liste: alt } = read(bytes, { expect: 'Wettkampfdefinitionsliste' });
+const { liste: neu, changes } = convert(alt, { version: 8 });
+
+changes;
+// [
+//   { kind: 'meaning-changed', path: 'meldegelder[0].art',
+//     before: 'pauschale-je-meldung', after: 'pauschale-je-verein' },
+//   { kind: 'input-needed', path: 'bankverbindung.kontoinhaber' },
+// ]
+
+if (neu.bankverbindung) neu.bankverbindung.kontoinhaber = 'SV Musterstadt';
+write(neu, { version: 8 });
+```
+
+### 9.8 Im Browser, hier mit React
 
 ```tsx
 import { useState } from 'react';
@@ -1221,28 +1573,12 @@ export function DateiAuswahl({ onGelesen }: { onGelesen: (liste: Liste) => void 
 
 Alles nach `init()` ist synchron und gleich wie in Node.js. Ein Aufruf davor wirft
 einen `DsvError` mit dem Code `not-initialized`. Werttypen, Klartexte und Helfer
-brauchen kein `init`.
-
-### 9.7 Was beim Durchlesen der Beispiele geändert wurde
-
-Die erste Fassung las sich an fünf Stellen schlecht:
-
-| Vorher                                                                          | Jetzt                                             |
-| ------------------------------------------------------------------------------- | ------------------------------------------------- |
-| `write` liefert Text, `fileName({ … })` verlangt Ort, Datum, Verein noch einmal | Ein Aufruf; der Name entsteht aus dem Modell      |
-| Eigene Funktionen zum Entpacken                                                 | `read` erkennt `.DSV8z` am Inhalt                 |
-| Grund der Nichtwertung an jeder Platzierung, vor jeder Zeit eine Schleife       | Er steht am Start, `gueltige_zeit()` fragt ihn ab |
-| `wettkampf.einzelstrecke` und `wettkampf.anzahl_starter`                        | `wettkampf.strecke`, zeigt sich als „4×50 m“      |
-| Wettkämpfe der Ausschreibung von Hand in die Meldung übertragen                 | `Vereinsmeldeliste::zu` und `meldungZu`           |
-
-Eine Unebenheit bleibt bewusst: In TypeScript muss man `nationen: []` und
-`starts: []` hinschreiben. Die Alternative wären getrennte Typen für Lesen und
-Schreiben, also wieder zwei Darstellungen.
+brauchen kein `init`; sie sind reines TypeScript.
 
 ## 10. Hüllen für Node.js und Browser
 
-`dsv-bridge` enthält sieben Funktionen und keine Fachlogik: `read`, `check`,
-`write`, `pack`, `document_text`, `document_lines`, `document_set_field`. Jede
+`dsv-bridge` enthält acht Funktionen und keine Fachlogik: `read`, `check`,
+`write`, `convert`, `pack`, `document_text`, `document_lines`, `document_set_field`. Jede
 nimmt Bytes und JSON-Text und gibt JSON-Text (bei `pack` Bytes) zurück. Die beiden
 Hüllen reichen sie nur weiter:
 
@@ -1262,8 +1598,13 @@ pub fn read(data: &[u8], options: &str) -> String { dsv_bridge::read(data, optio
   `internal` geworfen, der Prozess stirbt nicht; dafür bleibt `panic = "unwind"`
   eingestellt. Im Browser bricht er die WebAssembly-Instanz ab; die Hülle wirft
   denselben Code und legt vor dem nächsten Aufruf eine neue an.
-- **Eingaben beim Schreiben** gehen durch `serde`. Unbekannte Eigenschaften und
-  falsche Typen ergeben Befunde mit `path`, auch in reinem JavaScript.
+- **Eingaben werden vor dem Übergeben geprüft.** `JSON.stringify` macht aus `NaN` und
+  `Infinity` ein `null`, aus einer `Map` ein leeres Objekt und aus einem `Date` einen
+  Text mit Zeitzone. Eine verrechnete Meldezeit würde so still zu „keine Zeit“. Der
+  gemeinsame TypeScript-Code geht die Eingabe deshalb einmal durch und weist `NaN`,
+  `Infinity`, `BigInt`, `Date`, `Map`, `Set`, Funktionen, Lücken in Listen, Kreisbezüge
+  und einzelne Surrogate ab: `invalid-input` mit `path`, alle Stellen auf einmal.
+- **Danach prüft `serde`** Feldnamen und Typen; auch diese Befunde tragen einen `path`.
 - **Typen**: Die von napi-rs und wasm-bindgen erzeugten Deklarationen bleiben
   intern, sie kennen nur Zeichenketten. Öffentlich sind die Typen aus
   Abschnitt 4.2, für beide Pakete aus derselben Quelle.
@@ -1279,6 +1620,9 @@ pub fn read(data: &[u8], options: &str) -> String { dsv_bridge::read(data, optio
   Hauptthread.
 - **Bundler auf dem Server**: Native Module dürfen nicht eingebündelt werden. In
   Next.js gehört `@schroeer-haren/dsv` in `serverExternalPackages`.
+- **Electron** ist nicht zugesagt und wird nicht geprüft. Die Binärdateien benutzen nur
+  Node-API und sollten im Hauptprozess laden; die `.node`-Datei muss dafür außerhalb des
+  `asar`-Archivs liegen. Im Fenster ist `@schroeer-haren/dsv-web` der passende Weg.
 - **Nicht unterstützte Systeme** melden sich beim Laden: „@schroeer-haren/dsv 2.0.0
   gibt es nicht für freebsd-x64“, dazu die Liste der acht Ziele und der Hinweis auf
   `@schroeer-haren/dsv-web`, das auch in Node.js ohne native Datei läuft.
@@ -1290,7 +1634,7 @@ pub fn read(data: &[u8], options: &str) -> String { dsv_bridge::read(data, optio
 | Besondere Kopfzeilen   | **ja**: gemeinsamer Speicher verlangt `Cross-Origin-Opener-Policy: same-origin` und `Cross-Origin-Embedder-Policy: require-corp` | nein                                                    |
 | Folge für die Webseite | Eingebettete fremde Inhalte (Karten, Videos, Bilder) müssen mitspielen                                                           | keine                                                   |
 | Laufzeit im Browser    | WASI-Nachbildung, emnapi, Worker                                                                                                 | eine kleine JS-Datei                                    |
-| Hülle                  | dieselbe wie für Node.js                                                                                                         | eine zweite mit sieben Zeilenpaaren                     |
+| Hülle                  | dieselbe wie für Node.js                                                                                                         | eine zweite mit acht Zeilenpaaren                       |
 | Threads                | ja, hier ohne Nutzen                                                                                                             | nein; der Kern braucht keine                            |
 
 napi-rs erzeugt nur die Fassung mit Threads und schreibt, dass Browser ohne
@@ -1329,10 +1673,11 @@ Browser läuft. Seiten mit strenger Content-Security-Policy brauchen
 WebAssembly.
 
 **Prüfung.** Die gemeinsame Testreihe läuft mit Playwright in Chromium, Firefox und
-WebKit. `examples/react` (Vite) wird aus dem gepackten Paket gebaut, im Entwicklungs-
-wie im fertigen Stand geöffnet und liest eine Datei ein, ausgeliefert von einem
-Server **ohne** COOP und COEP. Dazu ein Next.js-Projekt, das baut und dieselbe
-Komponente zeigt.
+WebKit. `examples/react` (Vite und React) wird aus dem gepackten Paket gebaut, im
+Entwicklungs- wie im fertigen Stand geöffnet und liest eine Datei ein, ausgeliefert von
+einem Server **ohne** COOP und COEP. Ein weiterer Lauf setzt eine strenge
+Content-Security-Policy: Mit `'wasm-unsafe-eval'` muss alles laufen, ohne muss `init()`
+mit dem verständlichen Code `wasm-blocked` scheitern.
 
 ## 11. Plattformen und Veröffentlichung
 
@@ -1393,9 +1738,10 @@ Diese Bibliothek ist ein kleiner Parser für Server und Kommandozeile; wenige
 Megabyte wiegen acht zusätzliche Pakete nicht auf. Die Forderung aus #15, dass
 niemand eine Version ohne ihre Binärdatei installiert, ist so von selbst erfüllt.
 
-**Grenze:** Misst das gepackte Paket in Paket 1 mehr als 5 MB, wird aufgeteilt. Der
-Wechsel ist auch später möglich, ohne dass Nutzer etwas ändern: Der von napi-rs
-erzeugte Lader sucht erst die Datei neben sich, dann das Plattformpaket.
+**Grenze:** 5 MB gepackt und 12 MB entpackt, für alle acht zusammen. Paket 1 misst,
+danach prüft jeder Release-Lauf. Darüber wird aufgeteilt. Der Wechsel ist auch später
+möglich, ohne dass Nutzer etwas ändern: Der von napi-rs erzeugte Lader sucht erst die
+Datei neben sich, dann das Plattformpaket.
 
 ### 11.4 Was einmalig von Hand nötig ist
 
@@ -1439,13 +1785,17 @@ schreiben eine neutrale JSON-Form, verglichen wird Wert für Wert:
 - `Document`: dieselben Bytes, dieselben Felder je Zeile.
 - Modell: jeder Wert des alten Graphen, über eine Zuordnungstabelle.
 - Befunde: Code, Stufe, Zeile, über dieselbe Tabelle.
+- Rundreise: Lesen, Schreiben, Lesen ergibt **je Listenart** dasselbe Modell, für jede
+  Datei ohne Verluste und Fehler. Eine Datei mit einem unlesbaren Wert lässt sich nicht
+  schreiben; ein Test verfälscht dazu jedes Feld einmal.
 - Schreiben: `buildVereinsmeldeliste` und `write` liefern für dieselbe Meldung
   dieselben Bytes; für die übrigen Listen dieselben Werte nach erneutem Lesen.
 
 Gewollte Abweichungen stehen einzeln in `docs/migration-2.md` und als Liste im
 Vergleich. Jede nicht gelistete ist ein Fehler. Heute bekannt: Bezugsprüfungen auch
 beim Lesen, zwei Personen bei widersprüchlicher Kennung, DSV6 und fehlendes `FORMAT`
-als Fehler statt als Befund `fatal`, umbenannte Codes, Zeilenende immer CRLF.
+als Fehler statt als Befund `fatal`, umbenannte Codes, Zeilenende immer CRLF, DSV8-Felder
+in DSV7 als Fehler statt still weggelassen.
 
 **Übereinstimmung mit der Norm.** Der Vergleich mit 1.1.0 fände einen Lesefehler
 nicht, den beide teilen. Deshalb zum Schluss eine eigene Prüfung gegen DSV7 und
@@ -1468,8 +1818,8 @@ echte Vereinsergebnisliste im Bestand. Eine geschriebene DSV8-Meldung sollte vor
 **Robustheit.** `cargo fuzz` mit vier Zielen: `Document` (dieselben Bytes heraus),
 `read` (kein Absturz, begrenzter Speicher), ZIP, `write` (was geschrieben wird,
 liest sich ohne `error` und mit gleichem Modell). Startbestand sind die Fixtures.
-Zehn Minuten je Ziel in der Woche, eine Minute im Pull Request. Dazu
-Eigenschaftstests mit `proptest`. Ungeprüfte Indexzugriffe und `unwrap` verbietet
+Es läuft wöchentlich und vor jedem Release, nicht im Pull Request. Dazu
+Eigenschaftstests mit `proptest`, die in jedem Lauf dabei sind. Ungeprüfte Indexzugriffe und `unwrap` verbietet
 Clippy im Kern.
 
 **Leistung.** Gemessen werden Zeit und Speicher an der größten echten Datei und an
@@ -1485,23 +1835,44 @@ P1 ─┬─ P2 ─┬─ P4 ─┬─ P5 ─┬─ P7 ── P8 ── P9
     └─ P3 ─┘      └─ P6 ─┘
 ```
 
-Parallel laufen P2 mit P3 und P5 mit P6. P7 kann beginnen, sobald P5 oder P6 ein
-Modell liefert.
+Alles entsteht auf dem Zweig `v2` (Abschnitt 3.3). Parallel laufen P2 mit P3 und P5 mit
+P6. P7 kann beginnen, sobald P5 oder P6 ein Modell liefert. Der Umfang ist relativ zu
+verstehen: klein (S), mittel (M), groß (L).
 
-| Paket                               | Inhalt                                                                                                                              | Fertig, wenn                                                                                                                                                                                  |
-| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **P1 Grundgerüst und Probe**        | Zweig `1.x`, Workspace, CI, Umzug der Fixtures; Probe: eine Ergebnisliste grob durch napi, als JSON und als Objekte, und durch wasm | CI grün auf drei Systemen; Git-Einbindung ohne Node.js baut; Größen und Übergabekosten gemessen; Entscheidungen 2.3, 10.2 und 11.3 bestätigt oder geändert                                    |
-| **P2 Schema und Generator**         | Export aus 1.1.0 nach TOML, Generator, Codes, Formatreferenz                                                                        | Schema stimmt Feld für Feld mit 1.1.0 überein; erneutes Generieren ändert nichts                                                                                                              |
-| **P3 Dokument und Werttypen**       | Lexer, `Document`, `set_field`, `Zeit`, `Datum`, `Uhrzeit`, `Betrag`                                                                | Alle Fixtures bytegleich; `set_field` ändert nur sein Feld; eine Stunde Fuzzing ohne Fund                                                                                                     |
-| **P4 Zeilen und Befunde**           | Erzeugte Zeilentypen, Feldprüfungen, Codes, Texte de/en                                                                             | Befunde aus Feld- und Elementregeln stimmen über alle Fixtures mit 1.1.0 überein                                                                                                              |
-| **P5 Vereinsmeldeliste**            | Modell, Lesen, Schreiben, Bezugsregeln, Dateiname, ZIP                                                                              | Testfälle zu `build…`, `check…`, Dateiname und ZIP übertragen; Bytes gleich `buildVereinsmeldeliste`; Beispiel 8.2 läuft                                                                      |
-| **P6 Ausschreibung und Ergebnisse** | Beide Modelle, Lesen, Schreiben, `index()`, Helfer                                                                                  | Werte aller echten DSV7-Dateien beider Arten gleich 1.1.0; dieselben Ergebnisse als Vereins- und als Wettkampfliste geschrieben ergeben gelesen dasselbe Modell; Beispiele 8.1 und 8.3 laufen |
-| **P7 Node.js und Vorversion**       | Brücke, native Hülle, Typen, Fehler, ESM und CommonJS, volle Matrix, `release.yml`, Migration                                       | Beispiele aus Abschnitt 9 laufen als Tests; jedes Feld trägt Doku; `compare` ohne ungelistete Abweichung; Tarball besteht auf allen acht Systemen; `2.0.0-beta.1` veröffentlicht              |
-| **P8 Browser**                      | wasm-Hülle, `init`, Paket `dsv-web`, React-Beispiel, Next.js-Prüfung                                                                | Gemeinsame Testreihe grün in drei Browsern ohne COOP/COEP; React-Beispiel läuft ohne Bundler-Einstellungen; Größengrenzen eingehalten; Vorversion veröffentlicht                              |
-| **P9 Abnahme und 2.0.0**            | Normprüfung aus Abschnitt 12, langes Fuzzing, Umstellung von SwimDesk auf die Vorversion                                            | `docs/conformance.md` vollständig; dessen Dateien gleichen denen aus 1.1.0; keine offenen Fehler; 2.0.0 als `latest`                                                                          |
+| Paket                                        | Umfang | Inhalt                                                                                                                                                                                                                                                                             | Fertig, wenn                                                                                                                                                                          |
+| -------------------------------------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **P1 Senkrechter Schnitt**                   | L      | Zuerst die Beispiele aus Abschnitt 8 und 9 als Tests in beiden Sprachen, die noch fehlschlagen dürfen. Dann ein schmaler Weg durch alle Schichten: eine echte Wettkampfergebnisliste und eine synthetische Vereinsergebnisliste vom Lesen bis zum TypeScript-Typ; Workspace und CI | Jede Zeile in Abschnitt 13.1 ist gemessen und entschieden; das Ergebnis steht in diesem Dokument                                                                                      |
+| **P2 Schema**                                | M      | Alle Elemente und Codes aus 1.1.0 übertragen, Formatreferenz                                                                                                                                                                                                                       | Feld für Feld gleich 1.1.0; erneutes Erzeugen ändert nichts                                                                                                                           |
+| **P3 Dokument und Werttypen**                | M      | Lexer, `Document`, `set_field(s)`, `Zeit`, `Datum`, `Uhrzeit`, `Betrag`, `Wertungsklasse`                                                                                                                                                                                          | Alle Fixtures bytegleich; Änderungen treffen nur ihr Feld; eine Stunde Fuzzing ohne Fund                                                                                              |
+| **P4 Befunde und Verluste**                  | M      | Feldprüfungen, Codes, Texte de/en, `losses`, Grenzen                                                                                                                                                                                                                               | Befunde gleich 1.1.0 über alle Fixtures; jedes verfälschte Feld ergibt einen Verlust oder einen Fehler                                                                                |
+| **P5 Vereinsmeldeliste**                     | L      | Modell, Lesen, Schreiben, Bezugsregeln, Setzer, Dateiname, ZIP                                                                                                                                                                                                                     | Testfälle zu `build…`, `check…`, Dateiname und ZIP übertragen; Bytes gleich `buildVereinsmeldeliste`; Beispiele 8.2 und 8.3 grün                                                      |
+| **P6 Ausschreibung, Ergebnisse, Umwandlung** | L      | Beide Modelle, `index`, `fuer_verein`, `neue_meldung`, `convert`                                                                                                                                                                                                                   | Werte aller echten DSV7-Dateien gleich 1.1.0; Rundreise je Listenart; beim Wechsel der Art und der Version wird jede verlorene Angabe gemeldet; Beispiele 8.1, 8.4 und 8.7 grün       |
+| **P7 Node.js und erste Vorversion**          | L      | Brücke, native Hülle, Eingabeprüfung, `Input<T>`, ESM und CommonJS, volle Matrix, `release.yml`, Migration                                                                                                                                                                         | Beispiele aus Abschnitt 9 grün; jedes Feld trägt Doku; `compare` ohne ungelistete Abweichung; Tarball besteht auf allen acht Systemen; `2.0.0-beta.1` veröffentlicht, `v2` auf `main` |
+| **P8 Browser**                               | M      | wasm-Hülle, `init`, Paket `dsv-web`, Beispiel mit Vite und React                                                                                                                                                                                                                   | Gemeinsame Testreihe grün in drei Browsern ohne COOP und COEP; Beispiel läuft ohne Bundler-Einstellungen; CSP-Fall geprüft; Größengrenzen eingehalten; Vorversion veröffentlicht      |
+| **P9 Abnahme und 2.0.0**                     | M      | Normprüfung aus Abschnitt 12, langes Fuzzing, Umstellung von SwimDesk auf die Vorversion                                                                                                                                                                                           | `docs/conformance.md` vollständig; dessen Dateien gleichen denen aus 1.1.0; keine offenen Fehler; 2.0.0 als `latest`                                                                  |
 
-Die übertragenen Tests aus 1.x stehen in einer Liste (Datei, Fall, neuer Ort oder
-Grund des Wegfalls), die mit P5 bis P7 abgearbeitet wird.
+Die übertragenen Tests aus 1.x stehen in einer Liste (Datei, Fall, neuer Ort oder Grund
+des Wegfalls), die mit P5 bis P7 abgearbeitet wird.
+
+### 13.1 Was Paket 1 entscheidet
+
+Jede Annahme, auf der der Entwurf ruht, bekommt eine Messung und eine vorher festgelegte
+Folge. Gemessen wird mit der größten echten Datei (0,9 MB), jeweils als Median aus 50
+Läufen nach dem Aufwärmen.
+
+| Frage                            | Gut, wenn                                                                                                                               | Sonst                                                                                                                                                                       |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Übergabe als JSON (2.3)          | ganzer Aufruf höchstens so lange wie Lesen und Projizieren in 1.1.0                                                                     | `#[napi(object)]` messen. Ist es mehr als doppelt so schnell, wird gewechselt. Sind beide langsamer als das Anderthalbfache von 1.1.0: anhalten und den Nutzen neu bewerten |
+| Gemeinsames Ergebnismodell (2.2) | dieselben Ergebnisse, als beide Listenarten geschrieben, ergeben gelesen dasselbe Modell; höchstens drei Felder gelten nur für eine Art | zwei Modelle mit gemeinsamen Bausteinen                                                                                                                                     |
+| Schema als Makro (2.1)           | die drei Bedingungen aus 2.1 sind erfüllt                                                                                               | TOML mit Generator unter 600 Zeilen                                                                                                                                         |
+| Laden im Zielcontainer           | Next.js 16 mit Node 26 in `node:26-slim`: `next build` und eine Route, die eine Datei liest, laufen allein mit `serverExternalPackages` | Ursache beheben; gelingt das nicht, WebAssembly auch auf dem Server erwägen                                                                                                 |
+| Größe nativ (11.3)               | alle acht zusammen höchstens 5 MB gepackt, 12 MB entpackt                                                                               | Plattformpakete                                                                                                                                                             |
+| Größe im Browser (10.2)          | höchstens 300 KB mit gzip                                                                                                               | Texte nachladen, danach JSON-Bibliothek ersetzen; erst dann die Grenze ändern                                                                                               |
+| WebAssembly ohne Threads (10.2)  | derselbe Kern liest dieselbe Datei in Chromium mit gleichem JSON wie nativ                                                              | anhalten                                                                                                                                                                    |
+| Typen aus Rust (4.2, 9.2)        | Marken, Namensräume, Doku und `Input<T>` kommen im Editor richtig an                                                                    | eigener Schritt in `xtask`                                                                                                                                                  |
+
+Paket 1 ist ein Versuch, kein Fundament um jeden Preis: Was die Probe widerlegt, wird
+hier geändert, bevor P2 beginnt.
 
 ## 14. Risiken
 
@@ -1509,22 +1880,23 @@ Grund des Wegfalls), die mit P5 bis P7 abgearbeitet wird.
 | ----------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
 | **Kein Tempogewinn für bestehende Nutzer.** 1.x ist schnell genug; 2.0 bringt Umstellung und native Dateien | Der Gewinn ist die Rust-Bibliothek und die bessere Schnittstelle. So auch in der README sagen, kein Tempo versprechen |
 | **DSV8 ohne echte Dateien.** DSV7 ist nur bis 31.12.2026 zulässig                                           | Die ersten echten DSV8-Dateien ab Januar anonymisiert aufnehmen, vor 2.0.0                                            |
-| **Das gemeinsame Ergebnismodell** ruht für die Vereinsliste allein auf der Norm                             | P6 prüft beide Wege gegeneinander; scheitert das, trennen sich die Typen vor der ersten Vorversion                    |
+| **Das gemeinsame Ergebnismodell** ruht für die Vereinsliste allein auf der Norm                             | P1 prüft es zuerst, mit festgelegter Folge                                                                            |
+| **`losses` wird aus Gewohnheit geleert**                                                                    | Die Meldung nennt Zeile und Wert; die Doku zeigt, wie man nachträgt statt löscht                                      |
 | **Zwei Hüllen, drei Browser, acht Ziele** sind mehr Bau- und Prüfaufwand als ein TypeScript-Paket           | Keine Logik in den Hüllen, eine gemeinsame Testreihe, volle Matrix nur vor Releases und wöchentlich                   |
-| **Native Module in fremden Umgebungen** (Bundler, Container, gehärtete Systeme)                             | Klare Meldung beim Laden, Hinweise in der README, Vorversion bei SwimDesk im echten Container                         |
-| **Größe und Übergabekosten** sind geschätzt                                                                 | Beides misst P1, bevor darauf gebaut wird                                                                             |
-| **`ts-rs` bildet etwas nicht ab** (Marken, Namensräume, `null`)                                             | Probe in P1; Ersatz ist ein eigener Schritt in `xtask`                                                                |
+| **`v2` und `main` laufen auseinander**                                                                      | `main` bekommt nur Korrekturen an 1.x; jede wird als Testfall nach `v2` übernommen                                    |
+| **Native Module in fremden Umgebungen** (Bundler, Container, gehärtete Systeme)                             | Klare Meldung beim Laden, Probe im Zielcontainer schon in P1                                                          |
 
 ## 15. Abweichungen von Issue #15
 
-Zur Kenntnis des Eigentümers, begründet im genannten Abschnitt:
+Vom Eigentümer beziehungsweise in der Durchsicht entschieden, begründet im genannten
+Abschnitt:
 
-- **Ein npm-Paket für alle nativen Dateien** statt optionaler Plattformpakete,
-  solange es klein genug ist (11.3).
+- **Ein npm-Paket für alle nativen Dateien** statt optionaler Plattformpakete, solange
+  es klein genug ist (11.3).
 - **WebAssembly ohne Threads** statt `wasm32-wasip1-threads`, als eigenes Paket und
   nicht als automatischer Rückfall (10.2).
 - **`preservingDefects` wird keine Option**, sondern durch das Ändern im `Document`
-  ersetzt (5).
+  ersetzt (5.3).
 - **Drei Modelle statt vier** (2.2).
 - **Crate `dsv-schwimmen` mit Bibliotheksname `dsv`**, Einbindung über Git;
   crates.io vielleicht später (3.2).
