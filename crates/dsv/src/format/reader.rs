@@ -69,9 +69,8 @@ pub(crate) struct RowSource<'a> {
 }
 
 impl<'a> RowSource<'a> {
-    pub(crate) fn new(text: &'a str, listenart: Listenart) -> Result<Self, ReadError> {
-        let list = list_def(listenart).ok_or(ReadError::NotYetSupported { found: listenart })?;
-        Ok(Self { text, list })
+    pub(crate) fn new(text: &'a str, listenart: Listenart) -> Self {
+        Self { text, list: list_def(listenart) }
     }
 
     /// Geht alle Zeilen durch und prüft dabei Rahmen, Zeichen und Häufigkeiten.
@@ -221,6 +220,9 @@ impl Frame {
         }
         if name.eq_ignore_ascii_case("FORMAT") {
             self.formats += 1;
+            if self.formats == 1 {
+                check_listenart(raw, line, report);
+            }
             check_frame_fields("FORMAT", FORMAT_FIELDS, raw, line, report);
             // Die Norm sagt nichts zur Schreibweise; ein strenger Empfänger vergleicht genau.
             let listart = raw.fields().next().unwrap_or_default();
@@ -271,6 +273,23 @@ impl Frame {
                 );
             }
         }
+    }
+}
+
+/// Die Listenart gilt in jeder Schreibweise, die Norm kennt aber nur eine.
+fn check_listenart(raw: RawElement<'_>, line: u32, report: &mut Report) {
+    let found = raw.fields().next().unwrap_or_default();
+    let expected = report.listenart.name();
+    if found != expected {
+        report.push(
+            Finding::new(DiagnosticCode::UnknownCode)
+                .severity(Severity::Warning)
+                .line(line)
+                .element("FORMAT")
+                .field("listart")
+                .value(found)
+                .expected(expected),
+        );
     }
 }
 

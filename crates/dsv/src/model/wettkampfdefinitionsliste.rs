@@ -2,7 +2,10 @@
 
 use alloc::{collections::BTreeMap, string::String, vec::Vec};
 
-use super::{Ausrichter, Erzeuger, Kontakt, Qualifikation, Veranstaltung, Wertung, WettkampfKey};
+use super::{
+    Ausrichter, Erzeuger, Kontakt, Qualifikation, Veranstaltung, Vereinsmeldeliste, Wertung,
+    WettkampfKey, vereinsmeldeliste,
+};
 use crate::diagnostic::Loss;
 use crate::schema::codes::{
     Ausuebung, Bestenliste, Geschlecht, Meldegeldtyp, Nachweisbahn, Technik, Wettkampfart,
@@ -417,6 +420,74 @@ impl Meldegeld {
     #[must_use]
     pub const fn fuer_wettkampf(nummer: u16, betrag: Betrag) -> Self {
         Self { art: Meldegeldtyp::Wettkampfmeldegeld, betrag, wettkampf: Some(nummer) }
+    }
+}
+
+impl Wettkampfdefinitionsliste {
+    /// Eine leere Meldung zu dieser Ausschreibung, mit Veranstaltung, Abschnitten und allen
+    /// Wettkämpfen, zu denen man meldet: Vorläufen und Entscheidungen.
+    ///
+    /// War beim Lesen der Ausschreibung davon etwas verloren gegangen, steht es auch in den
+    /// `losses` der Meldung, und `write` lehnt sie ab.
+    #[must_use]
+    pub fn neue_meldung(
+        &self,
+        erzeuger: Erzeuger,
+        verein: vereinsmeldeliste::Verein,
+        ansprechpartner: Kontakt,
+    ) -> Vereinsmeldeliste {
+        let veranstaltung = self.veranstaltung.clone();
+        let mut meldung = Vereinsmeldeliste::new(erzeuger, veranstaltung, verein, ansprechpartner);
+        meldung.abschnitte = self
+            .abschnitte
+            .iter()
+            .map(|abschnitt| vereinsmeldeliste::Abschnitt {
+                nummer: abschnitt.nummer,
+                datum: abschnitt.datum,
+                anfangszeit: abschnitt.anfangszeit,
+                relativ: abschnitt.relativ,
+            })
+            .collect();
+        let gemeldet = |art: &Wettkampfart| {
+            matches!(art, Wettkampfart::Vorlauf | Wettkampfart::Entscheidung)
+        };
+        meldung.wettkaempfe = self
+            .wettkaempfe
+            .iter()
+            .filter(|wettkampf| gemeldet(&wettkampf.art))
+            .map(|wettkampf| vereinsmeldeliste::Wettkampf {
+                nummer: wettkampf.nummer,
+                art: wettkampf.art.clone(),
+                abschnitt: wettkampf.abschnitt,
+                strecke: wettkampf.strecke,
+                technik: wettkampf.technik.clone(),
+                ausuebung: wettkampf.ausuebung.clone(),
+                geschlecht: wettkampf.geschlecht.clone(),
+                // Auf einen Zwischenlauf ließe sich hier nicht verweisen.
+                qualifikation: wettkampf
+                    .qualifikation
+                    .clone()
+                    .filter(|lauf| lauf.art.as_ref().is_none_or(gemeldet)),
+            })
+            .collect();
+        meldung.losses = self.losses.iter().filter(|loss| betrifft_meldung(loss)).cloned().collect();
+        for loss in &mut meldung.losses {
+            // Weil Finals fehlen, zählen die Wettkämpfe hier anders.
+            loss.path = loss.path.take().filter(|path| !path.starts_with("wettkaempfe"));
+        }
+        meldung
+    }
+}
+
+/// Ob ein Verlust in einem Teil liegt, den eine Meldung übernimmt.
+fn betrifft_meldung(loss: &Loss) -> bool {
+    match loss.element.as_str() {
+        "VERANSTALTUNG" | "ABSCHNITT" | "WETTKAMPF" => !matches!(
+            loss.field.as_deref(),
+            Some("einlass" | "kampfrichtersitzung" | "zuordnungBestenliste")
+        ),
+        // Der Sammeleintrag sagt nicht, was alles fehlt.
+        _ => loss.further.is_some(),
     }
 }
 

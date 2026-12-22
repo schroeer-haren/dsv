@@ -42,6 +42,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "archiv"
+path = "fuzz_targets/archiv.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "werte"
 path = "fuzz_targets/werte.rs"
 test = false

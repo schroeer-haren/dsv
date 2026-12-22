@@ -12,22 +12,32 @@ use std::collections::BTreeMap;
 
 use dsv::{
     Change, Diagnostic, Document, EditError, Ergebnisliste, FieldEdit, Language, LineKind, Liste,
-    Model, ReadError, Reading, Version, Wettkampfdefinitionsliste, WriteError, WriteOptions,
+    Model, PackError, PackedFile, ReadError, ReadOptions, Reading, Vereinsmeldeliste, Version,
+    Wettkampfdefinitionsliste, WriteError, WriteOptions,
 };
 use serde::{Deserialize, Serialize};
 
-/// Liest eine Datei. `options`: `{ expect?, language? }`.
+/// Liest eine Datei. `options`: `{ expect?, language?, maxUnpackedBytes? }`.
 #[must_use]
 pub fn read(data: &[u8], options: &str) -> String {
     respond(|| {
-        let ReadInput { expect, language } = parse("options", options)?;
+        let ReadInput { expect, language, max_unpacked_bytes } = parse("options", options)?;
         let language = language.into();
+        let mut options = ReadOptions::new();
+        if let Some(bytes) = max_unpacked_bytes {
+            options = options.max_unpacked_bytes(bytes);
+        }
         match expect {
-            None => reading(dsv::read(data), language),
+            None => reading(options.read(data), language),
             Some(Expect::Wettkampfdefinitionsliste) => {
-                reading(dsv::read_as::<Wettkampfdefinitionsliste>(data), language)
+                reading(options.read_as::<Wettkampfdefinitionsliste>(data), language)
             }
-            Some(Expect::Ergebnisliste) => reading(dsv::read_as::<Ergebnisliste>(data), language),
+            Some(Expect::Vereinsmeldeliste) => {
+                reading(options.read_as::<Vereinsmeldeliste>(data), language)
+            }
+            Some(Expect::Ergebnisliste) => {
+                reading(options.read_as::<Ergebnisliste>(data), language)
+            }
         }
     })
 }
@@ -70,6 +80,16 @@ pub fn convert(liste: &str, options: &str) -> String {
         let options: WriteInput = parse("options", options)?;
         let conversion = dsv::convert(model(liste)?, options.version()?);
         Ok(ok(&ConversionOutput { liste: conversion.liste, changes: conversion.changes }))
+    })
+}
+
+/// Packt eine geschriebene DSV8-Datei. Der Inhalt steht als Base64 in der Antwort, weil sie
+/// JSON ist.
+#[must_use]
+pub fn pack(name: &str, text: &str) -> String {
+    respond(|| {
+        let PackedFile { name, bytes, .. } = PackedFile::new(name, text).map_err(Failure::pack)?;
+        Ok(ok(&PackedOutput { name, base64: base64(&bytes) }))
     })
 }
 
@@ -117,11 +137,13 @@ struct ReadInput {
     expect: Option<Expect>,
     #[serde(default)]
     language: LanguageInput,
+    max_unpacked_bytes: Option<usize>,
 }
 
 #[derive(Deserialize)]
 enum Expect {
     Wettkampfdefinitionsliste,
+    Vereinsmeldeliste,
     Ergebnisliste,
 }
 
@@ -192,6 +214,12 @@ struct FileOutput<'a> {
 struct ConversionOutput {
     liste: Liste,
     changes: Vec<Change>,
+}
+
+#[derive(Serialize)]
+struct PackedOutput {
+    name: String,
+    base64: String,
 }
 
 /// Ein Befund mit seinem Text in der gewünschten Sprache.
@@ -315,6 +343,10 @@ impl Failure {
         Self { code: error.code(), message: error.to_string(), diagnostics: Vec::new() }
     }
 
+    fn pack(error: PackError) -> Self {
+        Self { code: error.code(), message: error.to_string(), diagnostics: Vec::new() }
+    }
+
     fn write(error: &WriteError, language: Language) -> Self {
         let entries = Entry::list(error.diagnostics(), language);
         Self {
@@ -349,11 +381,27 @@ fn model(json: &str) -> Result<Liste, Failure> {
         Some(b"Wettkampfdefinitionsliste") => {
             parse("liste", json).map(Liste::Wettkampfdefinitionsliste)
         }
+        Some(b"Vereinsmeldeliste") => parse("liste", json).map(Liste::Vereinsmeldeliste),
         Some(b"Wettkampfergebnisliste" | b"Vereinsergebnisliste") => {
             parse("liste", json).map(Liste::Ergebnisliste)
         }
         _ => Err(Failure::input("listenart", "expected the name of a kind of list")),
     }
+}
+
+fn base64(bytes: &[u8]) -> String {
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        // Drei Bytes ergeben vier Zeichen zu je sechs Bit; fehlende Bytes ein `=`.
+        let bits = (0..3).fold(0, |bits, i| bits << 8 | chunk.get(i).copied().map_or(0, u32::from));
+        for position in 0..4 {
+            let index = (bits >> (18 - 6 * position)) & 63;
+            let digit = ALPHABET.get(index as usize).copied().map_or('=', char::from);
+            out.push(if position > chunk.len() { '=' } else { digit });
+        }
+    }
+    out
 }
 
 /// Liest eine Eingabe; ein Fehler nennt die Stelle, etwa `personen[3].jahrgang`.
@@ -465,6 +513,40 @@ mod tests {
             let antwort = json(&write(liste, r#"{"version":8}"#));
             assert_eq!(antwort["error"]["diagnostics"][0]["path"], "listenart");
         }
+    }
+
+    #[test]
+    fn packen_und_wieder_lesen() {
+        for (bytes, text) in [
+            (&b""[..], ""),
+            (b"M", "TQ=="),
+            (b"Ma", "TWE="),
+            (b"Man", "TWFu"),
+            (b"\xff\xfe", "//4="),
+        ] {
+            assert_eq!(base64(bytes), text);
+        }
+        let text = std::str::from_utf8(DATEI).unwrap();
+        let antwort = json(&pack("a.DSV8", text));
+        assert_eq!(antwort["ok"]["name"], "a.DSV8z");
+        assert_eq!(json(&pack("a.DSV7", text))["error"]["code"], "not-packable");
+        let gepackt = PackedFile::new("a.DSV8", text).unwrap().bytes;
+        assert_eq!(read(&gepackt, "{}"), read(DATEI, "{}"));
+        let antwort = json(&read(&gepackt, r#"{"maxUnpackedBytes":10}"#));
+        assert_eq!(antwort["error"]["code"], "too-large");
+    }
+
+    #[test]
+    fn meldung_an_ihrer_listenart_erkannt() {
+        let datei = include_bytes!("../../../test/fixtures/synth/vereinsmeldung.dsv8");
+        let gelesen = json(&read(datei, r#"{"expect":"Vereinsmeldeliste"}"#));
+        let mut liste = gelesen["ok"]["liste"].clone();
+        assert_eq!(liste["listenart"], "Vereinsmeldeliste");
+        let geschrieben = json(&write(&liste.to_string(), r#"{"version":8}"#));
+        assert!(geschrieben["ok"]["name"].is_string(), "{geschrieben}");
+        liste["listenart"] = "Meldung".into();
+        let antwort = json(&write(&liste.to_string(), r#"{"version":8}"#));
+        assert_eq!(antwort["error"]["diagnostics"][0]["path"], "listenart");
     }
 
     #[test]

@@ -29,11 +29,6 @@ pub enum ReadError {
         /// Die Angabe aus der Datei.
         found: String,
     },
-    /// Eine Listenart der Norm, die diese Vorversion noch nicht liest.
-    NotYetSupported {
-        /// Die Listenart der Datei.
-        found: Listenart,
-    },
     /// Eine andere Liste als verlangt.
     WrongListenart {
         /// Das verlangte Modell.
@@ -41,7 +36,93 @@ pub enum ReadError {
         /// Die Listenart der Datei.
         found: Listenart,
     },
+    /// Der Inhalt einer gepackten Datei ist zu groß.
+    TooLarge {
+        /// Die Grenze in Bytes, siehe `ReadOptions::max_unpacked_bytes`.
+        limit: usize,
+    },
+    /// Eine gepackte Datei, die sich nicht entpacken lässt.
+    InvalidArchive {
+        /// Was mit ihr nicht stimmt.
+        reason: ArchiveProblem,
+    },
 }
+
+/// Warum sich eine gepackte Datei nicht entpacken lässt.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ArchiveProblem {
+    /// Beschädigt, abgeschnitten oder größer als angegeben.
+    Damaged,
+    /// Verschlüsselt, mehrteilig, ZIP64 oder anders als mit Deflate gepackt.
+    Unsupported,
+    /// Nicht genau eine Datei im Archiv.
+    WrongFileCount,
+    /// Der Name der Datei darin enthält einen Pfad oder Steuerzeichen.
+    InvalidName,
+}
+
+impl ArchiveProblem {
+    pub(super) const fn describe(self, language: Language) -> &'static str {
+        match (self, language) {
+            (Self::Damaged, Language::De) => "Sie ist beschädigt",
+            (Self::Damaged, Language::En) => "it is damaged",
+            (Self::Unsupported, Language::De) => "Sie ist verschlüsselt oder ungewöhnlich gepackt",
+            (Self::Unsupported, Language::En) => "it is encrypted or packed unusually",
+            (Self::WrongFileCount, Language::De) => "Sie muss genau eine Datei enthalten",
+            (Self::WrongFileCount, Language::En) => "it must contain exactly one file",
+            (Self::InvalidName, Language::De) => "Der Name der Datei darin ist unzulässig",
+            (Self::InvalidName, Language::En) => "the name of the file inside is not allowed",
+        }
+    }
+}
+
+/// Warum sich eine Datei nicht packen lässt.
+#[cfg(feature = "zip")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum PackError {
+    /// Der Name ist kein bloßer Dateiname auf `.DSV8`.
+    InvalidName,
+    /// Der Text ist keine DSV8-Datei oder beginnt mit einer Bytereihenfolge-Marke. Gepackte
+    /// Dateien gibt es erst seit DSV8.
+    NotDsv8,
+}
+
+#[cfg(feature = "zip")]
+impl PackError {
+    /// Stabile Kennung: `not-packable`.
+    #[must_use]
+    pub const fn code(self) -> &'static str {
+        "not-packable"
+    }
+
+    /// Der Fehler als Satz.
+    #[must_use]
+    pub fn message(self, language: Language) -> String {
+        let text = match (self, language) {
+            (Self::InvalidName, Language::De) => {
+                "Zum Packen muss der Dateiname auf .DSV8 enden und darf keinen Pfad enthalten."
+            }
+            (Self::InvalidName, Language::En) => {
+                "To be packed, the file name must end in .DSV8 and contain no path."
+            }
+            (Self::NotDsv8, Language::De) => "Packen lassen sich nur Dateien in DSV8.",
+            (Self::NotDsv8, Language::En) => "Only DSV8 files can be packed.",
+        };
+        text.into()
+    }
+}
+
+#[cfg(feature = "zip")]
+impl fmt::Display for PackError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.message(Language::En))
+    }
+}
+
+#[cfg(feature = "zip")]
+impl core::error::Error for PackError {}
 
 impl ReadError {
     /// Stabile Kennung, etwa `unsupported-version`.
@@ -53,8 +134,9 @@ impl ReadError {
             Self::InvalidEncoding { .. } => "invalid-encoding",
             Self::UnsupportedVersion { .. } => "unsupported-version",
             Self::UnknownListenart { .. } => "unknown-listenart",
-            Self::NotYetSupported { .. } => "not-yet-supported",
             Self::WrongListenart { .. } => "wrong-listenart",
+            Self::TooLarge { .. } => "too-large",
+            Self::InvalidArchive { .. } => "invalid-archive",
         }
     }
 

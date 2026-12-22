@@ -14,12 +14,14 @@ import {
   index,
   isDsvError,
   Meldegeldtyp,
+  neueMeldung,
   read,
   Technik,
   umfasst,
   write,
   Zeit,
 } from '@schroeer-haren/dsv';
+import type { Input, Vereinsmeldeliste } from '@schroeer-haren/dsv';
 
 const datei = new URL('../../test/fixtures/synth/vereinsergebnis.dsv8', import.meta.url);
 
@@ -47,7 +49,7 @@ await test('9.3 Ausschreibung lesen', async () => {
   }
   assert.deepEqual(zeilen, [
     '1: 100 m Freistil, passt',
-    '2: 50 m Lagen, Altersklasse bitte prüfen',
+    '12: 50 m Lagen, Altersklasse bitte prüfen',
     '101: 100 m Freistil, passt',
   ]);
 
@@ -56,7 +58,7 @@ await test('9.3 Ausschreibung lesen', async () => {
   assert.equal(nachschlag.wertung(4)?.wettkampf.strecke.starter, 4);
   assert.deepEqual(
     nachschlag.wettkaempfe(1).map(({ nummer }) => nummer),
-    [1, 2, 3],
+    [1, 12, 3],
   );
   assert.equal(nachschlag.abschnitt(2)?.relativ, true);
   assert.equal(nachschlag.abschnitt(3), undefined);
@@ -193,7 +195,10 @@ await test('Lesen, Ändern, Schreiben', async () => {
   );
   assert.equal(geschrieben.name, '2026-03-16-Musterst2-SVMusterstadt-Pr.DSV8');
   assert.match(geschrieben.text, /^FORMAT:Vereinsergebnisliste;8;\r\n/);
-  assert.deepEqual(read(geschrieben.text, { expect: 'Ergebnisliste' }).liste.personen, liste.personen);
+  assert.deepEqual(
+    read(geschrieben.text, { expect: 'Ergebnisliste' }).liste.personen,
+    liste.personen,
+  );
 });
 
 await test('Codes, Zeiten und falsche Eingaben', async () => {
@@ -221,8 +226,90 @@ await test('Codes, Zeiten und falsche Eingaben', async () => {
   );
 });
 
+await test('9.4 und 9.5 Vereinsmeldung schreiben und nachmelden', async () => {
+  const { liste: ausschreibung } = read(await synth('ausschreibung.dsv8'), {
+    expect: 'Wettkampfdefinitionsliste',
+  });
+
+  const meldung = {
+    ...neueMeldung(ausschreibung, {
+      erzeuger: { software: 'Vereinsverwaltung', version: '3.2', kontakt: 'info@example.org' },
+      verein: { name: 'SV Musterstadt', kennzahl: 1234, landesverband: 9, nation: 'GER' },
+      ansprechpartner: { name: 'Meier, Anna', email: 'anna@example.org' },
+    }),
+    personen: [
+      {
+        id: 1,
+        name: 'Schmidt, Lea',
+        dsvId: 123456,
+        geschlecht: 'weiblich',
+        jahrgang: 2012,
+        starts: [{ wettkampf: 1, meldezeit: Zeit.parse('32,10') }],
+      },
+      { id: 2, name: 'Berg, Mia', dsvId: null, geschlecht: 'weiblich', jahrgang: 2012 },
+      { id: 3, name: 'Lang, Ida', geschlecht: 'weiblich', jahrgang: 2013 },
+      { id: 4, name: 'Kurz, Eva', geschlecht: 'weiblich', jahrgang: 2013 },
+    ],
+    staffeln: [
+      {
+        id: 1,
+        mannschaft: 1,
+        klasse: { typ: 'jahrgang', von: 2012, bis: 2013 },
+        starts: [
+          {
+            wettkampf: 12,
+            meldezeit: Zeit.parse('2:18,40'),
+            besetzung: [1, 2, 3, 4].map((person, i) => ({ position: i + 1, person })),
+          },
+        ],
+      },
+    ],
+    kampfrichter: [
+      {
+        name: 'Meier, Jan',
+        gruppe: 'wettkampfrichter',
+        geschlecht: 'maennlich',
+        einsaetze: [{ abschnitt: 1 }, { abschnitt: 2 }],
+      },
+    ],
+  } satisfies Input<Vereinsmeldeliste>;
+
+  assert.deepEqual(
+    meldung.wettkaempfe.map(({ nummer, art }) => `${String(nummer)} ${art}`),
+    ausschreibung.wettkaempfe
+      .filter(({ art }) => art === 'vorlauf' || art === 'entscheidung')
+      .map(({ nummer, art }) => `${String(nummer)} ${art}`),
+  );
+
+  const datei = write(meldung, { version: 8 });
+  assert.equal(datei.name, '2027-01-10-Haren-SVMusterstadt-Me.DSV8');
+  const gepackt = datei.pack();
+  assert.equal(gepackt.name, '2027-01-10-Haren-SVMusterstadt-Me.DSV8z');
+  assert.equal(read(gepackt.bytes, { expect: 'Vereinsmeldeliste' }).liste.personen.length, 4);
+
+  // 9.5: Jemanden nachmelden
+  const { liste, version } = read(datei.text, { expect: 'Vereinsmeldeliste' });
+  const nachmeldung = write(
+    {
+      ...liste,
+      erzeuger: { software: 'Vereinsverwaltung', version: '3.2', kontakt: 'info@example.org' },
+      personen: [
+        ...liste.personen,
+        {
+          id: 5,
+          name: 'Neu, Pia',
+          geschlecht: 'weiblich',
+          jahrgang: 2012,
+          starts: [{ wettkampf: 1 }],
+        },
+      ],
+    },
+    { version, sequenceNumber: 2 },
+  );
+  assert.equal(nachmeldung.name, '2027-01-10-Haren2-SVMusterstadt-Me.DSV8');
+});
+
 for (const [name, file] of [
-  ['9.4 und 9.5 Vereinsmeldung schreiben und nachmelden (P5)', 'p5-vereinsmeldung.ts'],
   ['9.8 Im Browser mit React (P8)', 'p8-react.tsx'],
 ] as const) {
   void test.todo(`${name}: tests/pending/${file}`);

@@ -9,9 +9,9 @@ use alloc::{
 };
 
 use crate::api::{Model, not_in_version};
-use crate::model::{Ergebnisliste, Wettkampfdefinitionsliste};
+use crate::model::{Ergebnisliste, Vereinsmeldeliste, Wettkampfdefinitionsliste};
 use crate::schema::Version;
-use crate::schema::codes::Meldegeldtyp;
+use crate::schema::codes::{Geschlecht, Meldegeldtyp};
 
 /// Ein umgewandeltes Modell und was sich dabei geändert hat.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -123,6 +123,27 @@ impl Changes {
 /// Die Ergebnislisten haben in beiden Versionen dieselben Felder. Codes, die es erst ab DSV8
 /// gibt, meldet der Schreiber.
 pub(crate) fn ergebnisliste(_: &mut Ergebnisliste, _: Version, _: &mut Changes) {}
+
+/// Lastschrift und Geschlecht im Kampfgericht und bei Trainern gibt es erst ab DSV8, und auch dort
+/// sind sie freiwillig.
+pub(crate) fn vereinsmeldeliste(
+    liste: &mut Vereinsmeldeliste,
+    version: Version,
+    changes: &mut Changes,
+) {
+    if version != Version::Dsv7 {
+        return;
+    }
+    let show = |geschlecht: &Geschlecht| geschlecht.json_name().to_owned();
+    changes.dropped(&mut liste.verein.lastschrift, "verein.lastschrift", ToString::to_string);
+    for (index, person) in liste.kampfrichter.iter_mut().enumerate() {
+        let path = format!("kampfrichter[{index}].geschlecht");
+        changes.dropped(&mut person.geschlecht, path, show);
+    }
+    for (index, person) in liste.trainer.iter_mut().enumerate() {
+        changes.dropped(&mut person.geschlecht, format!("trainer[{index}].geschlecht"), show);
+    }
+}
 
 pub(crate) fn wettkampfdefinitionsliste(
     liste: &mut Wettkampfdefinitionsliste,

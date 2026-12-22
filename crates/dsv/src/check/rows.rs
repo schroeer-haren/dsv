@@ -570,7 +570,7 @@ mod tests {
     #[test]
     fn die_groessen_reichen() {
         for listenart in Listenart::ALL {
-            for occurrence in list_def(listenart).map_or(&[][..], |list| list.elements) {
+            for occurrence in list_def(listenart).elements {
                 let def = occurrence.def;
                 assert!(def.fields.len() <= MAX_FIELDS, "{}", def.name);
             }

@@ -6,6 +6,7 @@
 | `read`     | beliebige Bytes              | kein Absturz, begrenzte Befunde                                   |
 | `write`    | beliebige Bytes, dann Modell | was sich schreiben lässt, liest sich gleich wieder                |
 | `modell`   | frei gebaute Modelle         | abgelehnt, oder jede Angabe steht nach dem Lesen wieder im Modell |
+| `archiv`   | beliebige Bytes und Texte    | kein Absturz, begrenzte Größe; gepackt und entpackt ist gleich    |
 | `werte`    | beliebiger Text              | jeder Werttyp liest, was er anzeigt                               |
 
 Startbestand sind die Dateien aus `test/fixtures`; `modell` und `werte` beginnen von selbst.

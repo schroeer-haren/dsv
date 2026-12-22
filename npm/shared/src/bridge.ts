@@ -7,6 +7,7 @@ export interface Bridge {
   check(liste: string, options: string): string;
   write(liste: string, options: string): string;
   convert(liste: string, options: string): string;
+  pack(name: string, text: string): string;
   document(data: Uint8Array): string;
   documentSetFields(data: Uint8Array, edits: string): string;
 }

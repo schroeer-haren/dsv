@@ -168,15 +168,15 @@ impl ListDef {
     }
 }
 
-/// Die Tabelle einer Listenart. Heute gibt es jede; `None` bleibt für künftige.
-pub(crate) fn list_def(listenart: Listenart) -> Option<&'static ListDef> {
+/// Die Tabelle einer Listenart.
+pub(crate) fn list_def(listenart: Listenart) -> &'static ListDef {
     match listenart {
-        Listenart::Wettkampfergebnisliste => Some(&super::ergebnisliste::WETTKAMPFERGEBNISLISTE),
-        Listenart::Vereinsergebnisliste => Some(&super::ergebnisliste::VEREINSERGEBNISLISTE),
         Listenart::Wettkampfdefinitionsliste => {
-            Some(&super::wettkampfdefinitionsliste::WETTKAMPFDEFINITIONSLISTE)
+            &super::wettkampfdefinitionsliste::WETTKAMPFDEFINITIONSLISTE
         }
-        Listenart::Vereinsmeldeliste => Some(&super::vereinsmeldeliste::VEREINSMELDELISTE),
+        Listenart::Vereinsmeldeliste => &super::vereinsmeldeliste::VEREINSMELDELISTE,
+        Listenart::Wettkampfergebnisliste => &super::ergebnisliste::WETTKAMPFERGEBNISLISTE,
+        Listenart::Vereinsergebnisliste => &super::ergebnisliste::VEREINSERGEBNISLISTE,
     }
 }
 
@@ -203,7 +203,7 @@ mod tests {
         for (lists, elements) in enums {
             let expected: BTreeSet<_> = lists
                 .iter()
-                .flat_map(|&list| list_def(list).unwrap().elements)
+                .flat_map(|&list| list_def(list).elements)
                 .map(|occurrence| occurrence.def.name)
                 .collect();
             assert_eq!(elements.iter().copied().collect::<BTreeSet<_>>(), expected);

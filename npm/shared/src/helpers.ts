@@ -1,10 +1,14 @@
+import type { Wettkampfart } from '../generated/codes.js';
 import type {
   Ergebnisliste,
+  Loss,
+  Vereinsmeldeliste,
   Wertung,
   Wertungsklasse,
   Wettkampfdefinitionsliste,
   WettkampfKey,
 } from '../generated/types.js';
+import type { Input } from './input.js';
 import type { Zeit } from './values.js';
 
 /** Die Endzeit eines Starts, sofern das Ergebnis zählt. */
@@ -62,6 +66,27 @@ export interface DefinitionsIndex {
   wettkaempfe(abschnitt: number): readonly Wettkampfdefinitionsliste.Wettkampf[];
 }
 
+/** Nachschlagen in einer Vereinsmeldeliste. */
+export interface MeldungIndex {
+  /**
+   * Der Wettkampf, den ein Start mit dieser Nummer meint: Tragen ein Vorlauf und sein Finale
+   * dieselbe Nummer, ist es der Vorlauf.
+   */
+  wettkampf(nummer: number): Vereinsmeldeliste.Wettkampf | undefined;
+  /** Die Person zu ihrer Kennung. */
+  person(id: number): Vereinsmeldeliste.Person | undefined;
+  /** Die Trainerin oder der Trainer zur Nummer. */
+  trainer(nummer: number): Vereinsmeldeliste.Trainer | undefined;
+  /** Alle Einzelstarts eines Wettkampfs. */
+  starts(
+    wettkampf: number,
+  ): readonly { person: Vereinsmeldeliste.Person; start: Vereinsmeldeliste.Start }[];
+  /** Alle Staffelstarts eines Wettkampfs. */
+  staffeln(
+    wettkampf: number,
+  ): readonly { staffel: Vereinsmeldeliste.Staffel; start: Vereinsmeldeliste.Staffelstart }[];
+}
+
 const id = ({ nummer, art }: WettkampfKey): string => `${String(nummer)}/${art}`;
 
 function first<K, V>(map: Map<K, V>, key: K, value: V): void {
@@ -76,13 +101,19 @@ function append<K, V>(map: Map<K, V[]>, key: K, value: V): void {
 
 /** Baut ein Verzeichnis zum Nachschlagen. Bei doppelter Kennung gilt der erste Eintrag. */
 export function index(liste: Ergebnisliste): ErgebnisIndex;
+export function index(liste: Vereinsmeldeliste): MeldungIndex;
 export function index(liste: Wettkampfdefinitionsliste): DefinitionsIndex;
 export function index(
-  liste: Ergebnisliste | Wettkampfdefinitionsliste,
-): ErgebnisIndex | DefinitionsIndex {
-  return liste.listenart === 'Wettkampfdefinitionsliste'
-    ? definitionsIndex(liste)
-    : ergebnisIndex(liste);
+  liste: Ergebnisliste | Vereinsmeldeliste | Wettkampfdefinitionsliste,
+): ErgebnisIndex | MeldungIndex | DefinitionsIndex {
+  switch (liste.listenart) {
+    case 'Wettkampfdefinitionsliste':
+      return definitionsIndex(liste);
+    case 'Vereinsmeldeliste':
+      return meldungIndex(liste);
+    default:
+      return ergebnisIndex(liste);
+  }
 }
 
 function definitionsIndex(liste: Wettkampfdefinitionsliste): DefinitionsIndex {
@@ -106,6 +137,48 @@ function definitionsIndex(liste: Wettkampfdefinitionsliste): DefinitionsIndex {
     wettkaempfe: (abschnitt) => jeAbschnitt.get(abschnitt) ?? [],
   };
 }
+
+function meldungIndex(liste: Vereinsmeldeliste): MeldungIndex {
+  const wettkaempfe = new Map<number, Vereinsmeldeliste.Wettkampf>();
+  const personen = new Map<number, Vereinsmeldeliste.Person>();
+  const trainer = new Map<number, Vereinsmeldeliste.Trainer>();
+  const starts = new Map<
+    number,
+    { person: Vereinsmeldeliste.Person; start: Vereinsmeldeliste.Start }[]
+  >();
+  const staffeln = new Map<
+    number,
+    { staffel: Vereinsmeldeliste.Staffel; start: Vereinsmeldeliste.Staffelstart }[]
+  >();
+
+  const accepts = ({ art }: Vereinsmeldeliste.Wettkampf): boolean =>
+    art === 'vorlauf' || art === 'entscheidung';
+  // Zuerst die Wettkämpfe, die eine Meldung meinen kann.
+  for (const wettkampf of [
+    ...liste.wettkaempfe.filter(accepts),
+    ...liste.wettkaempfe.filter((wettkampf) => !accepts(wettkampf)),
+  ]) {
+    first(wettkaempfe, wettkampf.nummer, wettkampf);
+  }
+  for (const person of liste.trainer) first(trainer, person.nummer, person);
+  for (const person of liste.personen) {
+    first(personen, person.id, person);
+    for (const start of person.starts) append(starts, start.wettkampf, { person, start });
+  }
+  for (const staffel of liste.staffeln) {
+    for (const start of staffel.starts) append(staffeln, start.wettkampf, { staffel, start });
+  }
+
+  return {
+    wettkampf: (nummer) => wettkaempfe.get(nummer),
+    person: (id) => personen.get(id),
+    trainer: (nummer) => trainer.get(nummer),
+    starts: (nummer) => starts.get(nummer) ?? [],
+    staffeln: (nummer) => staffeln.get(nummer) ?? [],
+  };
+}
+
+function ergebnisIndex(liste: Ergebnisliste): ErgebnisIndex {
 
 function ergebnisIndex(liste: Ergebnisliste): ErgebnisIndex {
   const wettkaempfe = new Map<string, Ergebnisliste.Wettkampf>();
@@ -136,4 +209,67 @@ function ergebnisIndex(liste: Ergebnisliste): ErgebnisIndex {
     starts: (key) => starts.get(id(key)) ?? [],
     staffeln: (key) => staffeln.get(id(key)) ?? [],
   };
+}
+
+/**
+ * Eine leere Meldung zu dieser Ausschreibung, mit Veranstaltung, Abschnitten und allen
+ * Wettkämpfen, zu denen man meldet: Vorläufen und Entscheidungen.
+ *
+ * War beim Lesen der Ausschreibung davon etwas verloren gegangen, steht es auch in den `losses`
+ * der Meldung, und `write` lehnt sie ab.
+ */
+export function neueMeldung(
+  ausschreibung: Wettkampfdefinitionsliste,
+  angaben: Input<Pick<Vereinsmeldeliste, 'erzeuger' | 'verein' | 'ansprechpartner'>>,
+): Vereinsmeldeliste {
+  const gemeldet = (art: Wettkampfart | undefined): boolean =>
+    art === undefined || art === 'vorlauf' || art === 'entscheidung';
+  const { erzeuger, verein, ansprechpartner } = angaben;
+  const meldung: Input<Vereinsmeldeliste> = {
+    listenart: 'Vereinsmeldeliste',
+    erzeuger,
+    veranstaltung: { ...ausschreibung.veranstaltung },
+    abschnitte: ausschreibung.abschnitte.map(
+      ({ einlass: _einlass, kampfrichtersitzung: _sitzung, ...abschnitt }) => abschnitt,
+    ),
+    wettkaempfe: ausschreibung.wettkaempfe
+      .filter(({ art }) => gemeldet(art))
+      .map(
+        ({
+          bestenliste: _bestenliste,
+          wertungen: _wertungen,
+          pflichtzeiten: _pflichtzeiten,
+          qualifikation,
+          ...wettkampf
+        }) => ({
+          ...wettkampf,
+          strecke: { ...wettkampf.strecke },
+          // Auf einen Zwischenlauf ließe sich hier nicht verweisen.
+          ...(qualifikation !== undefined && gemeldet(qualifikation.art)
+            ? { qualifikation: { ...qualifikation } }
+            : {}),
+        }),
+      ),
+    verein,
+    ansprechpartner,
+    kampfrichter: [],
+    trainer: [],
+    personen: [],
+    staffeln: [],
+    losses: ausschreibung.losses.filter(betrifftMeldung).map(({ path, ...loss }) => ({
+      ...loss,
+      // Weil Finals fehlen, zählen die Wettkämpfe hier anders.
+      ...(path === undefined || path.startsWith('wettkaempfe') ? {} : { path }),
+    })),
+  };
+  return meldung as Vereinsmeldeliste;
+}
+
+/** Ob ein Verlust in einem Teil liegt, den eine Meldung übernimmt. */
+function betrifftMeldung({ element, field, further }: Loss): boolean {
+  if (['VERANSTALTUNG', 'ABSCHNITT', 'WETTKAMPF'].includes(element)) {
+    return !['einlass', 'kampfrichtersitzung', 'zuordnungBestenliste'].includes(field ?? '');
+  }
+  // Der Sammeleintrag sagt nicht, was alles fehlt.
+  return further !== undefined;
 }

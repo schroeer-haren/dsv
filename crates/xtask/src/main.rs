@@ -14,6 +14,7 @@ use std::path::Path;
 
 use dsv::ergebnisliste as erg;
 use dsv::tooling::{CodeRow, Codes, LISTENARTEN, code_types};
+use dsv::vereinsmeldeliste as meld;
 use dsv::wettkampfdefinitionsliste as def;
 use ts_rs::{Config, TS};
 
@@ -103,6 +104,22 @@ fn types() -> String {
     declare::<erg::Staffelzwischenzeit>(&mut out);
     declare::<erg::Abloese>(&mut out);
     declare::<erg::Disqualifiziert>(&mut out);
+    out.push_str("}\n");
+
+    declare::<dsv::Vereinsmeldeliste>(&mut out);
+    out.push_str("export namespace Vereinsmeldeliste {\n");
+    declare::<meld::Abschnitt>(&mut out);
+    declare::<meld::Wettkampf>(&mut out);
+    declare::<meld::Verein>(&mut out);
+    declare::<meld::Kampfrichter>(&mut out);
+    declare::<meld::Einsatz>(&mut out);
+    declare::<meld::Trainer>(&mut out);
+    declare::<meld::Person>(&mut out);
+    declare::<meld::Handicap>(&mut out);
+    declare::<meld::Start>(&mut out);
+    declare::<meld::Staffel>(&mut out);
+    declare::<meld::Staffelstart>(&mut out);
+    declare::<meld::Staffelschwimmer>(&mut out);
     out.push_str("}\n");
 
     // Eingebunden wird nur, was ein Modell benutzt.

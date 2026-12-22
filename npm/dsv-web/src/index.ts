@@ -30,6 +30,7 @@ async function load(source: string | URL | Response | BufferSource | undefined):
     check: wasm.check,
     write: wasm.write,
     convert: wasm.convert,
+    pack: wasm.pack,
     document: wasm.document,
     documentSetFields: wasm.document_set_fields,
   });

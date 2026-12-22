@@ -5,8 +5,8 @@
 //! Leser nie liefert und der Schreiber still umdeutet.
 #![no_main]
 
-#[path = "modell/ausschreibung.rs"]
 mod ausschreibung;
+mod meldung;
 
 use arbitrary::{Arbitrary, Result, Unstructured};
 use dsv::ergebnisliste::{
@@ -31,12 +31,11 @@ struct Eingabe {
 impl<'a> Arbitrary<'a> for Eingabe {
     fn arbitrary(u: &mut Unstructured<'a>) -> Result<Self> {
         let version = if u.ratio(1, 3)? { Version::Dsv7 } else { Version::Dsv8 };
-        let ausschreibung = u.ratio(1, 3)?;
         let mut bauer = Bauer { u, version };
-        let liste = if ausschreibung {
-            Liste::Wettkampfdefinitionsliste(bauer.ausschreibung()?)
-        } else {
-            Liste::Ergebnisliste(bauer.ergebnisliste()?)
+        let liste = match bauer.u.int_in_range(0..=2)? {
+            0 => Liste::Wettkampfdefinitionsliste(bauer.ausschreibung()?),
+            1 => Liste::Vereinsmeldeliste(bauer.meldung()?),
+            _ => Liste::Ergebnisliste(bauer.ergebnisliste()?),
         };
         Ok(Self { liste, version })
     }
@@ -351,7 +350,8 @@ fn ordnen(liste: &mut Ergebnisliste) {
 }
 
 /// Felder, in denen die Norm für „keine Angabe“ eine Null vorschreibt.
-const NULL_HEISST_NICHTS: [&str; 5] = ["dsvId", "kennzahl", "landesverband", "platz", "endzeit"];
+const NULL_HEISST_NICHTS: [&str; 6] =
+    ["dsvId", "kennzahl", "landesverband", "platz", "endzeit", "meldezeit"];
 
 /// Das Modell als JSON, ohne Unterschiede, die nichts bedeuten: Leerraum um einen Text, ein
 /// leerer Text statt keinem und die Null, die in der Datei für „keine Angabe“ steht.
@@ -378,7 +378,9 @@ fn vereinfachen(json: &mut Value) {
             fields.values_mut().for_each(vereinfachen);
             fields.retain(|name, value| {
                 let nichts = NULL_HEISST_NICHTS.contains(&name.as_str()) && *value == 0;
-                !leer(value) && !nichts
+                // Ab DSV8 heißt das leere Feld nein.
+                let nein = name == "lastschrift" && *value == false;
+                !leer(value) && !nichts && !nein
             });
         }
         Value::Null | Value::Bool(_) | Value::Number(_) => {}

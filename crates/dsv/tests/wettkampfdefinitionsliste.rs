@@ -124,7 +124,7 @@ fn vollstaendige_ausschreibung() {
     assert_eq!(liste.meldegelder[3], Meldegeld::fuer_wettkampf(101, Betrag::from_cents(700)));
 
     let datei = dsv::write(liste, Version::Dsv8).unwrap();
-    assert_eq!(datei.name(), "2027-01-10-Musterst-Wk.DSV8");
+    assert_eq!(datei.name(), "2027-01-10-Haren-Wk.DSV8");
     let (_, ohne_kommentar) = VOLL.split_once("\r\n").unwrap();
     assert_eq!(datei.text(), ohne_kommentar);
 }
@@ -137,9 +137,9 @@ fn nachschlagen() {
     assert_eq!((finale.nummer, finale.abschnitt), (101, 2));
     assert!(index.wettkampf(&WettkampfKey::new(101, Wettkampfart::Vorlauf)).is_none());
     let (wettkampf, wertung) = index.wertung(4).unwrap();
-    assert_eq!((wettkampf.nummer, wertung.name.as_str()), (2, "Masters-Staffel 100+"));
+    assert_eq!((wettkampf.nummer, wertung.name.as_str()), (12, "Masters-Staffel 100+"));
     let nummern: Vec<_> = index.wettkaempfe(1).iter().map(|w| w.nummer).collect();
-    assert_eq!(nummern, [1, 2, 3]);
+    assert_eq!(nummern, [1, 12, 3]);
     assert!(index.wettkaempfe(3).is_empty());
     assert!(index.abschnitt(2).unwrap().relativ);
     assert!(index.abschnitt(3).is_none());
@@ -276,6 +276,7 @@ fn regeln_des_modells() {
 
     let mut liste = original;
     liste.wettkaempfe[1].strecke.starter = None;
+    liste.wettkaempfe[1].geschlecht = Geschlecht::Gemischt;
     liste.wettkaempfe[1].wertungen.clear();
     let fehler = written(&liste, Version::Dsv8, Severity::Error);
     let path = "wettkaempfe[1].strecke.starter".to_owned();
@@ -376,7 +377,8 @@ fn nach_dsv7() {
 #[test]
 fn umwandlung_nennt_alles_was_nicht_passt() {
     let ergebnisse = include_str!("../../../test/fixtures/synth/vereinsergebnis.dsv8");
-    for text in [VOLL, LASTSCHRIFT, DELTA, DSV7, ergebnisse] {
+    let meldung = include_str!("../../../test/fixtures/synth/vereinsmeldung.dsv8");
+    for text in [VOLL, LASTSCHRIFT, DELTA, DSV7, ergebnisse, meldung] {
         for version in [Version::Dsv7, Version::Dsv8] {
             let gelesen = dsv::read(text).unwrap();
             let listenart = gelesen.liste.listenart();
@@ -400,6 +402,37 @@ fn umwandlung_nennt_alles_was_nicht_passt() {
             assert_eq!(offen, beanstandet, "{listenart} {version}");
         }
     }
+}
+
+#[test]
+fn neue_meldung_uebernimmt_den_rahmen() {
+    let neu = |liste: &Wettkampfdefinitionsliste| {
+        liste.neue_meldung(
+            Erzeuger::new("Vereinsverwaltung", "3.2", "info@example.org"),
+            Verein::new("SV Musterstadt", "GER").kennzahl(1234).landesverband(9),
+            Kontakt::new("Meier, Anna", "anna@example.org"),
+        )
+    };
+    let liste = read(VOLL).liste;
+    let meldung = neu(&liste);
+    assert_eq!(meldung.veranstaltung, liste.veranstaltung);
+    assert_eq!(meldung.abschnitte.len(), liste.abschnitte.len());
+    // Zu einem Finale meldet niemand.
+    assert!(liste.wettkaempfe.iter().any(|w| w.art == Wettkampfart::Finale));
+    let gemeldet = |art: &Wettkampfart| *art != Wettkampfart::Finale;
+    let nummern: Vec<_> =
+        liste.wettkaempfe.iter().filter(|w| gemeldet(&w.art)).map(|w| w.nummer).collect();
+    assert_eq!(meldung.wettkaempfe.iter().map(|w| w.nummer).collect::<Vec<_>>(), nummern);
+    assert_eq!(meldung.losses, []);
+
+    // Was der Meldung fehlt, darf niemand aus Versehen verschicken; der Rest geht sie nichts an.
+    let fehlt = read(&DSV7.replace("ABSCHNITT:1;15.03.2026;", "ABSCHNITT:1;15.3.26;")).liste;
+    assert_eq!(neu(&fehlt).losses, fehlt.losses);
+    let mut liste = liste;
+    let mut loss = fehlt.losses[0].clone();
+    loss.element = "MELDEGELD".into();
+    liste.losses.push(loss);
+    assert_eq!(neu(&liste).losses, []);
 }
 
 /// Verluste wandern mit, sonst ließe sich das Verlorene nach der Umwandlung schreiben.

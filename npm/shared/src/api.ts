@@ -1,4 +1,9 @@
-import type { Change, Ergebnisliste, Wettkampfdefinitionsliste } from '../generated/types.js';
+import type {
+  Change,
+  Ergebnisliste,
+  Vereinsmeldeliste,
+  Wettkampfdefinitionsliste,
+} from '../generated/types.js';
 import { call, toBytes } from './bridge.js';
 import { DsvError } from './errors.js';
 import type { Diagnostic } from './errors.js';
@@ -13,6 +18,7 @@ export type Language = 'de' | 'en';
 /** Die Modelle nach ihrem Namen. */
 export interface Modelle {
   Wettkampfdefinitionsliste: Wettkampfdefinitionsliste;
+  Vereinsmeldeliste: Vereinsmeldeliste;
   Ergebnisliste: Ergebnisliste;
 }
 /** Eine Liste beliebiger Art, unterscheidbar über `listenart`. */
@@ -22,6 +28,8 @@ export type Liste = Modelle[keyof Modelle];
 export interface ReadOptions {
   /** Sprache von `message`; Vorgabe `en`. */
   language?: Language;
+  /** Wie viele Bytes der Inhalt einer gepackten Datei höchstens haben darf; Vorgabe 16 MiB. */
+  maxUnpackedBytes?: number;
 }
 
 /** Eine gelesene Datei: das Modell und was beim Lesen auffiel. */
@@ -60,10 +68,44 @@ export interface DsvFile {
   readonly text: string;
   /** Warnungen und Hinweise; Fehler hätten die Datei verhindert. */
   readonly diagnostics: Diagnostic[];
+  /**
+   * Packt die Datei als `.DSV8z`, die auf dem Weg kein Programm mehr verändert.
+   *
+   * Wirft einen `DsvError` bei DSV7: Gepackte Dateien gibt es erst seit DSV8.
+   */
+  pack(): PackedFile;
+}
+
+/** Eine gepackte DSV8-Datei. `read` liest sie wie jede andere. */
+export interface PackedFile {
+  /** Der Dateiname, etwa `2027-01-10-Haren-SVHaren-Me.DSV8z`. */
+  name: string;
+  /** Der Inhalt. */
+  bytes: Uint8Array<ArrayBuffer>;
+}
+
+/** `pack` steht am Prototyp, damit sich die Datei klonen und verschicken lässt. */
+class WrittenFile implements DsvFile {
+  readonly name: string;
+  readonly text: string;
+  readonly diagnostics: Diagnostic[];
+
+  constructor({ name, text, diagnostics }: Omit<DsvFile, 'pack'>) {
+    this.name = name;
+    this.text = text;
+    this.diagnostics = diagnostics;
+  }
+
+  pack(): PackedFile {
+    const { name, base64 } = call<{ name: string; base64: string }>((bridge) =>
+      bridge.pack(this.name, this.text),
+    );
+    return { name, bytes: Uint8Array.from(atob(base64), (char) => char.charCodeAt(0)) };
+  }
 }
 
 /**
- * Liest eine DSV-Datei.
+ * Liest eine DSV-Datei, auch eine gepackte (`.DSV8z`).
  *
  * Mängel stehen als Befunde neben dem Ergebnis. Geworfen wird ein `DsvError` nur, wenn es
  * nichts Verwertbares gibt oder die Datei eine andere Liste enthält als mit `expect` verlangt.
@@ -91,7 +133,7 @@ export function check(liste: Input<Liste>, options: CheckOptions): Diagnostic[] 
  * Wirft einen `DsvError` mit allen Befunden, wenn mindestens einer ein Fehler ist.
  */
 export function write(liste: Input<Liste>, options: WriteOptions): DsvFile {
-  return call((bridge) => bridge.write(stringify(liste), stringify(options)));
+  return new WrittenFile(call((bridge) => bridge.write(stringify(liste), stringify(options))));
 }
 
 /** Ein umgewandeltes Modell und was sich dabei geändert hat. */
