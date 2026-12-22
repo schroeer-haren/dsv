@@ -93,7 +93,9 @@ function findings1(text: string): Found[] | undefined {
   return all.map(({ code, severity, line = null, data = {} }) => {
     const element = elementAt(lines, line);
     const field = fieldOf(code, element, data);
-    return { key: `${CODES[code] ?? code} ${severity} ${element}.${field}`, line };
+    // Ein Code, den die Norm nur an dieser Stelle nicht nennt, hat hier eine eigene Kennung.
+    const name = data['specGap'] === true ? 'unlisted-code' : (CODES[code] ?? code);
+    return { key: `${name} ${severity} ${element}.${field}`, line };
   });
 }
 

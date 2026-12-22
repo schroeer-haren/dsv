@@ -31,7 +31,8 @@ pub(super) fn diagnostic(d: &Diagnostic, language: Language) -> String {
 
     let one = value == "1";
     // Eine Klasse ohne Grenzen hat keinen Wert, den man nennen könnte.
-    let open_class = d.code == DiagnosticCode::InvalidValue && value.is_empty() && expected == "offen";
+    let open_class =
+        d.code == DiagnosticCode::InvalidValue && value.is_empty() && expected == "offen";
     let times = if one { "once".to_owned() } else { format!("{value} times") };
 
     let mut sentence = match d.code {
@@ -162,11 +163,9 @@ pub(super) fn diagnostic(d: &Diagnostic, language: Language) -> String {
             format!("{subject}: Der Verein „{value}“ steht nicht in der Liste der Vereine"),
             format!("{subject}: club \"{value}\" is not in the list of clubs")
         ),
-        DiagnosticCode::IncompleteRelay if one => text!(
-            language,
-            "Die Staffel nennt nur ein Mitglied",
-            "the relay names only one member"
-        ),
+        DiagnosticCode::IncompleteRelay if one => {
+            text!(language, "Die Staffel nennt nur ein Mitglied", "the relay names only one member")
+        }
         DiagnosticCode::IncompleteRelay => text!(
             language,
             format!("Die Staffel nennt nur {value} Mitglieder"),

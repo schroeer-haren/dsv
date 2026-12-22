@@ -460,9 +460,8 @@ impl RowRules {
                 *slot = part;
             }
             let known = !seen.insert(key);
-            let same = distinct.is_none_or(|(position, _)| {
-                !named.insert((key, String::from(row.at(position))))
-            });
+            let same = distinct
+                .is_none_or(|(position, _)| !named.insert((key, String::from(row.at(position)))));
             if known {
                 let finding = row.finding(rule.code, field).value(shown(row, at));
                 report.push(if same { finding } else { finding.severity(Severity::Warning) });
