@@ -2,7 +2,7 @@ use alloc::{string::ToString, vec, vec::Vec};
 
 use super::{check_cell, check_format};
 use crate::check::rows::{RowRules, RowText};
-use crate::diagnostic::{DiagnosticCode, Finding, ReadError, Report};
+use crate::diagnostic::{DiagnosticCode, Finding, ReadError, Report, Severity};
 use crate::document::lexer::{self, BOM, Fields, Lexed, RawElement};
 use crate::schema::{
     Cell, ElementDef, FieldDef, FieldType, ListDef, Listenart, ReadCells, Version, list_def,
@@ -219,6 +219,9 @@ impl Frame {
         }
         if name.eq_ignore_ascii_case("FORMAT") {
             self.formats += 1;
+            if self.formats == 1 {
+                check_listenart(raw, line, report);
+            }
             check_frame_fields("FORMAT", FORMAT_FIELDS, raw, line, report);
             if self.formats > 1 {
                 // Es gilt das erste; ein zweites könnte etwas anderes sagen.
@@ -256,6 +259,23 @@ impl Frame {
                 );
             }
         }
+    }
+}
+
+/// Die Listenart gilt in jeder Schreibweise, die Norm kennt aber nur eine.
+fn check_listenart(raw: RawElement<'_>, line: u32, report: &mut Report) {
+    let found = raw.fields().next().unwrap_or_default();
+    let expected = report.listenart.name();
+    if found != expected {
+        report.push(
+            Finding::new(DiagnosticCode::UnknownCode)
+                .severity(Severity::Warning)
+                .line(line)
+                .element("FORMAT")
+                .field("listart")
+                .value(found)
+                .expected(expected),
+        );
     }
 }
 

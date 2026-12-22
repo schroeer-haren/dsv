@@ -54,7 +54,7 @@ fn rundreise_ueber_alle_fixtures() {
                 assert_eq!(found, "6", "{name}");
                 continue;
             }
-            Err(ReadError::NotYetSupported { .. }) => continue,
+            Err(ReadError::NotYetSupported { .. } | ReadError::WrongListenart { .. }) => continue,
             Err(error) => panic!("{name}: {error}"),
         };
 

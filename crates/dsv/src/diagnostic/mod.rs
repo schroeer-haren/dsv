@@ -11,7 +11,9 @@ use alloc::string::String;
 use core::fmt;
 
 pub use code::DiagnosticCode;
-pub use error::{ReadError, WriteError};
+#[cfg(feature = "zip")]
+pub use error::PackError;
+pub use error::{ArchiveProblem, ReadError, WriteError};
 pub use loss::Loss;
 pub(crate) use place::Place;
 pub(crate) use report::{Direction, Finding, Report};

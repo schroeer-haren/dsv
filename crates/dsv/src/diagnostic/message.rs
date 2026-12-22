@@ -47,6 +47,11 @@ pub(super) fn diagnostic(d: &Diagnostic, language: Language) -> String {
             format!("{subject}: „{value}“ hat nicht die übliche Form"),
             format!("{subject}: \"{value}\" does not have the usual form")
         ),
+        DiagnosticCode::StartTypeMismatch => text!(
+            language,
+            format!("Die Meldung passt nicht zu Wettkampf {value}"),
+            format!("the entry does not fit event {value}")
+        ),
         DiagnosticCode::RepeatedRow => text!(
             language,
             format!("{element} wiederholt frühere Zeilen, insgesamt {value}-mal"),
@@ -238,6 +243,16 @@ pub(super) fn read_error(error: &ReadError, language: Language) -> String {
             language,
             format!("„{found}“ ist keine Listenart der Norm."),
             format!("\"{found}\" is not a list type of the standard.")
+        ),
+        ReadError::TooLarge { limit } => text!(
+            language,
+            format!("Die entpackte Datei ist größer als {limit} Bytes."),
+            format!("The unpacked file is larger than {limit} bytes.")
+        ),
+        ReadError::InvalidArchive { reason } => text!(
+            language,
+            format!("Die gepackte Datei ist nicht lesbar: {}.", reason.describe(Language::De)),
+            format!("The packed file cannot be read: {}.", reason.describe(Language::En))
         ),
         ReadError::NotYetSupported { found } => text!(
             language,

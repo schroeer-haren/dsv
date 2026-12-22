@@ -98,6 +98,9 @@ diagnostic_codes! {
     ImplausibleValue = "implausible-value", read Warning, write Error;
     /// Eine Zeile wiederholt eine frühere wörtlich.
     RepeatedRow = "repeated-row", read Info, write Never;
+    /// Ein Start passt nicht zum Wettkampf: einzeln zu einer Staffel, als Staffel zu einem
+    /// Einzelwettkampf oder zu einem Finale.
+    StartTypeMismatch = "start-type-mismatch", read Warning, write Error;
     /// Zwei Zeilen zum selben Start widersprechen sich; die erste gilt.
     ConflictingRows = "conflicting-rows", read Warning, write Never;
     /// Der Verein steht nicht in der Liste der Vereine.

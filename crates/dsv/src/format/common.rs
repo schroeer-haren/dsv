@@ -150,17 +150,8 @@ pub(crate) fn read_ausrichter(
     report: &mut Report,
 ) -> Option<Ausrichter> {
     let (source, row) = only(rows, report)?;
-    let AusrichterRow {
-        name_des_ausrichters,
-        name,
-        strasse,
-        plz,
-        ort,
-        land,
-        telefon,
-        fax,
-        email,
-    } = row;
+    let AusrichterRow { name_des_ausrichters, name, strasse, plz, ort, land, telefon, fax, email } =
+        row;
     report.locate(source.line, Place::ROOT.field("ausrichter"));
     let kontakt = KontaktCells { name, strasse, plz, ort, land, telefon, fax, email };
     Some(Ausrichter::new(text(name_des_ausrichters), kontakt.read()))
@@ -172,17 +163,7 @@ pub(crate) fn write_ausrichter(ausrichter: &Ausrichter, w: &mut RowWriter<'_>) {
     let name_des_ausrichters = text_cell(&ausrichter.name);
     w.row(
         Place::ROOT.field("ausrichter"),
-        &AusrichterRow {
-            name_des_ausrichters,
-            name,
-            strasse,
-            plz,
-            ort,
-            land,
-            telefon,
-            fax,
-            email,
-        },
+        &AusrichterRow { name_des_ausrichters, name, strasse, plz, ort, land, telefon, fax, email },
     );
 }
 
