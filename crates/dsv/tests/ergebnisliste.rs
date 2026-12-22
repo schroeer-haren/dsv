@@ -257,6 +257,19 @@ fn klasse_mit_eigener_bedeutung_in_der_datei() {
     assert_eq!(write_errors(&liste), [(DiagnosticCode::InvalidValue, path)]);
 }
 
+/// Vertippt hinter einem Vermerk ist so schlimm wie vertippt am Zeilenanfang.
+#[test]
+fn vertipptes_element_steht_immer_unter_losses() {
+    for vermerk in ["", "(* neu *) "] {
+        let row = format!("{vermerk}PERSOM:Neu, Pia;0;9;W;2012;;;;;");
+        let gelesen = read(&VEREIN.replace("DATEIENDE", &format!("{row}\r\nDATEIENDE")));
+        assert_eq!(gelesen.liste.losses.len(), 1, "{row}");
+        let befund = gelesen.diagnostics.iter().find(|d| d.severity == Severity::Error).unwrap();
+        assert_eq!(befund.code, DiagnosticCode::UnknownElement);
+        assert!(befund.message(Language::De).contains("„PERSOM“ ist kein bekanntes Element"));
+    }
+}
+
 #[test]
 fn dsv_id_bleibt_sechsstellig() {
     let text = VEREIN.replace("PERSON:Muster, Mia;100010;", "PERSON:Muster, Mia;012345;");
@@ -379,7 +392,7 @@ fn verweis_vor_dem_ziel_ist_ein_hinweis() {
         let mut found: Vec<_> = gelesen
             .diagnostics
             .iter()
-            .filter(|d| d.code == DiagnosticCode::ElementOrderViolation)
+            .filter(|d| d.code == DiagnosticCode::ReferenceBeforeTarget)
             .map(|d| {
                 assert_eq!((d.severity, d.expected.as_deref()), (Severity::Info, Some(element)));
                 d.element.clone().unwrap()
@@ -398,7 +411,7 @@ fn verweis_vor_dem_ziel_ist_ein_hinweis() {
         read(VEREIN)
             .diagnostics
             .iter()
-            .filter(|d| d.code == DiagnosticCode::ElementOrderViolation)
+            .filter(|d| d.code == DiagnosticCode::ReferenceBeforeTarget)
             .count(),
         0
     );

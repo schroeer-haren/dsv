@@ -362,12 +362,12 @@ impl<'a> ReadCells<'a> for CellReader<'a, '_> {
         }
 
         let value = T::decode(def.spelling(raw), version);
-        let listenart = self.report.listenart;
+        let (listenart, strict) = (self.report.listenart, self.report.rejects_wrong_form());
         let problem = check_cell(def, raw, version, listenart, true);
         let in_range = def.range.is_none() || problem.is_none();
         match value {
             Some(value) if in_range => {
-                let problem = problem.or_else(|| check_format(def, raw, listenart, true));
+                let problem = problem.or_else(|| check_format(def, raw, strict));
                 if let Some(problem) = problem {
                     let mut finding = self.finding(problem.code, def.name).value(raw);
                     if let Some(severity) = problem.severity {

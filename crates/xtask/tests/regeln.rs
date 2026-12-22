@@ -148,7 +148,7 @@ fn finale_ohne_qualifikation() {
     expect(DEFINITION, |t| append(t, row), &[(Warning, code)], &[]);
     // In der Meldeliste sagt es schon der Hinweis zur Wettkampfart.
     let row = "WETTKAMPF:77;F;1;1;100;F;GL;M;;;";
-    let code = "unknown-code WETTKAMPF.wettkampfart";
+    let code = "unlisted-code WETTKAMPF.wettkampfart";
     expect(MELDUNG, |t| append(t, row), &[(Info, code)], &[]);
 }
 
@@ -202,7 +202,7 @@ fn bezug_vor_ziel_ist_ein_hinweis() {
         let notes: Vec<_> = check
             .diagnostics
             .iter()
-            .filter(|d| d.code.as_str() == "element-order-violation")
+            .filter(|d| d.code.as_str() == "reference-before-target")
             .collect();
         assert!(!notes.is_empty(), "{name}");
         for note in notes {

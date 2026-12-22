@@ -875,24 +875,27 @@ pub struct Diagnostic {
 | `incomplete-relay`                                                                    | warning  | error     |
 | `unknown-verein`                                                                      | warning  | warning   |
 | `conditional-field-required`                                                          | warning¹ | warning¹  |
-| `element-order-violation`                                                             | warning³ | –         |
+| `element-order-violation`                                                             | warning  | –         |
 | `unterminated-field-list`, `unexpected-field-count`                                   | warning  | –         |
 | `unexpected-bom`, `replacement-character`, `conflicting-rows`, `too-many-diagnostics` | warning  | –         |
 | `malformed-comment`, `unexpected-line-ending`                                         | warning  | –         |
-| `element-after-comment`, `repeated-row`                                               | info     | –         |
+| `element-after-comment`                                                               | info     | –         |
+| `repeated-row`, `reference-before-target`                                             | info³    | –         |
+| `unlisted-code`                                                                       | info     | info      |
 | `forbidden-character`, `invalid-input`, `unknown-field`                               | –        | error     |
 | `missing-dsv-id`                                                                      | –        | info      |
 
 ¹ Einzelne Regeln und Werte weichen ab, wie heute im Schema vermerkt. Ein `tolerated`-Code
-ist beim Lesen eine Warnung, ein `gap`-Code in beiden Richtungen ein Hinweis. Beispiel:
+ist beim Lesen eine Warnung, ein `gap`-Code in beiden Richtungen ein Hinweis mit eigener
+Kennung (`unlisted-code`). Teilen sich zwei Vereine mit verschiedenem Namen eine Kennzahl, bleibt
+`ambiguous-reference` auch beim Schreiben eine Warnung. Weiteres Beispiel:
 Gemischte Wettkämpfe ohne Zuordnung `SW` sind in echten Dateien häufig und bleiben
 in beiden Richtungen eine Warnung.
 
 ² Nur in der Vereinsmeldeliste, wo schon 1.2.0 ablehnte; sonst eine Warnung.
 
-³ Ein Bezug auf eine Zeile, die erst später kommt, ist ein Hinweis. Die Norm empfiehlt die
-umgekehrte Reihenfolge, die Datei bleibt aber eindeutig. Dieser Hinweis und `repeated-row`
-zählen ihre Fälle, statt jeden zu nennen: Eine echte Datei wiederholt Tausende Zeilen.
+³ Beide zählen ihre Fälle, statt jeden zu nennen: Eine echte Datei wiederholt Tausende Zeilen.
+Einen Bezug vor seinem Ziel rät die Norm nur ab, die Datei bleibt eindeutig.
 
 `–` heißt, dass der Fall dort nicht entstehen kann. Reihenfolge, Trennzeichen und
 Zahl der Felder bestimmt beim Schreiben allein die Bibliothek.

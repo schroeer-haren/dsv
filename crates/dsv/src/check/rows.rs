@@ -251,9 +251,7 @@ fn nationalitaeten(values: &[&str], row: &RowText<'_>, report: &mut Report) {
         [_, "", third] if !third.is_empty() => "nationalitaet2",
         _ => return,
     };
-    // Wie bei den Formen: Nur die Meldeliste lehnte das schon immer ab.
-    let strict = !report.is_reading() && report.listenart == Listenart::Vereinsmeldeliste;
-    let severity = if strict { Severity::Error } else { Severity::Warning };
+    let severity = if report.rejects_wrong_form() { Severity::Error } else { Severity::Warning };
     report.push(row.finding(DiagnosticCode::ConditionalFieldRequired, field).severity(severity));
 }
 

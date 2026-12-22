@@ -40,7 +40,7 @@ const NEU: Record<string, string> = {
   // danach keinen Platz im Modell und steht in `losses`.
   'row-skipped error WERTUNG.': '1 in 1',
   // Finals in Meldelisten. Die Norm nennt die Art dort nicht; 1.2.0 nahm sie ohne Hinweis an.
-  'unknown-code info WETTKAMPF.wettkampfart': '170 in 8',
+  'unlisted-code info WETTKAMPF.wettkampfart': '170 in 8',
 };
 
 /** Befunde, die nur 1.2.0 kennt: keine. */
