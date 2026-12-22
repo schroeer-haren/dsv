@@ -1,5 +1,7 @@
 //! Zerlegt Text in Zeilen und Zeilen in Felder. Kopiert nichts.
 
+use alloc::vec::Vec;
+
 use crate::diagnostic::ReadError;
 
 pub(crate) const BOM: char = '\u{feff}';
@@ -85,6 +87,11 @@ impl<'a> RawElement<'a> {
         Fields(self.list.map(|list| list.split(';')))
     }
 
+    /// Die Feldliste am Stück, ohne das letzte Semikolon.
+    pub(crate) const fn list(self) -> Option<&'a str> {
+        self.list
+    }
+
     /// Felder mit ihren Leerzeichen; Teile des Textes der Zeile.
     pub(crate) fn raw_fields(self) -> impl Iterator<Item = &'a str> {
         self.list.into_iter().flat_map(|list| list.split(';'))
@@ -106,13 +113,6 @@ impl<'a> RawElement<'a> {
 #[derive(Debug, Clone)]
 pub(crate) struct Fields<'a>(Option<core::str::Split<'a, char>>);
 
-impl<'a> Fields<'a> {
-    /// Eine Feldliste ohne ihr letztes Semikolon.
-    pub(crate) fn new(list: &'a str) -> Self {
-        Self(Some(list.split(';')))
-    }
-}
-
 impl<'a> Iterator for Fields<'a> {
     type Item = &'a str;
 
@@ -130,7 +130,11 @@ fn is_space(c: char) -> bool {
 
 /// Entfernt Leerraum an beiden Enden.
 pub(crate) fn trim(text: &str) -> &str {
-    text.trim_matches(is_space)
+    // Fast jedes Feld beginnt und endet mit einem sichtbaren ASCII-Zeichen.
+    match text.as_bytes() {
+        [] | [b'!'..=b'~'] | [b'!'..=b'~', .., b'!'..=b'~'] => text,
+        _ => text.trim_matches(is_space),
+    }
 }
 
 fn trim_start(text: &str) -> &str {
@@ -172,7 +176,9 @@ fn lex_comment_line(line: &str) -> Lexed<'_> {
     if rest.is_empty() {
         return Lexed::Comment { malformed: false, lost: None };
     }
-    let name = element_name(rest);
+    // Einen vertippten Namen liest auch der Leser als Element und meldet ihn als unbekannt;
+    // sonst fehlte die Zeile im Modell, ohne dass es unter `losses` stünde.
+    let name = element_name(rest).or_else(|| misspelled_name(rest));
     let terminated = rest.contains(';') || !rest.contains(':');
     if name.is_some() && terminated && !nested && !has_stray_close(rest) {
         return Lexed::Element(lex_element(line, line.len() - rest.len()));
@@ -236,6 +242,46 @@ fn element_name(text: &str) -> Option<&'static str> {
         }
         None => find(trim_end(text)).filter(|&name| name == "DATEIENDE"),
     }
+}
+
+/// Der Name, wenn der Text wie ein Element mit einem Tippfehler aussieht: Großbuchstaben, ein
+/// Semikolon in der Liste und fast der Name eines Elements. `ACHTUNG: …;` ist keins.
+fn misspelled_name(text: &str) -> Option<&str> {
+    let (name, rest) = text.split_once(':')?;
+    let name = trim_end(name);
+    let shape = (4..=24).contains(&name.len()) && name.bytes().all(|b| b.is_ascii_uppercase());
+    if !shape || !rest.contains(';') {
+        return None;
+    }
+    let close = |known: &str| {
+        let allowed = if known.len() < 6 { 1 } else { 2 };
+        known != "DATEIENDE" && distance(known.as_bytes(), name.as_bytes()) <= allowed
+    };
+    ELEMENT_NAMES.into_iter().any(close).then_some(name)
+}
+
+/// Wie viele Buchstaben zu ändern, einzufügen oder zu streichen sind.
+fn distance(a: &[u8], b: &[u8]) -> usize {
+    let mut row: Vec<usize> = (0..=b.len()).collect();
+    for (index, x) in a.iter().enumerate() {
+        let mut diagonal = index;
+        let mut left = index + 1;
+        let (first, others) = row.split_at_mut(1);
+        if let [first] = first {
+            *first = left;
+        }
+        for (above, y) in others.iter_mut().zip(b) {
+            let best = (diagonal + usize::from(x != y)).min(*above + 1).min(left + 1);
+            diagonal = core::mem::replace(above, best);
+            left = best;
+        }
+    }
+    row.last().copied().unwrap_or_default()
+}
+
+/// Ob ein Element dieses Namens in irgendeiner Liste vorkommt.
+pub(crate) fn is_element_name(name: &str) -> bool {
+    ELEMENT_NAMES.into_iter().any(|known| known.eq_ignore_ascii_case(name))
 }
 
 /// Alle Elemente der Norm. Eine eigene Liste, weil diese Ebene auch Dateien liest, deren
@@ -392,6 +438,20 @@ mod tests {
         let e = element("(* a *) STARTPN:11;3;; (* b *)");
         assert_eq!((e.leading_comment, e.comment), (Some("(* a *)"), Some("(* b *)")));
         assert_eq!(element("STARTPN:1;").leading_comment, None);
+    }
+
+    #[test]
+    fn ein_vertippter_name_hinter_einem_kommentar_ist_ein_element() {
+        for (line, name) in [
+            ("(* a *) PERSOM:1;", "PERSOM"),
+            ("(* a *) STARTPM:1;1;;", "STARTPM"),
+            ("(* a *) WETKAMPF:1;", "WETKAMPF"),
+        ] {
+            assert_eq!(element(line).name, name);
+        }
+        let unclear = lex("(* a (* b *) PERSOM:1; (* c *)");
+        assert_eq!(unclear, Lexed::Comment { malformed: true, lost: Some("PERSOM") });
+        assert_eq!((distance(b"PERSON", b"PERSOM"), distance(b"", b"AB")), (1, 2));
     }
 
     /// Ein gestrichener Start darf nicht wieder zur Meldung werden.

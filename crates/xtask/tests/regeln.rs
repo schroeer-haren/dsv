@@ -133,7 +133,10 @@ fn formen_warnen_und_sperren_nur_die_meldeliste() {
         expect(MELDUNG, change, &[(Warning, code)], &[code]);
     }
     let code = "implausible-value PNMELDUNG.dsvId";
-    expect(MELDUNG, |t| set(t, "PNMELDUNG", 1, "12345"), &[(Warning, code)], &[code]);
+    // Geschrieben wird die Zahl sechsstellig und damit in der richtigen Form.
+    expect(MELDUNG, |t| set(t, "PNMELDUNG", 1, "12345"), &[(Warning, code)], &[]);
+    expect(MELDUNG, |t| set(t, "PNMELDUNG", 1, "012345"), &[], &[]);
+    expect(MELDUNG, |t| set(t, "PNMELDUNG", 1, "1234567"), &[(Warning, code)], &[code]);
     let code = "implausible-value PERSON.dsvId";
     expect(VEREIN, |t| set(t, "PERSON", 1, "12345"), &[(Warning, code)], &[]);
 }
@@ -145,7 +148,7 @@ fn finale_ohne_qualifikation() {
     expect(DEFINITION, |t| append(t, row), &[(Warning, code)], &[]);
     // In der Meldeliste sagt es schon der Hinweis zur Wettkampfart.
     let row = "WETTKAMPF:77;F;1;1;100;F;GL;M;;;";
-    let code = "unknown-code WETTKAMPF.wettkampfart";
+    let code = "unlisted-code WETTKAMPF.wettkampfart";
     expect(MELDUNG, |t| append(t, row), &[(Info, code)], &[]);
 }
 
@@ -199,7 +202,7 @@ fn bezug_vor_ziel_ist_ein_hinweis() {
         let notes: Vec<_> = check
             .diagnostics
             .iter()
-            .filter(|d| d.code.as_str() == "element-order-violation")
+            .filter(|d| d.code.as_str() == "reference-before-target")
             .collect();
         assert!(!notes.is_empty(), "{name}");
         for note in notes {
@@ -223,6 +226,19 @@ fn wiederholte_zeilen_ergeben_einen_hinweis_je_element() {
     let check = check_rows(&text).unwrap();
     let note = check.diagnostics.iter().find(|d| d.code.as_str() == "repeated-row").unwrap();
     assert_eq!((note.value.as_deref(), note.severity), (Some("4"), Info));
+}
+
+#[test]
+fn gleiche_kennzahl_mit_anderem_namen_ist_eine_warnung() {
+    let text = synth(PROTOKOLL);
+    let row = text.lines().find(|line| line.starts_with("VEREIN:")).unwrap();
+    let code = "ambiguous-reference VEREIN.vereinskennzahl".to_owned();
+    let other = set(row, "VEREIN", 0, "SG Musterland");
+    let (read, write) = added(PROTOKOLL, |t| append(t, other.trim()));
+    assert!(read.contains(&(Warning, code.clone())), "{read:?}");
+    assert!(write.is_empty(), "{write:?}");
+    let (_, write) = added(PROTOKOLL, |t| append(t, row));
+    assert!(write.contains(&(Error, code)), "{write:?}");
 }
 
 #[test]

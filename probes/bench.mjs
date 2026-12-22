@@ -22,6 +22,16 @@ function median(run) {
   return (times[24] + times[25]) / 2;
 }
 
+// So lange darf Version 2 im Verhältnis zu 1.2.0 höchstens brauchen. Gemessen sind 0,43 bis 0,56
+// und 0,68; je nach Prozessor des Runners schwankt das Verhältnis derselben Fassung um ein Viertel.
+const LIMITS = { read: 0.65, write: 0.85 };
+let slow = false;
+const ratio = (kind, ms, base) => {
+  const over = ms / base > LIMITS[kind];
+  slow ||= over;
+  return `${(ms / base).toFixed(2)}${over ? ` **über ${LIMITS[kind]}**` : ''}`;
+};
+
 console.log(`Node.js ${process.version}, ${process.arch}\n`);
 for (const file of files) {
   const data = readFileSync(new URL(real + file, import.meta.url));
@@ -32,23 +42,21 @@ for (const file of files) {
       v1.parseWettkampfergebnisliste(data.toString('utf8')).document,
     ),
   );
-  const rows = [
-    ['1.2.0: lesen und projizieren', base],
-    ['2.0: read()', median(() => v2.read(data))],
-  ];
+  const read2 = median(() => v2.read(data));
   console.log(
     `### ${(data.length / 1024).toFixed(0)} KB, ${liste.liste.personen.length} Personen\n\n| Weg | ms | gegen 1.2.0 |\n|---|---|---|`,
   );
-  for (const [name, ms] of rows)
-    console.log(`| ${name} | ${ms.toFixed(1)} | ${(ms / base).toFixed(2)} |`);
+  console.log(`| 1.2.0: lesen und projizieren | ${base.toFixed(1)} | |`);
+  console.log(`| 2.0: read() | ${read2.toFixed(1)} | ${ratio('read', read2, base)} |`);
   try {
     const write1 = median(() => v1.writeWettkampfergebnisliste(alt.records));
     const write2 = median(() => v2.write(liste.liste, { version: liste.version }));
     console.log(
-      `| 1.2.0: schreiben | ${write1.toFixed(1)} | |\n| 2.0: write() | ${write2.toFixed(1)} | ${(write2 / write1).toFixed(2)} |`,
+      `| 1.2.0: schreiben | ${write1.toFixed(1)} | |\n| 2.0: write() | ${write2.toFixed(1)} | ${ratio('write', write2, write1)} |`,
     );
   } catch (error) {
     console.log(`| schreiben | – | ${String(error.message).slice(0, 80)} |`);
   }
   console.log();
 }
+process.exitCode = slow ? 1 : 0;

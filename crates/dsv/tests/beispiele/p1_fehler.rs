@@ -15,7 +15,7 @@ fn befunde_neben_dem_ergebnis() -> Test {
         gelesen.diagnostics.iter().filter(|d| d.severity == Severity::Error).collect();
     assert_eq!(fehler.len(), 1);
     assert_eq!(fehler[0].path.as_deref(), Some("personen[0].starts[0].endzeit"));
-    assert!(fehler[0].message(Language::De).starts_with("Zeile 49: PERSONENERGEBNIS.endzeit"));
+    assert!(fehler[0].message(Language::De).starts_with("Zeile 49: PERSONENERGEBNIS, Endzeit"));
 
     // Aus dem Tippfehler wird keine gültige Falschangabe.
     let fehler = dsv::write(&gelesen.liste, Version::Dsv8).unwrap_err();

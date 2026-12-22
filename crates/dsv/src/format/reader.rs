@@ -1,7 +1,7 @@
 use alloc::{string::ToString, vec, vec::Vec};
 
 use super::{check_cell, check_format};
-use crate::check::rows::{RowRules, RowText};
+use crate::check::rows::{Origin, RowRules};
 use crate::diagnostic::{DiagnosticCode, Finding, ReadError, Report};
 use crate::document::lexer::{self, BOM, Fields, Lexed, RawElement};
 use crate::schema::{
@@ -86,7 +86,7 @@ impl<'a> RowSource<'a> {
         let mut counts = vec![0_u32; self.list.elements.len()];
         let mut rules = RowRules::new(self.list, report.version);
         let mut frame = Frame::default();
-        let mut rows = Vec::new();
+        let mut repeated = Repeated::default();
 
         let mut wrong_ending = false;
         for line in lexer::lines(self.text) {
@@ -144,53 +144,55 @@ impl<'a> RowSource<'a> {
                         .element(def.name),
                 );
             }
-            let fields = raw.fields();
-            let text = RowText { def, fields, line: Some(line.number), place: None };
-            rules.row(position, &text, report);
+            let list = raw.list().unwrap_or_default();
+            rules.row(position, def, list, Origin::Line(line.number), report);
             let text = lexer::trim(line.text);
-            rows.push(Repeatable::new(line.number, def.name, text));
+            repeated.add(line.number, def.name, text);
             visit(SourceRow { line: line.number, def, text, raw }, report);
         }
 
         rules.finish(report);
-        note_repeated(rows, report);
+        repeated.finish(report);
         frame.finish(report);
         super::writer::check_counts(self.list, &counts, report);
     }
 }
 
-/// Meldet Zeilen, die eine frühere wörtlich wiederholen.
+/// Findet Zeilen, die eine frühere wörtlich wiederholen.
 ///
 /// Verglichen werden Prüfsummen, weil Zeilen lange gleich beginnen und das Ordnen der Texte
 /// ein Viertel der Lesezeit kostete. Bei gleicher Summe entscheidet der Text.
-fn note_repeated(mut rows: Vec<Repeatable<'_>>, report: &mut Report) {
-    rows.sort_unstable_by_key(|row| (row.checksum, row.line));
-    for pair in rows.windows(2) {
-        if let [first, second] = pair
-            && first.checksum == second.checksum
-            && first.text == second.text
-        {
-            report.note_repeated(second.line, second.element);
-        }
-    }
+#[derive(Default)]
+struct Repeated<'a> {
+    /// Prüfsumme und Stelle in `rows`. Klein, weil sie beim Ordnen wandern.
+    sums: Vec<(u64, u32)>,
+    rows: Vec<(u32, &'static str, &'a str)>,
 }
 
-struct Repeatable<'a> {
-    checksum: u64,
-    line: u32,
-    element: &'static str,
-    text: &'a str,
-}
-
-impl<'a> Repeatable<'a> {
-    fn new(line: u32, element: &'static str, text: &'a str) -> Self {
+impl<'a> Repeated<'a> {
+    fn add(&mut self, line: u32, element: &'static str, text: &'a str) {
         // FNV-1a über je acht Bytes.
         let mix = |sum: u64, word: u64| (sum ^ word).wrapping_mul(0x0100_0000_01b3).rotate_left(29);
         let (words, rest) = text.as_bytes().as_chunks::<8>();
         let start = 0xcbf2_9ce4_8422_2325;
         let sum = words.iter().fold(start, |sum, word| mix(sum, u64::from_le_bytes(*word)));
-        let checksum = rest.iter().fold(sum, |sum, byte| mix(sum, u64::from(*byte)));
-        Self { checksum, line, element, text }
+        let sum = rest.iter().fold(sum, |sum, byte| mix(sum, u64::from(*byte)));
+        self.sums.push((sum, u32::try_from(self.rows.len()).unwrap_or(u32::MAX)));
+        self.rows.push((line, element, text));
+    }
+
+    fn finish(mut self, report: &mut Report) {
+        self.sums.sort_unstable();
+        for pair in self.sums.windows(2) {
+            let &[(first, a), (second, b)] = pair else { continue };
+            if first == second
+                && let (Some((_, _, text)), Some((line, element, again))) =
+                    (self.rows.get(a as usize), self.rows.get(b as usize))
+                && text == again
+            {
+                report.note_repeated(*line, element);
+            }
+        }
     }
 }
 
@@ -360,12 +362,12 @@ impl<'a> ReadCells<'a> for CellReader<'a, '_> {
         }
 
         let value = T::decode(def.spelling(raw), version);
-        let listenart = self.report.listenart;
+        let (listenart, strict) = (self.report.listenart, self.report.rejects_wrong_form());
         let problem = check_cell(def, raw, version, listenart, true);
         let in_range = def.range.is_none() || problem.is_none();
         match value {
             Some(value) if in_range => {
-                let problem = problem.or_else(|| check_format(def, raw, listenart, true));
+                let problem = problem.or_else(|| check_format(def, raw, strict));
                 if let Some(problem) = problem {
                     let mut finding = self.finding(problem.code, def.name).value(raw);
                     if let Some(severity) = problem.severity {

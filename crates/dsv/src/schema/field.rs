@@ -167,7 +167,7 @@ impl Format {
     pub(crate) const fn expected(self) -> &'static str {
         match self {
             Self::Nation => "GER, AUT, …",
-            Self::DsvId => "0, 100000..999999",
+            Self::DsvId => "0, 000001..999999",
             Self::Vierstellig => "0, 0001..9999",
             Self::Landesverband => "0..18, 99",
             Self::Exceptions => "T A 3 12+",
@@ -350,6 +350,28 @@ impl FieldType for Kennzahl {
         use core::fmt::Write;
         // Schreiben in einen String schlägt nicht fehl.
         let _ = write!(out, "{value:04}");
+    }
+}
+
+/// DSV-ID: sechsstellig, mit führenden Nullen; 0 heißt „nicht bekannt“.
+pub(crate) struct Sechsstellig;
+
+impl FieldType for Sechsstellig {
+    const KIND: &'static str = "Zahl";
+    type Value<'a> = u32;
+
+    fn decode(raw: &str, version: Version) -> Option<u32> {
+        <u32 as FieldType>::decode(raw, version)
+    }
+
+    fn expected(raw: &str) -> String {
+        <u32 as FieldType>::expected(raw)
+    }
+
+    fn encode(value: &u32, out: &mut String) {
+        use core::fmt::Write;
+        // Schreiben in einen String schlägt nicht fehl.
+        let _ = if *value == 0 { write!(out, "0") } else { write!(out, "{value:06}") };
     }
 }
 

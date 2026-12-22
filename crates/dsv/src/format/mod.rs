@@ -69,7 +69,7 @@ fn check_cell(
         None => problem(DiagnosticCode::NotInVersion, None, String::new()),
         Some(allowed) => match allowed.note {
             Note::Regular if code == raw => None,
-            Note::Gap => problem(DiagnosticCode::UnknownCode, Some(Severity::Info), String::new()),
+            Note::Gap => problem(DiagnosticCode::UnlistedCode, None, String::new()),
             Note::Regular | Note::Tolerated if reading => {
                 problem(DiagnosticCode::UnknownCode, Some(Severity::Warning), String::new())
             }
@@ -80,17 +80,10 @@ fn check_cell(
     }
 }
 
-/// Prüft die Form eines Werts, der sonst in Ordnung ist. Er bleibt lesbar.
-fn check_format(
-    def: &FieldDef,
-    raw: &str,
-    listenart: Listenart,
-    reading: bool,
-) -> Option<CellProblem> {
+/// Prüft die Form eines Werts, der sonst in Ordnung ist. Er bleibt lesbar. `strict` siehe
+/// [`Report::rejects_wrong_form`](crate::diagnostic::Report::rejects_wrong_form).
+fn check_format(def: &FieldDef, raw: &str, strict: bool) -> Option<CellProblem> {
     let format = def.format.filter(|format| !format.matches(raw))?;
-    // Eine Meldeliste lehnte schon 1.2.0 deswegen ab. In den übrigen Listen ist die Regel neu,
-    // und echte Protokolle verstoßen dagegen.
-    let strict = !reading && listenart == Listenart::Vereinsmeldeliste;
     Some(CellProblem {
         code: DiagnosticCode::ImplausibleValue,
         severity: Some(if strict { Severity::Error } else { Severity::Warning }),

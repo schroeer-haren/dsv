@@ -113,6 +113,9 @@ impl core::error::Error for EditError {}
 /// Steuerzeichen und die Zeilentrenner von Unicode. Andere Programme trennen Zeilen auch
 /// an einem einzelnen CR, an NEL oder U+2028.
 pub(crate) fn forbidden_character(value: &str) -> Option<char> {
+    if value.bytes().all(|b| matches!(b, b' '..=b'~') && b != b';') {
+        return None;
+    }
     value.chars().find(|c| matches!(c, ';' | '\u{2028}' | '\u{2029}') || c.is_control())
 }
 
