@@ -1791,8 +1791,7 @@ export function init(source?: string | URL | Response | BufferSource): Promise<v
 
 Sie liegt dafür unter `@schroeer-haren/dsv-web/dsv.wasm` bei.
 
-**Größe.** Mit den beiden Ergebnislisten lädt `init()` 213 KB. Die zwei übrigen Listenarten kommen
-hinzu; mit der Meldeliste sind es 303 KB. Grenze: **350 KB (gzip)** für alles, was `init()` lädt, und 20 KB für den
+**Größe.** Mit allen vier Listenarten lädt `init()` 331 KB. Grenze: **350 KB (gzip)** für alles, was `init()` lädt, und 20 KB für den
 Teil davor. Die CI bricht darüber ab. Übersetzt wird mit `opt-level = "z"`. `wasm-opt`
 entfällt: Es verkleinert die Datei, vergrößert aber, was gepackt übertragen wird.
 
@@ -1869,7 +1868,7 @@ Megabyte wiegen acht zusätzliche Pakete nicht auf. Die Forderung aus #15, dass
 niemand eine Version ohne ihre Binärdatei installiert, ist so von selbst erfüllt.
 
 **Grenze:** 8 MB gepackt und 16 MB entpackt, für alle acht zusammen; `messen.yml` prüft sie. Zuerst
-galten 5 und 12 MB, mit drei von vier Listenarten sind es 5,4 und 12,4. Entschieden ist: Die
+galten 5 und 12 MB, mit allen vier Listenarten sind es 6,0 und 13,8. Entschieden ist: Die
 Grenze steigt, es bleibt bei **einem** Paket. Acht Plattformpakete müsste der Inhaber einzeln
 bei npm einrichten, und ein paar Megabyte mehr stören eine Serveranwendung nicht. Ein späterer
 Wechsel bliebe möglich, ohne dass Nutzer etwas ändern: Der von napi-rs erzeugte Lader sucht erst
@@ -2202,7 +2201,23 @@ echten Ausschreibungen. 28 davon lassen sich wieder schreiben und ergeben beim L
 Modell. Die übrigen drei verstoßen gegen die Norm: ein Verweis auf einen Wettkampf, den es nicht
 gibt, eine Wertung ohne ihren Wettkampf und eine doppelte Kennung.
 
-@@MESSUNG@@
+**Prüfprogramm:** Bei der Ausschreibung bestehen in DSV8 263 von 272 Regeln, in DSV7 253 von 262.
+1.2.0 bestand 247 und 237. Die neun übrigen sind in beiden Versionen dieselben und so gewollt:
+
+- Aus- und Nachschwimmen nimmt auch die Ausschreibung an, mit Hinweis (drei Regeln).
+- Vertauschte Jahrgänge bleiben stehen (zwei Regeln).
+- Ein Finale ohne Qualifikation ist nur eine Warnung (Abschnitt 13.3).
+- Eine leere Zahl der Teilnehmenden wird nicht zu 1. Sie könnte auch bei einer Staffel fehlen.
+- Fehlt die Pflichtzeile `AUSSCHREIBUNGIMNETZ`, ergänzt der Schreiber sie leer.
+- Eine leere Zeile `BESONDERES` entfällt, statt das Schreiben zu verhindern.
+
+**Fuzzing** fand einen stillen Fehler: `Technik::Unbekannt(" R")` wurde als `R` geschrieben und kam
+als Rücken zurück. Das lehnt der Schreiber jetzt ab.
+
+**Gemessen** (`messen.yml`), mit allen vier Listenarten: Die acht nativen Dateien haben 13,8 MB,
+gepackt 6,0 MB. Im Browser lädt `init()` 331 KB. Eine Ausschreibung von 90 KB liest Version 2 in
+0,72 bis 0,89 der Zeit von 1.2.0 und schreibt sie in 0,70 bis 0,85. Das ist weniger Vorsprung als
+bei Protokollen, weil 1.2.0 hier schneller ist; `probes/bench.mjs` hat deshalb eigene Grenzen.
 
 ## 14. Risiken
 
