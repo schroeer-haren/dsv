@@ -58,17 +58,20 @@ struct Unique {
     fields: &'static [&'static str],
     /// Ein Feld, das mitzählt, aber leer sein darf.
     optional: Option<&'static str>,
+    /// Ein Feld, das Verschiedenes unterscheidet: Weicht es ab, bleibt es bei einer Warnung.
+    distinct: Option<&'static str>,
     /// `AmbiguousReference`, wenn andere Zeilen auf den Eintrag zeigen, sonst
     /// `DuplicateEntry`.
     code: DiagnosticCode,
 }
 
 const fn key(element: &'static str, fields: &'static [&'static str]) -> Unique {
-    Unique { element, fields, optional: None, code: DiagnosticCode::AmbiguousReference }
+    let code = DiagnosticCode::AmbiguousReference;
+    Unique { element, fields, optional: None, distinct: None, code }
 }
 
 const fn entry(element: &'static str, fields: &'static [&'static str]) -> Unique {
-    Unique { element, fields, optional: None, code: DiagnosticCode::DuplicateEntry }
+    Unique { code: DiagnosticCode::DuplicateEntry, ..key(element, fields) }
 }
 
 const UNIQUE: &[Unique] = &[
@@ -76,7 +79,8 @@ const UNIQUE: &[Unique] = &[
     // Dieselbe Nummer mit anderer Art ist üblich, etwa Vorlauf und Finale.
     key("WETTKAMPF", &["wettkampfnr", "wettkampfart"]),
     key("WERTUNG", &["wertungsId"]),
-    key("VEREIN", &["vereinskennzahl"]),
+    // Verschiedene Namen mit derselben Kennzahl sind verdächtig, aber eindeutig zu lesen.
+    Unique { distinct: Some("vereinsbezeichnung"), ..key("VEREIN", &["vereinskennzahl"]) },
     key("KARIMELDUNG", &["nummerKampfrichter"]),
     key("TRAINER", &["nummerTrainer"]),
     key("PNMELDUNG", &["veranstaltungsId"]),
@@ -247,9 +251,7 @@ fn nationalitaeten(values: &[&str], row: &RowText<'_>, report: &mut Report) {
         [_, "", third] if !third.is_empty() => "nationalitaet2",
         _ => return,
     };
-    // Wie bei den Formen: Nur die Meldeliste lehnte das schon immer ab.
-    let strict = !report.is_reading() && report.listenart == Listenart::Vereinsmeldeliste;
-    let severity = if strict { Severity::Error } else { Severity::Warning };
+    let severity = if report.rejects_wrong_form() { Severity::Error } else { Severity::Warning };
     report.push(row.finding(DiagnosticCode::ConditionalFieldRequired, field).severity(severity));
 }
 
@@ -277,12 +279,23 @@ const MAX_PARTS: usize = 3;
 /// Ein Schlüssel aus bis zu drei Feldern, siehe [`part_of`].
 type Key = [u64; MAX_PARTS];
 
+/// Ein Eintrag aus [`UNIQUE`] mit den Stellen seiner Felder.
+struct UniqueRule {
+    rule: &'static Unique,
+    at: Positions,
+    optional: Option<Position>,
+    distinct: Option<Position>,
+    /// Schon vorgekommene Schlüssel.
+    seen: BTreeSet<Key>,
+    /// Dasselbe mit dem Feld aus `distinct`.
+    named: BTreeSet<(Key, String)>,
+}
+
 /// Was für ein Element der Liste zu prüfen ist, mit aufgelösten Stellen der Felder.
 #[derive(Default)]
 struct ElementRules {
     within: Vec<(&'static Within, Positions)>,
-    /// Regel, Stellen, Stelle des freiwilligen Felds, Index in `seen`.
-    unique: Vec<(&'static Unique, Positions, Option<Position>, usize)>,
+    unique: Vec<UniqueRule>,
     /// Als Ziel: Stellen und Index in `targets`.
     target: Vec<(Positions, usize)>,
     /// Verweis, Stellen, Stelle des Felds aus `without`, Index in `targets`.
@@ -312,8 +325,6 @@ struct Open {
 pub(crate) struct RowRules {
     /// Je Element der Liste, in der Reihenfolge der [`ListDef`].
     elements: Vec<ElementRules>,
-    /// Je Eintrag in [`UNIQUE`], der die Liste betrifft: schon vorgekommene Schlüssel.
-    seen: Vec<BTreeSet<Key>>,
     /// Ziele von Verweisen: Element, Felder und vorgekommene Schlüssel.
     targets: Vec<(&'static str, &'static [&'static str], BTreeSet<Key>)>,
     open: Vec<Open>,
@@ -325,7 +336,6 @@ impl RowRules {
     pub(crate) fn new(list: &'static ListDef, version: Version) -> Self {
         let mut rules = Self {
             elements: list.elements.iter().map(|_| ElementRules::default()).collect(),
-            seen: Vec::new(),
             targets: Vec::new(),
             open: Vec::new(),
             exclusive: [None, None],
@@ -338,15 +348,21 @@ impl RowRules {
 
         for unique in UNIQUE {
             let Some(at) = find(unique.element, unique.fields) else { continue };
-            let optional =
-                unique.optional.and_then(|field| find(unique.element, &[field])?.first().copied());
-            let index = rules.seen.len();
-            rules.seen.push(BTreeSet::new());
+            let single = |field| find(unique.element, &[field])?.first().copied();
+            let optional = unique.optional.and_then(single);
+            let distinct = unique.distinct.and_then(single);
             for (element, def) in rules.elements.iter_mut().zip(defs()) {
                 if def.name == unique.element {
                     element.needs(&at);
-                    element.needs(&optional.into_iter().collect());
-                    element.unique.push((unique, at.clone(), optional, index));
+                    element.needs(&optional.into_iter().chain(distinct).collect());
+                    element.unique.push(UniqueRule {
+                        rule: unique,
+                        at: at.clone(),
+                        optional,
+                        distinct,
+                        seen: BTreeSet::new(),
+                        named: BTreeSet::new(),
+                    });
                 }
             }
         }
@@ -418,7 +434,7 @@ impl RowRules {
         origin: Origin,
         report: &mut Report,
     ) {
-        let Some(rules) = self.elements.get(position).filter(|rules| rules.needed > 0) else {
+        let Some(rules) = self.elements.get_mut(position).filter(|rules| rules.needed > 0) else {
             return;
         };
         let mut row = RowText { def, fields: [""; MAX_FIELDS], origin };
@@ -434,7 +450,8 @@ impl RowRules {
             }
             (rule.check)(values.get(..at.len()).unwrap_or_default(), row, report);
         }
-        for (rule, at, optional, seen) in &rules.unique {
+        for unique in &mut rules.unique {
+            let UniqueRule { rule, at, optional, distinct, seen, named } = unique;
             let (Some(mut key), Some(field)) = (key_of(row, at), rule.fields.first()) else {
                 continue;
             };
@@ -442,8 +459,12 @@ impl RowRules {
                 let Some(part) = part_of(row.at(optional.0)) else { continue };
                 *slot = part;
             }
-            if self.seen.get_mut(*seen).is_some_and(|seen| !seen.insert(key)) {
-                report.push(row.finding(rule.code, field).value(shown(row, at)));
+            let known = !seen.insert(key);
+            let same = distinct
+                .is_none_or(|(position, _)| !named.insert((key, String::from(row.at(position)))));
+            if known {
+                let finding = row.finding(rule.code, field).value(shown(row, at));
+                report.push(if same { finding } else { finding.severity(Severity::Warning) });
             }
         }
         for (at, target) in &rules.target {

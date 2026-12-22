@@ -272,7 +272,7 @@ fn regeln_des_modells() {
     }
     let hinweise = written(&liste, Version::Dsv8, Severity::Info);
     let path = "wettkaempfe[0].wertungen[0].klasse.von".to_owned();
-    assert_eq!(hinweise, [(DiagnosticCode::ImplausibleValue, path)]);
+    assert_eq!(hinweise, [(DiagnosticCode::SwappedBounds, path)]);
 
     let mut liste = original;
     liste.wettkaempfe[1].strecke.starter = None;

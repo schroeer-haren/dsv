@@ -12,7 +12,7 @@ use super::codes::{
 pub(crate) use super::common::{AbschnittRow, ErzeugerRow, VeranstaltungRow};
 use super::{
     Allowed, Cell, ElementDef, FieldDef, FieldType, JaNein, JgAk, Kennzahl, ListDef, Listenart,
-    Occurrence, ReadCells, Row, Text, WriteCells,
+    Occurrence, ReadCells, Row, Sechsstellig, Text, WriteCells,
 };
 use crate::value::Zeit;
 
@@ -118,7 +118,7 @@ elements! {
         /// Name und Vorname.
         name: "name" => Text, required;
         /// Sechsstellige DSV-ID; 0 wenn unbekannt.
-        dsv_id: "dsvId" => u32, required, none("0"), format(DsvId);
+        dsv_id: "dsvId" => Sechsstellig, required, none("0"), format(DsvId);
         /// Kennung der Person innerhalb dieser Veranstaltung.
         veranstaltungs_id: "veranstaltungsId" => u32, required;
         /// Geschlecht der Person.

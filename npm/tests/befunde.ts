@@ -27,8 +27,6 @@ const NEU: Record<string, string> = {
   // Ein Platz von 0 ohne Grund. 1.2.0 prüfte Ergebnisse nur auf Bezüge.
   'conditional-field-required warning PNERGEBNIS.platz': '9 in 2',
   // Formen, die 1.2.0 nur in Meldelisten prüfte: fünfstellige DSV-ID und Nation „DK“.
-  // Jahrgänge in vertauschter Reihenfolge, ein Hinweis je Ausschreibung.
-  'implausible-value info WERTUNG.mindestJgAk': '5 in 5',
   'implausible-value warning PNERGEBNIS.dsvId': '12 in 2',
   'implausible-value warning PNERGEBNIS.nationalitaet1': '25 in 1',
   // Wörtlich wiederholte Zeilen, je Datei und Element ein Hinweis.
@@ -41,10 +39,12 @@ const NEU: Record<string, string> = {
   // Die Wertung eines Wettkampfs, den es nicht gibt. Beide melden den Verweis; hier hat sie
   // danach keinen Platz im Modell und steht in `losses`.
   'row-skipped error WERTUNG.': '2 in 2',
+  // Jahrgänge in vertauschter Reihenfolge, ein Hinweis je Ausschreibung.
+  'swapped-bounds info WERTUNG.mindestJgAk': '5 in 5',
   // Eine Datei schreibt die Listenart in Großbuchstaben.
   'unknown-code info FORMAT.listart': '1 in 1',
   // Finals in Meldelisten. Die Norm nennt die Art dort nicht; 1.2.0 nahm sie ohne Hinweis an.
-  'unknown-code info WETTKAMPF.wettkampfart': '170 in 8',
+  'unlisted-code info WETTKAMPF.wettkampfart': '170 in 8',
 };
 
 /** Befunde, die nur 1.2.0 kennt: keine. */
@@ -97,7 +97,9 @@ function findings1(text: string): Found[] | undefined {
   return all.map(({ code, severity, line = null, data = {} }) => {
     const element = elementAt(lines, line);
     const field = fieldOf(code, element, data);
-    return { key: `${CODES[code] ?? code} ${severity} ${element}.${field}`, line };
+    // Ein Code, den die Norm nur an dieser Stelle nicht nennt, hat hier eine eigene Kennung.
+    const name = data['specGap'] === true ? 'unlisted-code' : (CODES[code] ?? code);
+    return { key: `${name} ${severity} ${element}.${field}`, line };
   });
 }
 

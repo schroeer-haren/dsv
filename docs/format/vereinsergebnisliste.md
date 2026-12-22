@@ -163,7 +163,7 @@ Vorkommen: beliebig oft. Norm DSV8: S. 32.
 | Nr. | Feld               | Datentyp                          | Pflicht | Werte         | Bedeutung                                                                        |
 | --: | ------------------ | --------------------------------- | ------- | ------------- | -------------------------------------------------------------------------------- |
 |   1 | `name`             | Text                              | ja      |               | Name und Vorname.                                                                |
-|   2 | `dsvId`            | Zahl                              | ja      |               | DSV-Identifikationsnummer. Keine Angabe: `0`. Übliche Form: `0, 100000..999999`. |
+|   2 | `dsvId`            | Zahl                              | ja      |               | DSV-Identifikationsnummer. Keine Angabe: `0`. Übliche Form: `0, 000001..999999`. |
 |   3 | `veranstaltungsId` | Zahl                              | ja      |               | Kennung der Person innerhalb dieser Veranstaltung.                               |
 |   4 | `geschlecht`       | [Geschlecht](codes.md#geschlecht) | ja      | `M`, `W`, `D` | Geschlecht.                                                                      |
 |   5 | `jahrgang`         | Zahl                              | ja      | 1000 bis 9999 | Geburtsjahrgang, vierstellig.                                                    |
@@ -244,7 +244,7 @@ Vorkommen: beliebig oft. Norm DSV8: S. 35, 48.
 |   2 | `wettkampfnr`             | Zahl                                  | ja      | 0 bis 999                    | Nummer des Wettkampfes.                                                                       |
 |   3 | `wettkampfart`            | [Wettkampfart](codes.md#wettkampfart) | ja      | `V`, `Z`, `F`, `E`, `A`, `N` | Art des Wettkampfes.                                                                          |
 |   4 | `name`                    | Text                                  | ja      |                              | Name und Vorname.                                                                             |
-|   5 | `dsvId`                   | Zahl                                  | ja      |                              | Sechsstellige DSV-ID; 0 wenn unbekannt. Keine Angabe: `0`. Übliche Form: `0, 100000..999999`. |
+|   5 | `dsvId`                   | Zahl                                  | ja      |                              | Sechsstellige DSV-ID; 0 wenn unbekannt. Keine Angabe: `0`. Übliche Form: `0, 000001..999999`. |
 |   6 | `startnummer`             | Zahl                                  | ja      | 0 bis 255                    | Startnummer innerhalb der Staffel.                                                            |
 |   7 | `geschlecht`              | [Geschlecht](codes.md#geschlecht)     | ja      | `M`, `W`, `D`                | Geschlecht der Person.                                                                        |
 |   8 | `jahrgang`                | Zahl                                  | ja      | 1000 bis 9999                | Vierstelliger Jahrgang.                                                                       |

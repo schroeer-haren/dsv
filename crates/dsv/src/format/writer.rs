@@ -190,6 +190,6 @@ impl CellWriter<'_> {
             let finding = self.finding(DiagnosticCode::InvalidValue, def.name);
             return Some(finding.value(value).expected(T::expected(value)));
         }
-        check_format(def, value, listenart, false).map(problem_finding)
+        check_format(def, value, self.report.rejects_wrong_form()).map(problem_finding)
     }
 }

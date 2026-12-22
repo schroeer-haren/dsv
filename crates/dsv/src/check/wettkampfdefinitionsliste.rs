@@ -103,33 +103,30 @@ fn klasse(
 }
 
 /// Klassen, die den jüngeren Jahrgang zuerst nennen. Echte Dateien tun das hundertfach, und
-/// gemeint ist immer dasselbe; deshalb ein Hinweis je Datei.
+/// gemeint ist immer dasselbe; deshalb ein Hinweis je Liste.
 #[derive(Default)]
 struct Swapped {
-    first: Option<(Place, &'static str, u16, u16)>,
+    first: Option<(Place, &'static str)>,
     count: u32,
 }
 
 impl Swapped {
     fn add(&mut self, klasse: &Wertungsklasse, place: Place, element: &'static str) {
-        if let &Wertungsklasse::Jahrgang { von: Some(von), bis: Some(bis) } = klasse
-            && von > bis
+        if matches!(klasse, Wertungsklasse::Jahrgang { von: Some(von), bis: Some(bis) } if von > bis)
         {
-            self.first.get_or_insert((place, element, von, bis));
+            self.first.get_or_insert((place, element));
             self.count += 1;
         }
     }
 
     fn report(self, report: &mut Report) {
-        if let Some((place, element, von, bis)) = self.first {
+        if let Some((place, element)) = self.first {
             report.push(
-                Finding::new(DiagnosticCode::ImplausibleValue)
-                    .severity(Severity::Info)
+                Finding::new(DiagnosticCode::SwappedBounds)
                     .place(place)
                     .element(element)
                     .field("mindestJgAk")
-                    .value(von.to_string())
-                    .expected(format!("<= {bis} ({}×)", self.count)),
+                    .value(self.count.to_string()),
             );
         }
     }

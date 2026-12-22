@@ -75,6 +75,9 @@ diagnostic_codes! {
     InvalidValue = "invalid-value", read Error, write Error;
     /// Ein Code steht nicht in der Werteliste.
     UnknownCode = "unknown-code", read Error, write Error;
+    /// Den Code gibt es, aber die Norm nennt ihn an dieser Stelle nicht, etwa ein Finale in
+    /// einer Meldeliste. Er gilt trotzdem, beim Lesen wie beim Schreiben.
+    UnlistedCode = "unlisted-code", read Info, write Info;
     /// Feld oder Code gibt es in dieser Version nicht.
     NotInVersion = "not-in-version", read Error, write Error;
     /// Das Element gehört nicht zu dieser Listenart.
@@ -96,18 +99,25 @@ diagnostic_codes! {
     /// Ein Wert ist lesbar, hat aber nicht die Form, die die Norm beschreibt, etwa eine
     /// DSV-ID mit fünf Stellen.
     ImplausibleValue = "implausible-value", read Warning, write Error;
+    /// Wertungsklassen einer Ausschreibung nennen den jüngeren Jahrgang zuerst. Sie gelten
+    /// trotzdem, und gemeldet wird es einmal je Liste.
+    SwappedBounds = "swapped-bounds", read Info, write Info;
     /// Eine Zeile wiederholt eine frühere wörtlich.
     RepeatedRow = "repeated-row", read Info, write Never;
     /// Zwei Zeilen zum selben Start widersprechen sich; die erste gilt.
     ConflictingRows = "conflicting-rows", read Warning, write Never;
     /// Der Verein steht nicht in der Liste der Vereine.
     UnknownVerein = "unknown-verein", read Warning, write Warning;
-    /// Eine Staffel nennt nur einen Teil ihrer Mitglieder.
+    /// Eine Staffel in einer Ergebnisliste nennt nur einen Teil ihrer Mitglieder. Für die
+    /// Meldeliste gilt das nicht.
     IncompleteRelay = "incomplete-relay", read Warning, write Error;
     /// Unter dieser Bedingung ist das Feld anzugeben.
     ConditionalFieldRequired = "conditional-field-required", read Warning, write Warning;
-    /// Die Reihenfolge der Elemente stimmt nicht.
+    /// `FORMAT` steht nicht am Anfang oder `DATEIENDE` nicht am Ende.
     ElementOrderViolation = "element-order-violation", read Warning, write Never;
+    /// Zeilen verweisen auf ein Element, das erst später kommt. Die Norm empfiehlt die
+    /// umgekehrte Reihenfolge; eindeutig ist die Datei trotzdem.
+    ReferenceBeforeTarget = "reference-before-target", read Info, write Never;
     /// Eine Zeile endet mit einem einzelnen CR oder mit CR CR LF; zulässig sind CRLF und LF.
     /// Gelesen wird sie trotzdem, und gemeldet nur die erste.
     UnexpectedLineEnding = "unexpected-line-ending", read Warning, write Never;

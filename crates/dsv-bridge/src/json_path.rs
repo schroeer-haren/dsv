@@ -54,20 +54,17 @@ pub(crate) fn scan(json: &str) -> Scan<'_> {
     let mut cursor = Cursor::new(json.as_bytes());
     let mut scan = Scan::default();
     loop {
-        let allowed =
-            matches!(cursor.steps.last(), Some(Step::Key(key)) if LIST_FIELDS.contains(key));
-        let is_listenart = !cursor.expects_key
-            && matches!(cursor.steps.as_slice(), [Step::Key(key)] if *key == b"listenart");
-        let path_before = cursor.steps.len();
-        match cursor.advance() {
-            Some(b'[') if !allowed => {
-                cursor.steps.truncate(path_before);
-                scan.misplaced_list = Some(cursor.path());
-                return scan;
-            }
-            Some(b'"') if is_listenart => scan.listenart = Some(cursor.text),
-            Some(_) => {}
-            None => return scan,
+        // Der Text ist lang und Listen sind selten: Erst bei einer Klammer nachsehen.
+        if cursor.rest.first() == Some(&b'[')
+            && !matches!(cursor.steps.last(), Some(Step::Key(key)) if LIST_FIELDS.contains(key))
+        {
+            scan.misplaced_list = Some(cursor.path());
+            return scan;
+        }
+        let at_top = cursor.steps.len() == 1 && !cursor.expects_key;
+        let Some(byte) = cursor.advance() else { return scan };
+        if at_top && byte == b'"' && matches!(cursor.steps.last(), Some(Step::Key(b"listenart"))) {
+            scan.listenart = Some(cursor.text);
         }
     }
 }
