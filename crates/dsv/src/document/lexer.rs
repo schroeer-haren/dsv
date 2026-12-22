@@ -315,8 +315,7 @@ mod tests {
     fn trennt_auch_an_einem_einzelnen_cr() {
         let endings: Vec<_> = lines("a\rb\r\nc\n\r").map(|l| (l.text, l.ending)).collect();
         assert_eq!(endings, [("a", "\r"), ("b", "\r\n"), ("c", "\n"), ("", "\r")]);
-        let cases: [(&[u8], u32); 3] =
-            [(b"\xff", 1), (b"a\n\xff", 2), (b"a\rb\r\nc\xff", 3)];
+        let cases: [(&[u8], u32); 3] = [(b"\xff", 1), (b"a\n\xff", 2), (b"a\rb\r\nc\xff", 3)];
         for (data, line) in cases {
             assert_eq!(decode(data), Err(ReadError::InvalidEncoding { line }));
         }

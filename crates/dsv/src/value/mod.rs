@@ -80,6 +80,8 @@ fn two_digits(tens: u8, ones: u8) -> Option<u8> {
 /// Dieselbe Tabelle prüft die TypeScript-Seite (`npm/tests/werte.ts`) und die Fassung 1.2.0
 /// aus npm (`npm/tests/vergleich.ts`).
 #[cfg(all(test, feature = "serde"))]
+// Clippy erkennt nur Funktionen mit `#[test]` als Test, nicht ihre Helfer.
+#[allow(clippy::unwrap_used, clippy::indexing_slicing)]
 mod tests {
     use std::fmt::{Debug, Display};
     use std::str::FromStr;

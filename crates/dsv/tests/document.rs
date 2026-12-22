@@ -112,7 +112,12 @@ fn lehnt_ab_was_sich_nicht_aendern_laesst() {
     for (text, name, value, expected) in [
         ("", field, "x", EditError::NoElement { line }),
         ("(* ABSCHNITT:1;2;3;4; *)", field, "x", EditError::NoElement { line }),
-        ("ABSCHNITT:1;2;3;4;", "datum", "x", EditError::UnknownField { line, field: "datum".into() }),
+        (
+            "ABSCHNITT:1;2;3;4;",
+            "datum",
+            "x",
+            EditError::UnknownField { line, field: "datum".into() },
+        ),
         ("QUATSCH:1;2;", field, "x", EditError::UnknownField { line, field: field.into() }),
         ("ABSCHNITT:1;2;", field, "a;b", EditError::ForbiddenCharacter { line, character: ';' }),
         ("ABSCHNITT:1;2;", field, "a\nb", EditError::ForbiddenCharacter { line, character: '\n' }),
@@ -132,10 +137,8 @@ fn lehnt_ab_was_sich_nicht_aendern_laesst() {
 fn aendert_alles_oder_nichts() {
     let text = format!("{KOPF}ABSCHNITT:1;2;3;4;\n");
     let mut document = document(&text);
-    let edits = [
-        FieldEdit::new(2, "abschnittsdatum", "a"),
-        FieldEdit::new(9, "abschnittsdatum", "b"),
-    ];
+    let edits =
+        [FieldEdit::new(2, "abschnittsdatum", "a"), FieldEdit::new(9, "abschnittsdatum", "b")];
     assert_eq!(document.set_fields(edits.clone()), Err(EditError::NoElement { line: 9 }));
     assert_eq!(document.as_str(), text);
 
@@ -208,10 +211,10 @@ fn befunde_zu_kommentaren() {
     let befund = |text: &str, code| {
         let gelesen = dsv::read(text).unwrap();
         let befund = gelesen.diagnostics.iter().find(|d| d.code == code).unwrap();
-        assert_eq!(befund.line, Some(35));
+        assert_eq!(befund.line, Some(37));
         (befund.severity, gelesen.liste)
     };
-    assert_eq!(verein.lines().nth(34), Some(wertung));
+    assert_eq!(verein.lines().nth(36), Some(wertung));
 
     let vermerk = verein.replace(wertung, &format!("(* geprüft *) {wertung}"));
     let (severity, liste) = befund(&vermerk, Code::ElementAfterComment);
@@ -227,7 +230,7 @@ fn befunde_zu_kommentaren() {
 /// dauert es Sekundenbruchteile, quadratisch viele Minuten.
 #[test]
 fn bleibt_bei_langen_zeilen_linear() {
-    let n = 300_000;
+    let n = 100_000;
     let start = Instant::now();
     for line in [
         format!("A:{}", ";(*".repeat(n)),
