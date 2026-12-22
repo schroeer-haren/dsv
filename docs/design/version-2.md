@@ -2136,8 +2136,11 @@ Endstand steht aus. Offen sind vor allem:
   endet, und Zwischenzeiten jenseits der Strecke.
 
 **Gemessen** (`messen.yml`, gegen 1.2.0): Alle acht Ziele bauen, auch macOS ARM, zusammen 10,2 MB
-und 4,5 MB gepackt. Im Browser lädt `init()` 241 KB. `read()` braucht 0,54 der Zeit von 1.2.0, vor
-Paket 4 waren es 0,48.
+und 4,5 MB gepackt. Im Browser lädt `init()` 241 KB. `read()` brauchte 0,54 bis 0,64 der Zeit von
+1.2.0 und `write()` 1,09. Nach einer Nacharbeit sind es 0,43 bis 0,56 und 0,68, vor Paket 4 waren
+es 0,48 bis 0,54 und 1,05. Das Schreiben war schon seit den Korrekturen an Paket 1 langsam: Die
+Prüfung der Eingabe baute zu jeder Angabe einen Pfad als Text und sah nach jedem Zeichen nach
+falschen Listen. Seither prüft `probes/bench.mjs` für beide Wege eine Grenze.
 
 ## 14. Risiken
 
