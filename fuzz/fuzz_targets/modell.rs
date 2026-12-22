@@ -378,7 +378,11 @@ fn unterschied(pfad: &str, a: &Value, b: &Value) -> Option<String> {
     match (a, b) {
         (Value::Object(x), Value::Object(y)) => x.keys().chain(y.keys()).find_map(|key| {
             let pfad = format!("{pfad}.{key}");
-            unterschied(&pfad, x.get(key).unwrap_or(&Value::Null), y.get(key).unwrap_or(&Value::Null))
+            unterschied(
+                &pfad,
+                x.get(key).unwrap_or(&Value::Null),
+                y.get(key).unwrap_or(&Value::Null),
+            )
         }),
         (Value::Array(x), Value::Array(y)) if x.len() == y.len() => x
             .iter()
