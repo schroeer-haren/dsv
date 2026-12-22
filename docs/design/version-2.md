@@ -77,7 +77,8 @@ Skript das geprüfte Schema aus 1.1.0 um; **niemand tippt die Felder ab**.
   zeigen alle acht erprobten Tippfehler in die Tabelle, ein fehlendes Semikolon auf die
   Zeile danach und alle übrigen auf ihre eigene.
 - `elements!` hat 74 Zeilen, `codes!` mit JSON, TypeScript und Doku 121. Zusammen bleiben sie
-  unter der Grenze von 200.
+  unter der Grenze von 200. Mit Paket 2 sind es 216: `elements!` 53, `rows!` 24, `codes!` 139;
+  dazu kamen die geteilten Zeilentypen und Codes, deren Bedeutung an der Version hängt.
 - Der Generator für TOML wäre mit 118 Zeilen ebenfalls klein. Einen vertippten Datentyp
   bemerkt er aber nicht; der Fehler erscheint erst im erzeugten Code.
 
