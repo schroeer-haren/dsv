@@ -34,9 +34,7 @@ jobs:
         run: npm run build
 
       - name: Test scripts/fern.sh
-
         run: bash scripts/fern_test.sh
-
 
       - name: Lint (oxlint)
         run: npm run lint
