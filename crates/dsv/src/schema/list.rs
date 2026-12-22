@@ -159,3 +159,28 @@ pub(crate) fn list_def(listenart: Listenart) -> Option<&'static ListDef> {
         Listenart::Wettkampfdefinitionsliste | Listenart::Vereinsmeldeliste => None,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use alloc::collections::BTreeSet;
+
+    use super::*;
+    use crate::schema::ergebnisliste::ErgebnisRow;
+
+    /// Ein Element ohne Zeilentyp in der Aufzählung würde still überlesen.
+    #[test]
+    fn jede_aufzaehlung_kennt_alle_elemente_ihrer_listen() {
+        let enums: [(&[Listenart], &[&str]); 1] = [(
+            &[Listenart::Wettkampfergebnisliste, Listenart::Vereinsergebnisliste],
+            ErgebnisRow::ELEMENTS,
+        )];
+        for (lists, elements) in enums {
+            let expected: BTreeSet<_> = lists
+                .iter()
+                .flat_map(|&list| list_def(list).unwrap().elements)
+                .map(|occurrence| occurrence.def.name)
+                .collect();
+            assert_eq!(elements.iter().copied().collect::<BTreeSet<_>>(), expected);
+        }
+    }
+}

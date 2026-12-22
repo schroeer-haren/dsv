@@ -1,6 +1,6 @@
 //! Die Tabellensprache des Schemas.
 //!
-//! Beide Makros reichen die Angaben der Tabelle unverändert an gewöhnliche Funktionen weiter.
+//! Die Makros reichen die Angaben der Tabelle unverändert an gewöhnliche Funktionen weiter.
 //! Ein Tippfehler ist deshalb ein Fehler an seiner Stelle in der Tabelle und nicht im Makro.
 
 /// Beschreibt Elemente der Norm und erzeugt je Element einen Zeilentyp.
@@ -15,21 +15,17 @@
 /// - `range(0..=99)`: zulässiger Zahlenbereich
 /// - `since(Dsv8)`: Feld gibt es erst ab dieser Version
 macro_rules! elements {
-    (
-        $(#[$rows_attribute:meta])*
-        enum $rows:ident;
-        $(
-            $(#[doc = $element_doc:literal])+
-            $element:literal as $row:ident, spec $spec:literal {
-                $(
-                    $(#[doc = $field_doc:literal])+
-                    $field:ident: $name:literal
-                        => $ty:ident $([$($code:ident $(.$rule:ident($($value:tt)*))*),+])?
-                        $(, $option:ident $(($($argument:tt)*))?)*;
-                )+
-            }
-        )+
-    ) => {
+    ($(
+        $(#[doc = $element_doc:literal])+
+        $element:literal as $row:ident, spec $spec:literal {
+            $(
+                $(#[doc = $field_doc:literal])+
+                $field:ident: $name:literal
+                    => $ty:ident $([$($code:ident $(.$rule:ident($($value:tt)*))*),+])?
+                    $(, $option:ident $(($($argument:tt)*))?)*;
+            )+
+        }
+    )+) => {
         $(
             $(#[doc = $element_doc])+
             #[derive(Debug)]
@@ -64,22 +60,33 @@ macro_rules! elements {
                 }
             }
         )+
+    };
+}
 
-        $(#[$rows_attribute])*
+/// Nennt die Zeilentypen einer Liste und macht daraus eine Aufzählung.
+///
+/// Gleich gebaute Elemente stehen so nur einmal in einer Tabelle und trotzdem in jeder Liste.
+macro_rules! rows {
+    ($(#[$attribute:meta])* enum $rows:ident { $($row:ident),+ $(,)? }) => {
+        $(#[$attribute])*
         #[allow(clippy::enum_variant_names, reason = "die Varianten heißen wie ihre Zeilentypen")]
         #[derive(Debug)]
         pub(crate) enum $rows<'a> {
-            $($(#[doc = $element_doc])+ $row($row<'a>)),+
+            $($row($row<'a>)),+
         }
 
         impl<'a> $rows<'a> {
-            /// Liest die Zeile eines Elements; `None`, wenn es hier nicht beschrieben ist.
+            /// Liest die Zeile eines Elements; `None`, wenn es nicht zu dieser Liste gehört.
             pub(crate) fn read<C: ReadCells<'a>>(element: &str, cells: &mut C) -> Option<Self> {
-                match element {
-                    $($element => Some(Self::$row($row::read(cells))),)+
-                    _ => None,
-                }
+                $(if element == $row::DEF.name {
+                    return Some(Self::$row($row::read(cells)));
+                })+
+                None
             }
+
+            /// Namen der Elemente, für den Vergleich mit den Listen.
+            #[cfg(test)]
+            pub(crate) const ELEMENTS: &'static [&'static str] = &[$($row::DEF.name),+];
         }
     };
 }

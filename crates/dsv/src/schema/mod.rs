@@ -8,6 +8,7 @@
 #[macro_use]
 mod macros;
 pub(crate) mod codes;
+mod common;
 pub(crate) mod ergebnisliste;
 mod field;
 mod list;

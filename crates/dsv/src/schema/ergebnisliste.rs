@@ -1,83 +1,23 @@
 //! Elemente der beiden Ergebnislisten.
 //!
-//! Die Kopfelemente und die Zeiten sind in beiden gleich gebaut und stehen nur
-//! einmal hier. Verschieden sind die Ergebniszeilen: Das Protokoll wiederholt
-//! Person und Verein in jeder Zeile, die Vereinsliste führt sie einmal.
+//! Was auch andere Listenarten so benutzen, steht in [`common`](super::common). Die Zeiten sind
+//! in beiden Ergebnislisten gleich gebaut und stehen nur einmal hier. Verschieden sind die
+//! Ergebniszeilen: Das Protokoll wiederholt Person und Verein in jeder Zeile, die Vereinsliste
+//! führt sie einmal.
 
 use super::Listenart::Wettkampfergebnisliste;
-use super::Version::Dsv8;
-use super::codes::{
-    Ausuebung, Bahnlaenge, Bestenliste, Enm, Geschlecht, Kampfrichterposition, Klassentyp,
-    Nichtwertung, Technik, Wettkampfart, Zeitmessung,
+use super::codes::{Enm, Geschlecht, Kampfrichterposition, Klassentyp, Nichtwertung, Wettkampfart};
+pub(crate) use super::common::{
+    AbschnittRow, AusrichterRow, ErzeugerRow, VeranstalterRow, VeranstaltungRow, WertungRow,
+    WettkampfRow,
 };
 use super::{
-    Allowed, Cell, ElementDef, FieldDef, FieldType, JaNein, JgAk, Kennzahl, ListDef, Listenart,
-    Occurrence, ReadCells, Row, Text, Vorzeichen, WriteCells,
+    Allowed, Cell, ElementDef, FieldDef, FieldType, JgAk, Kennzahl, ListDef, Listenart, Occurrence,
+    ReadCells, Row, Text, Vorzeichen, WriteCells,
 };
-use crate::value::{Datum, Uhrzeit, Zeit};
+use crate::value::Zeit;
 
 elements! {
-    /// Eine Zeile einer der beiden Ergebnislisten.
-    #[allow(clippy::large_enum_variant, reason = "lebt nur für die Dauer einer Zeile")]
-    enum ErgebnisRow;
-
-    /// Software, die die Datei geschrieben hat.
-    "ERZEUGER" as ErzeugerRow, spec "S. 39" {
-        /// Name der erzeugenden Software.
-        software: "software" => Text, required;
-        /// Versionskennung der Software.
-        version: "version" => Text, required;
-        /// E-Mail-Adresse des Software-Herstellers.
-        kontakt: "kontakt" => Text, required;
-    }
-    /// Eckdaten der Veranstaltung.
-    "VERANSTALTUNG" as VeranstaltungRow, spec "S. 39" {
-        /// Name der Veranstaltung.
-        veranstaltungsbezeichnung: "veranstaltungsbezeichnung" => Text, required;
-        /// Ort der Veranstaltung.
-        veranstaltungsort: "veranstaltungsort" => Text, required;
-        /// Bahnlänge des Wettkampfbeckens.
-        bahnlaenge: "bahnlaenge" => Bahnlaenge, required;
-        /// Art der Zeitmessung.
-        zeitmessung: "zeitmessung" => Zeitmessung, required;
-    }
-    /// Veranstalter.
-    "VERANSTALTER" as VeranstalterRow, spec "S. 39" {
-        /// Name des Veranstalters.
-        name_des_veranstalters: "nameDesVeranstalters" => Text, required;
-    }
-    /// Ausrichter mit Ansprechperson.
-    "AUSRICHTER" as AusrichterRow, spec "S. 40" {
-        /// Name des Ausrichters.
-        name_des_ausrichters: "nameDesAusrichters" => Text, required;
-        /// Name und Vorname der Ansprechperson.
-        name: "name" => Text, required;
-        /// Straße.
-        strasse: "strasse" => Text;
-        /// Postleitzahl.
-        plz: "plz" => Text;
-        /// Ort.
-        ort: "ort" => Text;
-        /// WA-Nationenkürzel, dreistellig.
-        land: "land" => Text;
-        /// Telefonnummer.
-        telefon: "telefon" => Text;
-        /// Faxnummer.
-        fax: "fax" => Text;
-        /// E-Mail-Adresse.
-        email: "email" => Text, required;
-    }
-    /// Ein Wettkampfabschnitt.
-    "ABSCHNITT" as AbschnittRow, spec "S. 40" {
-        /// Nummer des Abschnitts, maximal zweistellig.
-        abschnittsnr: "abschnittsnr" => u8, required, range(0..=99);
-        /// Datum, an dem der Abschnitt stattfindet.
-        abschnittsdatum: "abschnittsdatum" => Datum, required;
-        /// Uhrzeit, zu der der Abschnitt beginnt.
-        anfangszeit: "anfangszeit" => Uhrzeit, required;
-        /// J, wenn die Zeit relativ zum Ende des Vorabschnitts zu verstehen ist.
-        relative_angabe: "relativeAngabe" => JaNein, default("N");
-    }
     /// Ein Einsatz im Kampfgericht.
     "KAMPFGERICHT" as KampfgerichtRow, spec "S. 40" {
         /// Nummer des Abschnitts.
@@ -88,60 +28,6 @@ elements! {
         name_kampfrichter: "nameKampfrichter" => Text, required;
         /// Verein der Kampfrichterin oder des Kampfrichters.
         verein_des_kampfrichters: "vereinDesKampfrichters" => Text, required;
-    }
-    /// Ein Wettkampf.
-    "WETTKAMPF" as WettkampfRow, spec "S. 42" {
-        /// Nummer des Wettkampfes, maximal dreistellig.
-        wettkampfnr: "wettkampfnr" => u16, required, range(0..=999);
-        /// Art des Wettkampfes.
-        wettkampfart: "wettkampfart" => Wettkampfart, required;
-        /// Nummer des Abschnitts.
-        abschnittsnr: "abschnittsnr" => u8, required, range(0..=99);
-        /// Anzahl der Starter; bei Staffeln die Zahl der Teilnehmenden.
-        anzahl_starter: "anzahlStarter" => u16;
-        /// Strecke in Metern, 1 bis 25000, oder 0 für sonstige.
-        einzelstrecke: "einzelstrecke" => u16, required, range(0..=25000);
-        /// Schwimmart.
-        technik: "technik" => Technik, required;
-        /// Art der Ausübung.
-        ausuebung: "ausuebung" => Ausuebung, required;
-        /// Geschlecht der Teilnehmenden.
-        geschlecht: "geschlecht" => Geschlecht[
-            Maennlich, Weiblich, Divers.only_in(Wettkampfergebnisliste), Divers.since(Dsv8),
-            Gemischt
-        ], required;
-        /// Zuordnung für Bestenlistenauswertungen.
-        zuordnung_bestenliste: "zuordnungBestenliste" => Bestenliste, required;
-        /// Nummer des qualifizierenden Vor- oder Zwischenlaufs.
-        qualifikationswettkampfnr: "qualifikationswettkampfnr" => u16, range(0..=999);
-        /// Art des qualifizierenden Wettkampfes.
-        qualifikationswettkampfart: "qualifikationswettkampfart" => Wettkampfart[
-            Vorlauf, Zwischenlauf, Finale, Entscheidung
-        ];
-    }
-    /// Eine Wertung eines Wettkampfs.
-    "WERTUNG" as WertungRow, spec "S. 43" {
-        /// Nummer des Wettkampfes.
-        wettkampfnr: "wettkampfnr" => u16, required, range(0..=999);
-        /// Art des Wettkampfes.
-        wettkampfart: "wettkampfart" => Wettkampfart[
-            Vorlauf, Zwischenlauf, Finale, Entscheidung,
-            Ausschwimmen.only_in(Wettkampfergebnisliste),
-            Nachschwimmen.only_in(Wettkampfergebnisliste), Ausschwimmen.gap(),
-            Nachschwimmen.gap()
-        ], required;
-        /// Veranstaltungsweit eindeutige Kennung der Wertung.
-        wertungs_id: "wertungsId" => u32, required;
-        /// Art der Wertungsklasse.
-        wertungsklasse_typ: "wertungsklasseTyp" => Klassentyp, required;
-        /// Kleinster Jahrgang oder größte Altersklasse; 0 für die offene Klasse.
-        mindest_jg_ak: "mindestJgAk" => JgAk, required;
-        /// Größter Jahrgang oder kleinste Altersklasse; ohne Angabe gilt der Wert von mindestJgAk.
-        maximal_jg_ak: "maximalJgAk" => JgAk;
-        /// Geschlecht der Wertung; ohne Angabe gilt das Geschlecht des Wettkampfes.
-        geschlecht: "geschlecht" => Geschlecht[Maennlich, Weiblich, Divers.since(Dsv8), Gemischt];
-        /// Textliche Bezeichnung der Wertung.
-        wertungsname: "wertungsname" => Text, required;
     }
     /// Ein teilnehmender Verein.
     "VEREIN" as VereinRow, spec "S. 43" {
@@ -384,6 +270,17 @@ elements! {
         disqualifikationsbemerkung: "disqualifikationsbemerkung" => Text;
         /// Kennzeichen für erhöhtes oder nachträgliches Meldegeld.
         erhoehtes_nachtraegliches_meldegeld: "erhoehtesNachtraeglichesMeldegeld" => Enm;
+    }
+}
+
+rows! {
+    /// Eine Zeile einer der beiden Ergebnislisten.
+    #[allow(clippy::large_enum_variant, reason = "lebt nur für die Dauer einer Zeile")]
+    enum ErgebnisRow {
+        ErzeugerRow, VeranstaltungRow, VeranstalterRow, AusrichterRow, AbschnittRow,
+        KampfgerichtRow, WettkampfRow, WertungRow, VereinRow, PnergebnisRow, PnzwischenzeitRow,
+        PnreaktionRow, StergebnisRow, StaffelpersonRow, StzwischenzeitRow, StabloeseRow, PersonRow,
+        PersonenergebnisRow, StaffelRow, StaffelergebnisRow,
     }
 }
 
