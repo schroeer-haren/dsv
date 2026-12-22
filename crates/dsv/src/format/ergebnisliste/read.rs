@@ -1,6 +1,6 @@
 use alloc::{borrow::ToOwned, collections::BTreeMap, string::String, vec::Vec};
 
-use crate::diagnostic::{Code, Finding, Place, Report};
+use crate::diagnostic::{DiagnosticCode, Finding, Place, Report};
 use crate::format::RowSource;
 use crate::format::reader::SourceRow;
 use crate::model::ergebnisliste::{
@@ -113,12 +113,12 @@ pub(crate) fn read(source: &RowSource<'_>, art: Ergebnisart, report: &mut Report
 
 /// Verwirft eine Zeile, die sich nicht zuordnen lässt.
 fn skip(row: SourceRow<'_>, report: &mut Report) {
-    report.skip(row.line, row.def.name, row.text, Code::RowSkipped);
+    report.skip(row.line, row.def.name, row.text, DiagnosticCode::RowSkipped);
 }
 
 /// Verwirft eine Zeile, die einer früheren widerspricht.
 fn conflict(row: SourceRow<'_>, report: &mut Report) {
-    report.skip(row.line, row.def.name, row.text, Code::ConflictingRows);
+    report.skip(row.line, row.def.name, row.text, DiagnosticCode::ConflictingRows);
 }
 
 fn text(cell: Cell<'_, &str>) -> String {
@@ -302,7 +302,7 @@ fn add_result<S: Gewertet>(
     if let Some(position) = known {
         if platzierungen.get(position) == Some(&ergebnis.platzierung) {
             report.push(
-                Finding::new(Code::DuplicateEntry)
+                Finding::new(DiagnosticCode::DuplicateEntry)
                     .line(row.line)
                     .place(place.at("platzierungen", position))
                     .element(row.def.name)

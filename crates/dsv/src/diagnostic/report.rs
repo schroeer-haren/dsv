@@ -1,6 +1,6 @@
 use alloc::{borrow::ToOwned, string::String, vec::Vec};
 
-use super::{Code, Diagnostic, Loss, Place, Severity};
+use super::{DiagnosticCode, Diagnostic, Loss, Place, Severity};
 use crate::schema::{Listenart, Version};
 
 /// Höchstzahl der Befunde je Stufe und der Verluste. Eine feindliche Datei soll nicht
@@ -17,7 +17,7 @@ pub(crate) enum Direction {
 /// Ein Befund, bevor Schwere, Zeile und Pfad feststehen.
 #[derive(Debug, Clone)]
 pub(crate) struct Finding {
-    code: Code,
+    code: DiagnosticCode,
     severity: Option<Severity>,
     line: Option<u32>,
     place: Option<Place>,
@@ -28,7 +28,7 @@ pub(crate) struct Finding {
 }
 
 impl Finding {
-    pub(crate) const fn new(code: Code) -> Self {
+    pub(crate) const fn new(code: DiagnosticCode) -> Self {
         Self {
             code,
             severity: None,
@@ -149,7 +149,7 @@ impl Report {
         self.diagnostics.push(Diagnostic {
             code: finding.code,
             severity,
-            data_lost: finding.code == Code::DataLost,
+            data_lost: finding.code == DiagnosticCode::DataLost,
             line,
             path,
             element: finding.element.map(ToOwned::to_owned),
@@ -176,7 +176,7 @@ impl Report {
     /// Meldet beim Schreiben eine Angabe, die beim Lesen verloren ging.
     pub(crate) fn push_loss(&mut self, loss: &Loss) {
         let before = self.diagnostics.len();
-        self.push(Finding::new(Code::DataLost).line(loss.line).value(loss.value.as_str()));
+        self.push(Finding::new(DiagnosticCode::DataLost).line(loss.line).value(loss.value.as_str()));
         if let Some(diagnostic) = self.diagnostics.get_mut(before) {
             diagnostic.element = Some(loss.element.clone());
             diagnostic.field = loss.field.clone();
@@ -185,7 +185,7 @@ impl Report {
     }
 
     /// Verwirft eine ganze Zeile. Verluste einzelner Felder gehen darin auf.
-    pub(crate) fn skip(&mut self, line: u32, element: &'static str, text: &str, code: Code) {
+    pub(crate) fn skip(&mut self, line: u32, element: &'static str, text: &str, code: DiagnosticCode) {
         self.push(Finding::new(code).line(line).element(element).value(text));
         let before = self.losses.len();
         self.losses.retain(|loss| loss.line != line);
@@ -233,8 +233,8 @@ impl Report {
                 self.lost
             );
             diagnostics.push(Diagnostic {
-                code: Code::TooManyDiagnostics,
-                severity: Code::TooManyDiagnostics.severity(self.direction),
+                code: DiagnosticCode::TooManyDiagnostics,
+                severity: DiagnosticCode::TooManyDiagnostics.severity(self.direction),
                 data_lost: false,
                 line: None,
                 path: None,

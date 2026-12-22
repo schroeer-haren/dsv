@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use dsv::ergebnisliste::{Disqualifiziert, Ergebnisart};
 use dsv::{
-    Code, Document, Ergebnisliste, Listenart, ReadError, Reading, Severity, Version, Wertungsklasse,
+    DiagnosticCode, Document, Ergebnisliste, Listenart, ReadError, Reading, Severity, Version, Wertungsklasse,
 };
 
 const VEREIN: &str = include_str!("../../../test/fixtures/synth/vereinsergebnis.dsv8");
@@ -133,7 +133,7 @@ fn wechsel_der_listenart_meldet_verluste() {
     assert!(dsv::write(&liste, Version::Dsv8).is_ok());
 
     liste.listenart = Ergebnisart::Wettkampfergebnisliste;
-    let paths = |liste: &Ergebnisliste| -> Vec<(Code, String)> {
+    let paths = |liste: &Ergebnisliste| -> Vec<(DiagnosticCode, String)> {
         dsv::check(liste, Version::Dsv8)
             .into_iter()
             .filter(|d| d.severity == Severity::Error)
@@ -143,10 +143,10 @@ fn wechsel_der_listenart_meldet_verluste() {
     assert_eq!(
         paths(&liste),
         [
-            (Code::NotInListenart, "personen[1]".to_owned()),
-            (Code::NotInListenart, "staffeln[0].klasse.typ".to_owned()),
-            (Code::NotInListenart, "staffeln[1].klasse.typ".to_owned()),
-            (Code::NotInListenart, "staffeln[2].klasse.typ".to_owned()),
+            (DiagnosticCode::NotInListenart, "personen[1]".to_owned()),
+            (DiagnosticCode::NotInListenart, "staffeln[0].klasse.typ".to_owned()),
+            (DiagnosticCode::NotInListenart, "staffeln[1].klasse.typ".to_owned()),
+            (DiagnosticCode::NotInListenart, "staffeln[2].klasse.typ".to_owned()),
         ]
     );
 
@@ -163,11 +163,11 @@ fn wechsel_der_listenart_meldet_verluste() {
     liste.listenart = Ergebnisart::Vereinsergebnisliste;
     let codes = paths(&liste);
     assert!(codes.iter().any(|(code, path)| {
-        *code == Code::MissingRequiredField && path == "staffeln[0].klasse.typ"
+        *code == DiagnosticCode::MissingRequiredField && path == "staffeln[0].klasse.typ"
     }));
     let mut fremd = read(VEREIN).liste;
     fremd.personen[0].verein.kennzahl = Some(99);
-    assert_eq!(paths(&fremd), [(Code::NotInListenart, "personen[0].verein".to_owned())]);
+    assert_eq!(paths(&fremd), [(DiagnosticCode::NotInListenart, "personen[0].verein".to_owned())]);
 }
 
 /// Jedes Feld einmal verfälscht: Entweder steht der Rohtext unter `losses`, oder `write`
@@ -210,7 +210,7 @@ fn leeres_pflichtfeld_wird_kein_unterlassungswert() {
     assert_eq!(gelesen.liste.losses.len(), 1);
     assert_eq!(gelesen.liste.losses[0].path.as_deref(), Some("personen[0].dsvId"));
     let befund = gelesen.diagnostics.iter().find(|d| d.severity == Severity::Error).unwrap();
-    assert_eq!(befund.code, Code::MissingRequiredField);
+    assert_eq!(befund.code, DiagnosticCode::MissingRequiredField);
     assert!(befund.data_lost);
 
     // Eine ausdrückliche 0 heißt „nicht bekannt“ und ist in Ordnung.
@@ -226,7 +226,7 @@ fn widerspruechliche_zeilen() {
         "STAFFELERGEBNIS:9001;4;E;8;1;00:04:30,85",
     );
     let gelesen = read(&text);
-    assert!(gelesen.diagnostics.iter().any(|d| d.code == Code::ConflictingRows && d.data_lost));
+    assert!(gelesen.diagnostics.iter().any(|d| d.code == DiagnosticCode::ConflictingRows && d.data_lost));
     assert_eq!(gelesen.liste.staffeln[0].starts[0].platzierungen.len(), 1);
     assert_eq!(gelesen.liste.losses[0].field, None);
 }
@@ -242,8 +242,8 @@ fn dsv8_codes_in_dsv7() {
         .filter(|d| d.severity == Severity::Error)
         .map(|d| (d.code, d.path.as_deref().unwrap_or_default()))
         .collect();
-    assert!(codes.contains(&(Code::NotInVersion, "wettkaempfe[6].ausuebung")));
-    assert!(codes.iter().all(|(code, _)| *code == Code::NotInVersion), "{codes:?}");
+    assert!(codes.contains(&(DiagnosticCode::NotInVersion, "wettkaempfe[6].ausuebung")));
+    assert!(codes.iter().all(|(code, _)| *code == DiagnosticCode::NotInVersion), "{codes:?}");
 }
 
 #[test]
@@ -254,7 +254,7 @@ fn viele_befunde_bleiben_begrenzt() {
     assert!(gelesen.diagnostics.len() < 2100);
     assert_eq!(gelesen.liste.losses.len(), 1000);
     assert!(gelesen.has_errors() && !gelesen.is_complete());
-    assert_eq!(gelesen.diagnostics.last().map(|d| d.code), Some(Code::TooManyDiagnostics));
+    assert_eq!(gelesen.diagnostics.last().map(|d| d.code), Some(DiagnosticCode::TooManyDiagnostics));
 }
 
 #[cfg(feature = "serde")]

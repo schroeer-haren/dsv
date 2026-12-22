@@ -1,7 +1,7 @@
 use alloc::{string::ToString, vec, vec::Vec};
 
 use super::check_cell;
-use crate::diagnostic::{Code, Finding, ReadError, Report};
+use crate::diagnostic::{DiagnosticCode, Finding, ReadError, Report};
 use crate::document::lexer::{self, BOM, Fields, Lexed, RawElement};
 use crate::schema::{
     Cell, ElementDef, FieldDef, FieldType, ListDef, Listenart, ReadCells, Version, list_def,
@@ -80,14 +80,14 @@ impl<'a> RowSource<'a> {
         mut visit: impl FnMut(SourceRow<'a>, &mut Report),
     ) {
         if self.text.starts_with(BOM) {
-            report.push(Finding::new(Code::UnexpectedBom).line(1));
+            report.push(Finding::new(DiagnosticCode::UnexpectedBom).line(1));
         }
         let mut counts = vec![0_u32; self.list.elements.len()];
         let mut frame = Frame::default();
 
         for line in lexer::lines(self.text) {
             if line.text.contains(char::REPLACEMENT_CHARACTER) {
-                report.push(Finding::new(Code::ReplacementCharacter).line(line.number));
+                report.push(Finding::new(DiagnosticCode::ReplacementCharacter).line(line.number));
             }
             let Lexed::Element(raw) = lexer::lex(line.text) else {
                 continue;
@@ -99,7 +99,7 @@ impl<'a> RowSource<'a> {
                 self.list.elements.iter().position(|o| o.def.name.eq_ignore_ascii_case(raw.name));
             let found = position.and_then(|p| self.list.elements.get(p).zip(counts.get_mut(p)));
             let Some((occurrence, count)) = found else {
-                report.push(Finding::new(Code::UnknownElement).line(line.number).value(raw.name));
+                report.push(Finding::new(DiagnosticCode::UnknownElement).line(line.number).value(raw.name));
                 report.lose(line.number, raw.name, None, line.text.trim());
                 continue;
             };
@@ -107,7 +107,7 @@ impl<'a> RowSource<'a> {
             let def = occurrence.def;
             if !raw.terminated {
                 report.push(
-                    Finding::new(Code::UnterminatedFieldList).line(line.number).element(def.name),
+                    Finding::new(DiagnosticCode::UnterminatedFieldList).line(line.number).element(def.name),
                 );
             }
             visit(SourceRow { line: line.number, def, text: line.text.trim(), raw }, report);
@@ -137,14 +137,14 @@ impl Frame {
         let name = raw.name;
         self.elements += 1;
         if let Some(end) = self.open_end.take() {
-            report.push(Finding::new(Code::ElementOrderViolation).line(end).element("DATEIENDE"));
+            report.push(Finding::new(DiagnosticCode::ElementOrderViolation).line(end).element("DATEIENDE"));
         }
         if name.eq_ignore_ascii_case("FORMAT") {
             self.formats += 1;
             let count = raw.fields().count();
             if count != FORMAT_FIELDS {
                 report.push(
-                    Finding::new(Code::UnexpectedFieldCount)
+                    Finding::new(DiagnosticCode::UnexpectedFieldCount)
                         .line(line)
                         .element("FORMAT")
                         .value(count.to_string())
@@ -152,7 +152,7 @@ impl Frame {
                 );
             }
             if self.elements > 1 && self.formats == 1 {
-                report.push(Finding::new(Code::ElementOrderViolation).line(line).element("FORMAT"));
+                report.push(Finding::new(DiagnosticCode::ElementOrderViolation).line(line).element("FORMAT"));
             }
             return true;
         }
@@ -166,12 +166,12 @@ impl Frame {
 
     fn finish(&self, report: &mut Report) {
         if self.ends == 0 {
-            report.push(Finding::new(Code::MissingElement).element("DATEIENDE"));
+            report.push(Finding::new(DiagnosticCode::MissingElement).element("DATEIENDE"));
         }
         for (name, count) in [("FORMAT", self.formats), ("DATEIENDE", self.ends)] {
             if count > 1 {
                 report.push(
-                    Finding::new(Code::CardinalityViolation)
+                    Finding::new(DiagnosticCode::CardinalityViolation)
                         .element(name)
                         .value(count.to_string())
                         .expected("1"),
@@ -192,7 +192,7 @@ pub(crate) struct CellReader<'a, 'r> {
 }
 
 impl CellReader<'_, '_> {
-    fn finding(&self, code: Code, field: &'static str) -> Finding {
+    fn finding(&self, code: DiagnosticCode, field: &'static str) -> Finding {
         Finding::new(code).line(self.line).element(self.def.name).field(field)
     }
 
@@ -210,7 +210,7 @@ impl CellReader<'_, '_> {
         let expected = self.def.fields.iter().filter(|f| f.exists_in(version)).count();
         let found = expected + surplus.len() - self.missing as usize;
         self.report.push(
-            Finding::new(Code::UnexpectedFieldCount)
+            Finding::new(DiagnosticCode::UnexpectedFieldCount)
                 .line(self.line)
                 .element(self.def.name)
                 .value(found.to_string())
@@ -238,7 +238,7 @@ impl<'a> ReadCells<'a> for CellReader<'a, '_> {
 
         if raw.is_empty() {
             if def.required {
-                self.report.push(self.finding(Code::MissingRequiredField, def.name));
+                self.report.push(self.finding(DiagnosticCode::MissingRequiredField, def.name));
                 // Sonst entstünde beim Schreiben aus dem leeren Feld die gültige
                 // Aussage „keine Angabe“.
                 if def.none.is_some() {
@@ -272,7 +272,7 @@ impl<'a> ReadCells<'a> for CellReader<'a, '_> {
             _ => {
                 let (code, expected) = match problem {
                     Some(problem) => (problem.code, problem.expected),
-                    None => (Code::InvalidValue, def.kind.to_string()),
+                    None => (DiagnosticCode::InvalidValue, def.kind.to_string()),
                 };
                 self.report.push(self.finding(code, def.name).value(raw).expected(expected));
                 self.lose(def.name, raw);

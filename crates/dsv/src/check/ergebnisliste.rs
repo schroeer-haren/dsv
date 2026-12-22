@@ -4,7 +4,7 @@ use alloc::{
     string::{String, ToString},
 };
 
-use crate::diagnostic::{Code, Finding, Place, Report, Severity};
+use crate::diagnostic::{DiagnosticCode, Finding, Place, Report, Severity};
 use crate::model::ergebnisliste::{Ergebnisart, Platzierung, Vereinsbezug, Wettkampf};
 use crate::model::{Ergebnisliste, WettkampfKey};
 use crate::schema::codes::{
@@ -70,7 +70,7 @@ fn abschnitte(liste: &Ergebnisliste, known: &Known<'_>, report: &mut Report) {
     for (index, abschnitt) in liste.abschnitte.iter().enumerate() {
         if !seen.insert(abschnitt.nummer) {
             report.push(
-                Finding::new(Code::AmbiguousReference)
+                Finding::new(DiagnosticCode::AmbiguousReference)
                     .place(Place::ROOT.at("abschnitte", index))
                     .element("ABSCHNITT")
                     .field("abschnittsnr")
@@ -81,7 +81,7 @@ fn abschnitte(liste: &Ergebnisliste, known: &Known<'_>, report: &mut Report) {
     for (index, kampfrichter) in liste.kampfgericht.iter().enumerate() {
         if !known.abschnitte.contains(&kampfrichter.abschnitt) {
             report.push(
-                Finding::new(Code::DanglingReference)
+                Finding::new(DiagnosticCode::DanglingReference)
                     .place(Place::ROOT.at("kampfgericht", index))
                     .element("KAMPFGERICHT")
                     .field("abschnittsnr")
@@ -97,12 +97,12 @@ fn check_wettkampf(wettkampf: &Wettkampf, place: Place, known: &Known<'_>, repor
 
     if first.is_some_and(|first| !core::ptr::eq(*first, wettkampf)) {
         report.push(
-            finding(Code::AmbiguousReference, "wettkampfnr").value(describe(&wettkampf.key())),
+            finding(DiagnosticCode::AmbiguousReference, "wettkampfnr").value(describe(&wettkampf.key())),
         );
     }
     if !known.abschnitte.contains(&wettkampf.abschnitt) {
         report.push(
-            finding(Code::DanglingReference, "abschnittsnr").value(wettkampf.abschnitt.to_string()),
+            finding(DiagnosticCode::DanglingReference, "abschnittsnr").value(wettkampf.abschnitt.to_string()),
         );
     }
 
@@ -111,7 +111,7 @@ fn check_wettkampf(wettkampf: &Wettkampf, place: Place, known: &Known<'_>, repor
         matches!(wettkampf.ausuebung, Ausuebung::KicksBauchlage | Ausuebung::KicksRueckenlage);
     if kicks && wettkampf.technik != Technik::Schmetterling {
         report.push(
-            finding(Code::InvalidValue, "ausuebung")
+            finding(DiagnosticCode::InvalidValue, "ausuebung")
                 .value(wettkampf.ausuebung.code())
                 .expected("technik S"),
         );
@@ -121,7 +121,7 @@ fn check_wettkampf(wettkampf: &Wettkampf, place: Place, known: &Known<'_>, repor
         && wettkampf.bestenliste != Bestenliste::Standard
     {
         report.push(
-            finding(Code::InvalidValue, "zuordnungBestenliste")
+            finding(DiagnosticCode::InvalidValue, "zuordnungBestenliste")
                 .severity(Severity::Warning)
                 .value(wettkampf.bestenliste.code())
                 .expected("SW"),
@@ -138,13 +138,13 @@ fn check_wettkampf(wettkampf: &Wettkampf, place: Place, known: &Known<'_>, repor
             };
             if !exists {
                 report.push(
-                    finding(Code::DanglingReference, "qualifikationswettkampfnr")
+                    finding(DiagnosticCode::DanglingReference, "qualifikationswettkampfnr")
                         .value(qualifikation.nummer.to_string()),
                 );
             }
         }
         None if matches!(wettkampf.art, Wettkampfart::Zwischenlauf | Wettkampfart::Finale) => {
-            report.push(finding(Code::ConditionalFieldRequired, "qualifikationswettkampfnr"));
+            report.push(finding(DiagnosticCode::ConditionalFieldRequired, "qualifikationswettkampfnr"));
         }
         None => {}
     }
@@ -157,7 +157,7 @@ fn kennungen(liste: &Ergebnisliste, report: &mut Report) {
         for (position, wertung) in wettkampf.wertungen.iter().enumerate() {
             if !ids.insert(wertung.id) {
                 report.push(
-                    Finding::new(Code::AmbiguousReference)
+                    Finding::new(DiagnosticCode::AmbiguousReference)
                         .place(Place::ROOT.at("wettkaempfe", index).at("wertungen", position))
                         .element("WERTUNG")
                         .field("wertungsId")
@@ -172,7 +172,7 @@ fn kennungen(liste: &Ergebnisliste, report: &mut Report) {
         let Some(kennzahl) = verein.kennzahl.filter(|&k| k != 0) else { continue };
         if !kennzahlen.insert(kennzahl) {
             report.push(
-                Finding::new(Code::AmbiguousReference)
+                Finding::new(DiagnosticCode::AmbiguousReference)
                     .place(Place::ROOT.at("vereine", index))
                     .element("VEREIN")
                     .field("vereinskennzahl")
@@ -191,11 +191,11 @@ struct ResultPlace {
 }
 
 impl ResultPlace {
-    fn finding(self, code: Code, field: &'static str) -> Finding {
+    fn finding(self, code: DiagnosticCode, field: &'static str) -> Finding {
         self.row(code, field, 0)
     }
 
-    fn row(self, code: Code, field: &'static str, platzierung: usize) -> Finding {
+    fn row(self, code: DiagnosticCode, field: &'static str, platzierung: usize) -> Finding {
         Finding::new(code)
             .place(self.start.at("platzierungen", platzierung))
             .element(self.element)
@@ -213,11 +213,11 @@ fn check_result(
     report: &mut Report,
 ) {
     if !known.wettkaempfe.contains_key(key) {
-        report.push(place.finding(Code::DanglingReference, "wettkampfnr").value(describe(key)));
+        report.push(place.finding(DiagnosticCode::DanglingReference, "wettkampfnr").value(describe(key)));
     }
     if platzierungen.is_empty() && !report.is_reading() {
         report.push(
-            Finding::new(Code::StartWithoutWertung).place(place.start).element(place.element),
+            Finding::new(DiagnosticCode::StartWithoutWertung).place(place.start).element(place.element),
         );
     }
     let mut seen = BTreeSet::new();
@@ -226,21 +226,21 @@ fn check_result(
         if known.wertungen.get(&platzierung.wertung) != Some(key) {
             report.push(
                 place
-                    .row(Code::DanglingReference, "wertungsId", index)
+                    .row(DiagnosticCode::DanglingReference, "wertungsId", index)
                     .value(platzierung.wertung.to_string()),
             );
         }
         if !seen.insert(platzierung.wertung) {
             report.push(
                 place
-                    .row(Code::DuplicateEntry, "wertungsId", index)
+                    .row(DiagnosticCode::DuplicateEntry, "wertungsId", index)
                     .value(platzierung.wertung.to_string()),
             );
         }
         if let (Some(platz), Some(_)) = (platzierung.platz, nichtwertung) {
             report.push(
                 place
-                    .row(Code::InvalidValue, "platz", index)
+                    .row(DiagnosticCode::InvalidValue, "platz", index)
                     .value(platz.to_string())
                     .expected("0"),
             );
@@ -264,14 +264,14 @@ fn check_verein(
     if liste.listenart == Ergebnisart::Vereinsergebnisliste {
         if !report.is_reading() {
             report.push(
-                Finding::new(Code::NotInListenart).place(place.field("verein")).element(element),
+                Finding::new(DiagnosticCode::NotInListenart).place(place.field("verein")).element(element),
             );
         }
         return;
     }
     // Hat der Start keine Zeile, meldet das schon eine andere Regel.
     report.push(
-        Finding::new(Code::UnknownVerein)
+        Finding::new(DiagnosticCode::UnknownVerein)
             .place(place.at("starts", 0).at("platzierungen", 0))
             .element(element)
             .field("verein")
@@ -293,7 +293,7 @@ fn personen(liste: &Ergebnisliste, known: &Known<'_>, report: &mut Report) {
                 (place, "PERSON")
             };
             report.push(
-                Finding::new(Code::AmbiguousReference)
+                Finding::new(DiagnosticCode::AmbiguousReference)
                     .place(row)
                     .element(element)
                     .field("veranstaltungsId")
@@ -308,7 +308,7 @@ fn personen(liste: &Ergebnisliste, known: &Known<'_>, report: &mut Report) {
             if !seen.insert(&start.wettkampf) {
                 report.push(
                     place
-                        .finding(Code::DuplicateEntry, "wettkampfnr")
+                        .finding(DiagnosticCode::DuplicateEntry, "wettkampfnr")
                         .value(describe(&start.wettkampf)),
                 );
             }
@@ -335,7 +335,7 @@ fn staffeln(liste: &Ergebnisliste, known: &Known<'_>, report: &mut Report) {
         let place = Place::ROOT.at("staffeln", index);
         if !protokoll && !ids.insert(staffel.id) {
             report.push(
-                Finding::new(Code::AmbiguousReference)
+                Finding::new(DiagnosticCode::AmbiguousReference)
                     .place(place)
                     .element("STAFFEL")
                     .field("veranstaltungsIdStaffel")
@@ -349,7 +349,7 @@ fn staffeln(liste: &Ergebnisliste, known: &Known<'_>, report: &mut Report) {
             if !seen.insert((staffel.id, &start.wettkampf)) {
                 let field = if protokoll { "veranstaltungsId" } else { "veranstaltungsIdStaffel" };
                 report.push(
-                    place.finding(Code::AmbiguousReference, field).value(staffel.id.to_string()),
+                    place.finding(DiagnosticCode::AmbiguousReference, field).value(staffel.id.to_string()),
                 );
             }
             check_result(
@@ -367,7 +367,7 @@ fn staffeln(liste: &Ergebnisliste, known: &Known<'_>, report: &mut Report) {
             if let Some(expected) = expected.filter(|&e| named > 0 && named < usize::from(e)) {
                 report.push(
                     place
-                        .finding(Code::IncompleteRelay, "veranstaltungsId")
+                        .finding(DiagnosticCode::IncompleteRelay, "veranstaltungsId")
                         .value(named.to_string())
                         .expected(expected.to_string()),
                 );
