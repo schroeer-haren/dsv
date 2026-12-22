@@ -57,7 +57,9 @@ while (at < bytes.length) {
     while (at < end) {
       const kind = bytes[at++];
       const next = number() + at;
-      if (kind === 1) for (let n = number(); n > 0; n--) names.set(number(), string());
+      if (kind === 1)
+        for (let n = number(); n > 0; n--)
+          names.set(number(), string().replaceAll(/\[[0-9a-f]{8,}\]/g, ''));
       at = next;
     }
   }

@@ -2151,6 +2151,29 @@ es 0,48 bis 0,54 und 1,05. Das Schreiben war schon seit den Korrekturen an Paket
 Prüfung der Eingabe baute zu jeder Angabe einen Pfad als Text und sah nach jedem Zeichen nach
 falschen Listen. Seither prüft `probes/bench.mjs` für beide Wege eine Grenze.
 
+### 13.4 Was Paket 8 ergeben hat
+
+**Größe.** Mit den beiden Ergebnislisten lädt `init()` 245 KB (gzip), 679 KB entpackt. Gemessen mit
+Fassungen, die jeweils nur eine Sache anders machen:
+
+| Änderung                                           | WebAssembly mit gzip | Ersparnis |
+| -------------------------------------------------- | -------------------- | --------- |
+| heute                                              | 239 KB               |           |
+| Unicode-Tabellen durch eine kleine Tabelle ersetzt | 179 KB               | 25 %      |
+| `zopfli` statt `gzip -9` beim Bauen                | 227 KB               | 5 %       |
+| `panic = immediate-abort`, nur mit Rust Nightly    | 227 KB               | 5 %       |
+| `wasm-opt -Oz`                                     | 244 KB               | −2 %      |
+| `opt-level = "s"`                                  | 263 KB               | −10 %     |
+
+- **Größter Posten sind die Tabellen von `unicode-normalization`**, gut 100 KB entpackt. Gebraucht
+  werden sie an einer Stelle: um Akzente aus Ort und Verein im Dateinamen zu entfernen. Eine
+  Tabelle der lateinischen Buchstaben genügt; ein Test kann sie gegen den heutigen Crate prüfen,
+  der dann nur noch beim Testen gebraucht wird.
+- **`zopfli`** verlangt nur eine Abhängigkeit beim Bauen; der Browser packt dasselbe Format aus.
+- **`immediate-abort`** lohnt die Bindung an Nightly nicht.
+- Danach treiben vor allem das Lesen des Modells aus JSON (rund 100 KB entpackt) und je Listenart
+  Leser und Schreiber die Größe; beides wächst mit jeder Listenart.
+
 ## 14. Risiken
 
 | Risiko                                                                                                      | Umgang                                                                                                                |

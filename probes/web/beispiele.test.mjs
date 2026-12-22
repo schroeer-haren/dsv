@@ -47,7 +47,7 @@ async function mitServer(folder, args, use) {
       await new Promise((resolve) => setTimeout(resolve, 1000));
     }
   } finally {
-    process.kill(-child.pid);
+    if (child.pid !== undefined) process.kill(-child.pid);
   }
 }
 

@@ -62,7 +62,7 @@ jobs:
           (cd npm/dsv && npm pack --pack-destination ../../pakete)
           (cd npm/dsv-web && npm pack --pack-destination ../../pakete)
       # `./dsv.wasm` hat keine Typen; `cjs-resolves-to-esm` ist bei einem reinen ESM-Paket gewollt.
-      - run: npx --yes @arethetypeswrong/cli@0.18.6 --profile esm-only --exclude-entrypoints ./dsv.wasm pakete/schroeer-haren-dsv-web-*.tgz
+      - run: npx --yes @arethetypeswrong/cli@0.18.6 pakete/schroeer-haren-dsv-web-*.tgz --profile esm-only --exclude-entrypoints ./dsv.wasm
         if: '!cancelled()'
       - name: Größe höchstens 350 KB für init(), 20 KB davor
         if: '!cancelled()'
