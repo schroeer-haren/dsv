@@ -46,13 +46,19 @@ mod text_serde;
 pub mod tooling;
 mod value;
 
-pub use api::{Liste, Model, Reading, WriteOptions, check, read, read_as, write};
-pub use diagnostic::{Diagnostic, DiagnosticCode, Language, Loss, ReadError, Severity, WriteError};
+pub use api::{Liste, Model, ReadOptions, Reading, WriteOptions, check, read, read_as, write};
+#[cfg(feature = "zip")]
+pub use diagnostic::PackError;
+pub use diagnostic::{
+    ArchiveProblem, Diagnostic, DiagnosticCode, Language, Loss, ReadError, Severity, WriteError,
+};
 pub use document::{Document, EditError, Element, FieldEdit, Line, LineKind};
 pub use file::DsvFile;
+#[cfg(feature = "zip")]
+pub use file::PackedFile;
 pub use model::{
-    Ausrichter, Ergebnisliste, Erzeuger, Kontakt, Qualifikation, Veranstaltung, Wertung,
-    WettkampfKey, ergebnisliste,
+    Ausrichter, Ergebnisliste, Erzeuger, Kontakt, Qualifikation, Veranstaltung, Vereinsmeldeliste,
+    Wertung, WettkampfKey, ergebnisliste, vereinsmeldeliste,
 };
 pub use schema::codes::{
     Ausuebung, Bahnlaenge, Bestenliste, Enm, Geschlecht, Kampfrichtergruppe, Kampfrichterposition,

@@ -20,6 +20,12 @@ pub fn write(liste: &str, options: &str) -> String {
     dsv_bridge::write(liste, options)
 }
 
+/// Packt eine geschriebene DSV8-Datei.
+#[wasm_bindgen]
+pub fn pack(name: &str, text: &str) -> String {
+    dsv_bridge::pack(name, text)
+}
+
 /// Zerlegt eine Datei in Zeilen.
 #[wasm_bindgen]
 pub fn document(data: &[u8]) -> String {

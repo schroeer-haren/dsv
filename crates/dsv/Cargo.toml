@@ -14,14 +14,19 @@ repository.workspace = true
 name = "dsv"
 
 [features]
-default = []
+default = ["zip"]
+# Gepackte Dateien (`.DSV8z`) lesen und schreiben.
+zip = ["dep:miniz_oxide"]
 # Modelle als JSON lesen und schreiben.
 serde = ["dep:serde"]
 # Nur für `cargo xtask`, kein Teil der Schnittstelle: TypeScript-Typen und Schematabellen.
 # Braucht die Standardbibliothek.
-tooling = ["serde", "dep:ts-rs"]
+tooling = ["serde", "zip", "dep:ts-rs"]
 
 [dependencies]
+miniz_oxide = { version = "0.9.1", default-features = false, features = [
+    "with-alloc",
+], optional = true }
 serde = { workspace = true, optional = true }
 ts-rs = { version = "12.0.1", optional = true }
 

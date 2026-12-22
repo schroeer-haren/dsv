@@ -92,7 +92,10 @@ await test('Lesen, Ändern, Schreiben', async () => {
   );
   assert.equal(geschrieben.name, '2026-03-16-Musterst2-SVMusterstadt-Pr.DSV8');
   assert.match(geschrieben.text, /^FORMAT:Vereinsergebnisliste;8;\r\n/);
-  assert.deepEqual(read(geschrieben.text).liste.personen, liste.personen);
+  assert.deepEqual(
+    read(geschrieben.text, { expect: 'Ergebnisliste' }).liste.personen,
+    liste.personen,
+  );
 });
 
 await test('Codes, Zeiten und falsche Eingaben', async () => {
@@ -105,7 +108,7 @@ await test('Codes, Zeiten und falsche Eingaben', async () => {
   assert.equal(Meldegeldtyp.fromCode('Teilnehmermeldegeld', 7), 'teilnehmermeldegeld');
   assert.equal(Zeit.format(Zeit.parse('00:01:02,45')), '1:02,45');
 
-  const { liste } = read(await readFile(datei));
+  const { liste } = read(await readFile(datei), { expect: 'Ergebnisliste' });
   const personen = liste.personen.map((person) => ({
     ...person,
     starts: person.starts.map((start) => ({ ...start, endzeit: Number.NaN as Zeit })),
@@ -122,7 +125,10 @@ await test('Codes, Zeiten und falsche Eingaben', async () => {
 
 for (const [name, file] of [
   ['9.3 Ausschreibung lesen (P6)', 'p6-ausschreibung.ts'],
-  ['9.4 und 9.5 Vereinsmeldung schreiben und nachmelden (P5)', 'p5-vereinsmeldung.ts'],
+  [
+    '9.4 und 9.5 Vereinsmeldung schreiben und nachmelden (P6: `neueMeldung`)',
+    'p5-vereinsmeldung.ts',
+  ],
   ['9.7 Versionswechsel (P6)', 'p6-versionswechsel.ts'],
 ] as const) {
   void test.todo(`${name}: tests/pending/${file}`);

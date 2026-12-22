@@ -5,6 +5,8 @@
 //! Leser nie liefert und der Schreiber still umdeutet.
 #![no_main]
 
+mod meldung;
+
 use arbitrary::{Arbitrary, Result, Unstructured};
 use dsv::ergebnisliste::{
     Abloese, Abschnitt, Disqualifiziert, Ergebnisart, Kampfrichter, Person, Platzierung, Reaktion,
@@ -13,22 +15,29 @@ use dsv::ergebnisliste::{
 };
 use dsv::{
     Altersklasse, Ausrichter, Ausuebung, Bahnlaenge, Bestenliste, Datum, Enm, Ergebnisliste,
-    Erzeuger, Geschlecht, Kampfrichterposition, Kontakt, Nichtwertung, Qualifikation, Strecke,
-    Technik, Uhrzeit, Veranstaltung, Version, Wertung, Wertungsklasse, Wettkampfart, Zeit,
+    Erzeuger, Geschlecht, Kampfrichterposition, Kontakt, Liste, Nichtwertung, Qualifikation,
+    Strecke, Technik, Uhrzeit, Veranstaltung, Version, Wertung, Wertungsklasse, Wettkampfart, Zeit,
     Zeitmessung,
 };
 use libfuzzer_sys::fuzz_target;
 use serde_json::Value;
 
 struct Eingabe {
-    liste: Ergebnisliste,
+    liste: Liste,
     version: Version,
 }
 
 impl<'a> Arbitrary<'a> for Eingabe {
     fn arbitrary(u: &mut Unstructured<'a>) -> Result<Self> {
         let version = if u.ratio(1, 3)? { Version::Dsv7 } else { Version::Dsv8 };
-        Ok(Self { liste: Bauer { u, version }.liste()?, version })
+        let ist_meldung = u.arbitrary()?;
+        let mut bauer = Bauer { u, version };
+        let liste = if ist_meldung {
+            Liste::Vereinsmeldeliste(bauer.meldung()?)
+        } else {
+            Liste::Ergebnisliste(bauer.liste()?)
+        };
+        Ok(Self { liste, version })
     }
 }
 
@@ -341,12 +350,15 @@ fn ordnen(liste: &mut Ergebnisliste) {
 }
 
 /// Felder, in denen die Norm für „keine Angabe“ eine Null vorschreibt.
-const NULL_HEISST_NICHTS: [&str; 5] = ["dsvId", "kennzahl", "landesverband", "platz", "endzeit"];
+const NULL_HEISST_NICHTS: [&str; 6] =
+    ["dsvId", "kennzahl", "landesverband", "platz", "endzeit", "meldezeit"];
 
 /// Das Modell als JSON, ohne Unterschiede, die nichts bedeuten: Leerraum um einen Text, ein
 /// leerer Text statt keinem und die Null, die in der Datei für „keine Angabe“ steht.
-fn bedeutung(liste: &mut Ergebnisliste) -> Value {
-    ordnen(liste);
+fn bedeutung(liste: &mut Liste) -> Value {
+    if let Liste::Ergebnisliste(liste) = liste {
+        ordnen(liste);
+    }
     let mut json = serde_json::to_value(&*liste).unwrap();
     vereinfachen(&mut json);
     json
@@ -366,7 +378,9 @@ fn vereinfachen(json: &mut Value) {
             fields.values_mut().for_each(vereinfachen);
             fields.retain(|name, value| {
                 let nichts = NULL_HEISST_NICHTS.contains(&name.as_str()) && *value == 0;
-                !leer(value) && !nichts
+                // Ab DSV8 heißt das leere Feld nein.
+                let nein = name == "lastschrift" && *value == false;
+                !leer(value) && !nichts && !nein
             });
         }
         Value::Null | Value::Bool(_) | Value::Number(_) => {}
@@ -398,9 +412,9 @@ fuzz_target!(|eingabe: Eingabe| {
     let Ok(datei) = dsv::write(&liste, version) else {
         return;
     };
-    let gelesen = dsv::read_as::<Ergebnisliste>(datei.text()).unwrap();
+    let gelesen = dsv::read(datei.text()).unwrap();
     assert!(!gelesen.has_errors(), "{:?}\n{}", gelesen.diagnostics, datei.text());
-    assert!(gelesen.is_complete(), "{:?}\n{}", gelesen.liste.losses, datei.text());
+    assert!(gelesen.is_complete(), "{}", datei.text());
 
     let mut wieder = gelesen.liste;
     if let Some(unterschied) = unterschied("", &bedeutung(&mut liste), &bedeutung(&mut wieder)) {

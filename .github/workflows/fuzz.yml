@@ -32,7 +32,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ziel: [document, read, write, modell, werte]
+        ziel: [document, read, write, modell, archiv, werte]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
@@ -54,6 +54,7 @@ jobs:
               printf '1:02,45' > fuzz/corpus/werte/zeit
               printf '2027-01-10' > fuzz/corpus/werte/datum
               ;;
+            archiv) zip -qj fuzz/corpus/archiv/meldung.zip test/fixtures/synth/vereinsmeldung.dsv8 ;;
             modell) head -c 4096 /dev/urandom > fuzz/corpus/modell/anfang ;;
             *) cp test/fixtures/real/* test/fixtures/synth/*.dsv* fuzz/corpus/${{ matrix.ziel }}/ ;;
           esac

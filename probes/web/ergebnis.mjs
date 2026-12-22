@@ -1,4 +1,4 @@
-// Alles, was ein Paket zu einer Datei sagt, als Text. Läuft unverändert in Node.js und im
+// Alles, was ein Paket zu einer Datei sagt, als Text. Neue Funktionen kommen hier dazu. Läuft unverändert in Node.js und im
 // Browser; gleicher Text heißt gleiches Verhalten.
 
 const versuch = (tun) => {
@@ -15,8 +15,14 @@ export function ergebnis(dsv, bytes) {
   const schreiben =
     liste &&
     versuch(() => {
-      const { name, text, diagnostics } = dsv.write(liste, { version });
-      return { name, text, diagnostics };
+      const datei = dsv.write(liste, { version });
+      const { name, text, diagnostics } = datei;
+      const packen = versuch(() => {
+        const { name, bytes } = datei.pack();
+        const { liste, diagnostics } = dsv.read(bytes);
+        return { name, bytes: Array.from(bytes), liste, diagnostics };
+      });
+      return { name, text, diagnostics, packen };
     });
   const pruefen = liste && versuch(() => dsv.check(liste, { version, language: 'de' }));
   const dokument = versuch(() => {

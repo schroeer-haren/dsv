@@ -95,6 +95,10 @@ jobs:
             done
             echo "| **alle acht** | $(cat native/*.node | wc -c) | $(tar c native/*.node | gzip -9 | wc -c) |"
           } | tee -a "$GITHUB_STEP_SUMMARY"
+      # Grenzen aus Abschnitt 11.3 des Entwurfs: 16 MB entpackt, 8 MB gepackt.
+      - run: |
+          test "$(cat native/*.node | wc -c)" -le 16000000
+          test "$(tar c native/*.node | gzip -9 | wc -c)" -le 8000000
 
   pakete:
     name: Beide Pakete für Linux x64

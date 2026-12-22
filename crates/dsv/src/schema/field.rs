@@ -128,7 +128,8 @@ impl Allowed {
 pub(crate) enum Format {
     /// Nationenkürzel: drei Großbuchstaben.
     Nation,
-    /// Sechsstellige DSV-ID.
+    /// Sechsstellige DSV-ID ohne führende Null. Unter gut 100.000 echten beginnt keine mit 0;
+    /// eine kürzere ist vertippt, und aufgefüllt könnte sie jemand anderem gehören.
     DsvId,
     /// Vierstellige Vereinskennzahl.
     Vierstellig,
@@ -147,7 +148,7 @@ impl Format {
     pub(crate) fn matches(self, raw: &str) -> bool {
         match self {
             Self::Nation => raw.len() == 3 && raw.bytes().all(|b| b.is_ascii_uppercase()),
-            Self::DsvId => raw.len() == 6,
+            Self::DsvId => raw.len() == 6 && !raw.starts_with('0'),
             Self::Vierstellig => raw.len() == 4,
             Self::Landesverband => {
                 raw.parse().is_ok_and(|number: u32| number <= 18 || number == 99)
@@ -167,7 +168,7 @@ impl Format {
     pub(crate) const fn expected(self) -> &'static str {
         match self {
             Self::Nation => "GER, AUT, …",
-            Self::DsvId => "0, 000001..999999",
+            Self::DsvId => "0, 100000..999999",
             Self::Vierstellig => "0, 0001..9999",
             Self::Landesverband => "0..18, 99",
             Self::Exceptions => "T A 3 12+",
@@ -278,6 +279,12 @@ impl FieldDef {
         known.map_or(raw, |allowed| allowed.code)
     }
 
+    /// Ob der Wert dasselbe sagt wie ein fehlendes Feld: leer oder der Unterlassungswert. Kennt
+    /// eine Version das Feld nicht, geht mit ihm nichts verloren.
+    pub(crate) fn is_same_as_missing(&self, value: &str) -> bool {
+        value.is_empty() || self.default == Some(value)
+    }
+
     /// Ob es das Feld in dieser Version gibt.
     pub(crate) fn exists_in(&self, version: Version) -> bool {
         self.since.is_none_or(|since| since <= version)
@@ -350,28 +357,6 @@ impl FieldType for Kennzahl {
         use core::fmt::Write;
         // Schreiben in einen String schlägt nicht fehl.
         let _ = write!(out, "{value:04}");
-    }
-}
-
-/// DSV-ID: sechsstellig, mit führenden Nullen; 0 heißt „nicht bekannt“.
-pub(crate) struct Sechsstellig;
-
-impl FieldType for Sechsstellig {
-    const KIND: &'static str = "Zahl";
-    type Value<'a> = u32;
-
-    fn decode(raw: &str, version: Version) -> Option<u32> {
-        <u32 as FieldType>::decode(raw, version)
-    }
-
-    fn expected(raw: &str) -> String {
-        <u32 as FieldType>::expected(raw)
-    }
-
-    fn encode(value: &u32, out: &mut String) {
-        use core::fmt::Write;
-        // Schreiben in einen String schlägt nicht fehl.
-        let _ = if *value == 0 { write!(out, "0") } else { write!(out, "{value:06}") };
     }
 }
 

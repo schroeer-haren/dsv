@@ -4,6 +4,7 @@ use std::string::String;
 use std::vec::Vec;
 
 use crate::diagnostic::{Diagnostic, Direction, Loss, ReadError, Report};
+use crate::file::FileName;
 use crate::format::reader::Header;
 use crate::format::{RowSource, RowWriter, header, model_field};
 pub use crate::schema::Note;
@@ -231,6 +232,40 @@ pub struct RowCheck {
     pub losses: Vec<Loss>,
     /// Die Zeilen neu geschrieben, oder warum das nicht geht.
     pub written: Result<String, Vec<Diagnostic>>,
+}
+
+/// Angaben für einen Dateinamen.
+#[derive(Debug, Clone, Copy)]
+pub struct NameParts<'a> {
+    /// Listenart.
+    pub listenart: Listenart,
+    /// Version.
+    pub version: Version,
+    /// Tag des letzten Abschnitts.
+    pub datum: Option<crate::Datum>,
+    /// Ort der Veranstaltung.
+    pub ort: &'a str,
+    /// Verein, bei den beiden Vereinslisten.
+    pub verein: Option<&'a str>,
+    /// Unterscheidet mehrere Dateien vom selben Tag und Ort.
+    pub sequence_number: Option<u32>,
+}
+
+/// Der Dateiname nach der Norm; `None`, wenn eine Angabe fehlt.
+#[must_use]
+pub fn file_name(parts: NameParts<'_>) -> Option<String> {
+    let NameParts { listenart, version, datum, ort, verein, sequence_number } = parts;
+    FileName { listenart, version, datum, ort, verein, sequence_number }.build().ok()
+}
+
+/// Entpackt eine gepackte Datei: Name und Inhalt.
+///
+/// # Errors
+///
+/// Wie [`read`](fn@crate::read) bei gepackten Dateien.
+pub fn unpack(data: &[u8]) -> Result<(String, Vec<u8>), ReadError> {
+    let limit = 16 * 1024 * 1024;
+    crate::file::archive::unpack(data, limit).map(|file| (file.name, file.content))
 }
 
 /// Eine Zeile einer beliebigen Liste.

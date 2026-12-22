@@ -14,7 +14,7 @@ pub(crate) use super::common::{
 };
 use super::{
     Allowed, Cell, ElementDef, FieldDef, FieldType, JgAk, Kennzahl, ListDef, Listenart, Occurrence,
-    ReadCells, Row, Sechsstellig, Text, Vorzeichen, WriteCells,
+    ReadCells, Row, Text, Vorzeichen, WriteCells,
 };
 use crate::value::Zeit;
 
@@ -56,7 +56,7 @@ elements! {
         /// Name und Vorname.
         name: "name" => Text, required;
         /// Sechsstellige DSV-ID; 0 wenn unbekannt.
-        dsv_id: "dsvId" => Sechsstellig, required, none("0"), format(DsvId);
+        dsv_id: "dsvId" => u32, required, none("0"), format(DsvId);
         /// Veranstaltungsweit eindeutige Kennung der Person.
         veranstaltungs_id: "veranstaltungsId" => u32, required;
         /// Geschlecht der Person.
@@ -148,7 +148,7 @@ elements! {
         /// Name und Vorname.
         name: "name" => Text, required;
         /// Sechsstellige DSV-ID; 0 wenn unbekannt.
-        dsv_id: "dsvId" => Sechsstellig, required, none("0"), format(DsvId);
+        dsv_id: "dsvId" => u32, required, none("0"), format(DsvId);
         /// Startnummer innerhalb der Staffel.
         startnummer: "startnummer" => u8, required;
         /// Geschlecht der Person.
@@ -199,7 +199,7 @@ elements! {
         /// Name und Vorname.
         name: "name" => Text, required;
         /// DSV-Identifikationsnummer.
-        dsv_id: "dsvId" => Sechsstellig, required, none("0"), format(DsvId);
+        dsv_id: "dsvId" => u32, required, none("0"), format(DsvId);
         /// Kennung der Person innerhalb dieser Veranstaltung.
         veranstaltungs_id: "veranstaltungsId" => u32, required;
         /// Geschlecht.
