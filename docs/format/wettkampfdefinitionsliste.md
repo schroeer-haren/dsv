@@ -55,16 +55,16 @@ Schwimmhalle mit Anschrift.
 
 Vorkommen: genau einmal. Norm DSV8: S. 8.
 
-| Nr. | Feld               | Datentyp | Pflicht | Werte | Bedeutung                       |
-| --: | ------------------ | -------- | ------- | ----- | ------------------------------- |
-|   1 | `nameSchwimmhalle` | Text     | ja      |       | Name der Schwimmhalle.          |
-|   2 | `strasse`          | Text     | –       |       | Straße.                         |
-|   3 | `plz`              | Text     | –       |       | Postleitzahl.                   |
-|   4 | `ort`              | Text     | ja      |       | Ort.                            |
-|   5 | `land`             | Text     | ja      |       | WA-Nationenkürzel, dreistellig. |
-|   6 | `telefon`          | Text     | –       |       | Telefonnummer.                  |
-|   7 | `fax`              | Text     | –       |       | Faxnummer.                      |
-|   8 | `email`            | Text     | –       |       | E-Mail-Adresse.                 |
+| Nr. | Feld               | Datentyp | Pflicht | Werte | Bedeutung                                                    |
+| --: | ------------------ | -------- | ------- | ----- | ------------------------------------------------------------ |
+|   1 | `nameSchwimmhalle` | Text     | ja      |       | Name der Schwimmhalle.                                       |
+|   2 | `strasse`          | Text     | –       |       | Straße.                                                      |
+|   3 | `plz`              | Text     | –       |       | Postleitzahl.                                                |
+|   4 | `ort`              | Text     | ja      |       | Ort.                                                         |
+|   5 | `land`             | Text     | ja      |       | WA-Nationenkürzel, dreistellig. Übliche Form: `GER, AUT, …`. |
+|   6 | `telefon`          | Text     | –       |       | Telefonnummer.                                               |
+|   7 | `fax`              | Text     | –       |       | Faxnummer.                                                   |
+|   8 | `email`            | Text     | –       |       | E-Mail-Adresse.                                              |
 
 ## AUSSCHREIBUNGIMNETZ
 
@@ -92,17 +92,17 @@ Ausrichter mit Ansprechperson.
 
 Vorkommen: genau einmal. Norm DSV8: S. 9, 27, 40.
 
-| Nr. | Feld                 | Datentyp | Pflicht | Werte | Bedeutung                            |
-| --: | -------------------- | -------- | ------- | ----- | ------------------------------------ |
-|   1 | `nameDesAusrichters` | Text     | ja      |       | Name des Ausrichters.                |
-|   2 | `name`               | Text     | ja      |       | Name und Vorname der Ansprechperson. |
-|   3 | `strasse`            | Text     | –       |       | Straße.                              |
-|   4 | `plz`                | Text     | –       |       | Postleitzahl.                        |
-|   5 | `ort`                | Text     | –       |       | Ort.                                 |
-|   6 | `land`               | Text     | –       |       | WA-Nationenkürzel, dreistellig.      |
-|   7 | `telefon`            | Text     | –       |       | Telefonnummer.                       |
-|   8 | `fax`                | Text     | –       |       | Faxnummer.                           |
-|   9 | `email`              | Text     | ja      |       | E-Mail-Adresse.                      |
+| Nr. | Feld                 | Datentyp | Pflicht | Werte | Bedeutung                                                    |
+| --: | -------------------- | -------- | ------- | ----- | ------------------------------------------------------------ |
+|   1 | `nameDesAusrichters` | Text     | ja      |       | Name des Ausrichters.                                        |
+|   2 | `name`               | Text     | ja      |       | Name und Vorname der Ansprechperson.                         |
+|   3 | `strasse`            | Text     | –       |       | Straße.                                                      |
+|   4 | `plz`                | Text     | –       |       | Postleitzahl.                                                |
+|   5 | `ort`                | Text     | –       |       | Ort.                                                         |
+|   6 | `land`               | Text     | –       |       | WA-Nationenkürzel, dreistellig. Übliche Form: `GER, AUT, …`. |
+|   7 | `telefon`            | Text     | –       |       | Telefonnummer.                                               |
+|   8 | `fax`                | Text     | –       |       | Faxnummer.                                                   |
+|   9 | `email`              | Text     | ja      |       | E-Mail-Adresse.                                              |
 
 ## MELDEADRESSE
 
@@ -110,16 +110,16 @@ Wohin die Meldungen gehen.
 
 Vorkommen: genau einmal. Norm DSV8: S. 9.
 
-| Nr. | Feld      | Datentyp | Pflicht | Werte | Bedeutung                                               |
-| --: | --------- | -------- | ------- | ----- | ------------------------------------------------------- |
-|   1 | `name`    | Text     | ja      |       | Name und Vorname der Person, die die Meldungen annimmt. |
-|   2 | `strasse` | Text     | –       |       | Straße.                                                 |
-|   3 | `plz`     | Text     | –       |       | Postleitzahl.                                           |
-|   4 | `ort`     | Text     | –       |       | Ort.                                                    |
-|   5 | `land`    | Text     | –       |       | WA-Nationenkürzel, dreistellig.                         |
-|   6 | `telefon` | Text     | –       |       | Telefonnummer.                                          |
-|   7 | `fax`     | Text     | –       |       | Faxnummer.                                              |
-|   8 | `email`   | Text     | ja      |       | E-Mail-Adresse.                                         |
+| Nr. | Feld      | Datentyp | Pflicht | Werte | Bedeutung                                                    |
+| --: | --------- | -------- | ------- | ----- | ------------------------------------------------------------ |
+|   1 | `name`    | Text     | ja      |       | Name und Vorname der Person, die die Meldungen annimmt.      |
+|   2 | `strasse` | Text     | –       |       | Straße.                                                      |
+|   3 | `plz`     | Text     | –       |       | Postleitzahl.                                                |
+|   4 | `ort`     | Text     | –       |       | Ort.                                                         |
+|   5 | `land`    | Text     | –       |       | WA-Nationenkürzel, dreistellig. Übliche Form: `GER, AUT, …`. |
+|   6 | `telefon` | Text     | –       |       | Telefonnummer.                                               |
+|   7 | `fax`     | Text     | –       |       | Faxnummer.                                                   |
+|   8 | `email`   | Text     | ja      |       | E-Mail-Adresse.                                              |
 
 ## MELDESCHLUSS
 
@@ -186,7 +186,7 @@ Vorkommen: mindestens einmal. Norm DSV8: S. 10.
 | Nr. | Feld                  | Datentyp         | Pflicht | Werte    | Bedeutung                                                                                |
 | --: | --------------------- | ---------------- | ------- | -------- | ---------------------------------------------------------------------------------------- |
 |   1 | `abschnittsnr`        | Zahl             | ja      | 0 bis 99 | Nummer des Abschnitts, maximal zweistellig.                                              |
-|   2 | `abschnittsdatum`     | Datum TT.MM.JJJJ | ja      |          | Datum, an dem der Abschnitt stattfindet.                                                 |
+|   2 | `abschnittsdatum`     | Datum TT.MM.JJJJ | ja      |          | Datum, an dem der Abschnitt stattfindet. Übliche Form: `01.01.1900..`.                   |
 |   3 | `einlass`             | Uhrzeit HH:MM    | –       |          | Uhrzeit des Einlasses.                                                                   |
 |   4 | `kampfrichtersitzung` | Uhrzeit HH:MM    | –       |          | Uhrzeit der Kampfrichtersitzung.                                                         |
 |   5 | `anfangszeit`         | Uhrzeit HH:MM    | ja      |          | Uhrzeit, zu der der Abschnitt beginnt.                                                   |
@@ -198,19 +198,19 @@ Ein Wettkampf.
 
 Vorkommen: mindestens einmal. Norm DSV8: S. 12, 29, 42.
 
-| Nr. | Feld                         | Datentyp                              | Pflicht | Werte                                                                   | Bedeutung                                                    |
-| --: | ---------------------------- | ------------------------------------- | ------- | ----------------------------------------------------------------------- | ------------------------------------------------------------ |
-|   1 | `wettkampfnr`                | Zahl                                  | ja      | 0 bis 999                                                               | Nummer des Wettkampfes, maximal dreistellig.                 |
-|   2 | `wettkampfart`               | [Wettkampfart](codes.md#wettkampfart) | ja      | `V`, `Z`, `F`, `E`, `A` ¹, `N` ¹                                        | Art des Wettkampfes.                                         |
-|   3 | `abschnittsnr`               | Zahl                                  | ja      | 0 bis 99                                                                | Nummer des Abschnitts.                                       |
-|   4 | `anzahlStarter`              | Zahl                                  | –       | 0 bis 65535                                                             | Anzahl der Starter; bei Staffeln die Zahl der Teilnehmenden. |
-|   5 | `einzelstrecke`              | Zahl                                  | ja      | 0 bis 25000                                                             | Strecke in Metern, 1 bis 25000, oder 0 für sonstige.         |
-|   6 | `technik`                    | [Technik](codes.md#technik)           | ja      | `F`, `R`, `B`, `S`, `L`, `X`                                            | Schwimmart.                                                  |
-|   7 | `ausuebung`                  | [Ausuebung](codes.md#ausuebung)       | ja      | `GL`, `BE`, `AR`, `ST`, `WE`, `GB`, `KB` (ab DSV8), `KR` (ab DSV8), `X` | Art der Ausübung.                                            |
-|   8 | `geschlecht`                 | [Geschlecht](codes.md#geschlecht)     | ja      | `M`, `W`, `D` (ab DSV8), `X`                                            | Geschlecht der Teilnehmenden.                                |
-|   9 | `zuordnungBestenliste`       | [Bestenliste](codes.md#bestenliste)   | ja      | `SW`, `EW`, `PA`, `MS`, `KG`, `XX`                                      | Zuordnung für Bestenlistenauswertungen.                      |
-|  10 | `qualifikationswettkampfnr`  | Zahl                                  | –       | 0 bis 999                                                               | Nummer des qualifizierenden Vor- oder Zwischenlaufs.         |
-|  11 | `qualifikationswettkampfart` | [Wettkampfart](codes.md#wettkampfart) | –       | `V`, `Z`, `F`, `E`                                                      | Art des qualifizierenden Wettkampfes.                        |
+| Nr. | Feld                         | Datentyp                              | Pflicht | Werte                                                                   | Bedeutung                                                                         |
+| --: | ---------------------------- | ------------------------------------- | ------- | ----------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+|   1 | `wettkampfnr`                | Zahl                                  | ja      | 0 bis 999                                                               | Nummer des Wettkampfes, maximal dreistellig.                                      |
+|   2 | `wettkampfart`               | [Wettkampfart](codes.md#wettkampfart) | ja      | `V`, `Z`, `F`, `E`, `A` ¹, `N` ¹                                        | Art des Wettkampfes.                                                              |
+|   3 | `abschnittsnr`               | Zahl                                  | ja      | 0 bis 99                                                                | Nummer des Abschnitts.                                                            |
+|   4 | `anzahlStarter`              | Zahl                                  | –       | 0 bis 65535                                                             | Anzahl der Starter; bei Staffeln die Zahl der Teilnehmenden. Übliche Form: `1..`. |
+|   5 | `einzelstrecke`              | Zahl                                  | ja      | 0 bis 25000                                                             | Strecke in Metern, 1 bis 25000, oder 0 für sonstige.                              |
+|   6 | `technik`                    | [Technik](codes.md#technik)           | ja      | `F`, `R`, `B`, `S`, `L`, `X`                                            | Schwimmart.                                                                       |
+|   7 | `ausuebung`                  | [Ausuebung](codes.md#ausuebung)       | ja      | `GL`, `BE`, `AR`, `ST`, `WE`, `GB`, `KB` (ab DSV8), `KR` (ab DSV8), `X` | Art der Ausübung.                                                                 |
+|   8 | `geschlecht`                 | [Geschlecht](codes.md#geschlecht)     | ja      | `M`, `W`, `D` (ab DSV8), `X`                                            | Geschlecht der Teilnehmenden.                                                     |
+|   9 | `zuordnungBestenliste`       | [Bestenliste](codes.md#bestenliste)   | ja      | `SW`, `EW`, `PA`, `MS`, `KG`, `XX`                                      | Zuordnung für Bestenlistenauswertungen.                                           |
+|  10 | `qualifikationswettkampfnr`  | Zahl                                  | –       | 0 bis 999                                                               | Nummer des qualifizierenden Vor- oder Zwischenlaufs.                              |
+|  11 | `qualifikationswettkampfart` | [Wettkampfart](codes.md#wettkampfart) | –       | `V`, `Z`, `F`, `E`                                                      | Art des qualifizierenden Wettkampfes.                                             |
 
 ## WERTUNG
 

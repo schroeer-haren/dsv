@@ -66,17 +66,17 @@ Ausrichter mit Ansprechperson.
 
 Vorkommen: genau einmal. Norm DSV8: S. 9, 27, 40.
 
-| Nr. | Feld                 | Datentyp | Pflicht | Werte | Bedeutung                            |
-| --: | -------------------- | -------- | ------- | ----- | ------------------------------------ |
-|   1 | `nameDesAusrichters` | Text     | ja      |       | Name des Ausrichters.                |
-|   2 | `name`               | Text     | ja      |       | Name und Vorname der Ansprechperson. |
-|   3 | `strasse`            | Text     | –       |       | Straße.                              |
-|   4 | `plz`                | Text     | –       |       | Postleitzahl.                        |
-|   5 | `ort`                | Text     | –       |       | Ort.                                 |
-|   6 | `land`               | Text     | –       |       | WA-Nationenkürzel, dreistellig.      |
-|   7 | `telefon`            | Text     | –       |       | Telefonnummer.                       |
-|   8 | `fax`                | Text     | –       |       | Faxnummer.                           |
-|   9 | `email`              | Text     | ja      |       | E-Mail-Adresse.                      |
+| Nr. | Feld                 | Datentyp | Pflicht | Werte | Bedeutung                                                    |
+| --: | -------------------- | -------- | ------- | ----- | ------------------------------------------------------------ |
+|   1 | `nameDesAusrichters` | Text     | ja      |       | Name des Ausrichters.                                        |
+|   2 | `name`               | Text     | ja      |       | Name und Vorname der Ansprechperson.                         |
+|   3 | `strasse`            | Text     | –       |       | Straße.                                                      |
+|   4 | `plz`                | Text     | –       |       | Postleitzahl.                                                |
+|   5 | `ort`                | Text     | –       |       | Ort.                                                         |
+|   6 | `land`               | Text     | –       |       | WA-Nationenkürzel, dreistellig. Übliche Form: `GER, AUT, …`. |
+|   7 | `telefon`            | Text     | –       |       | Telefonnummer.                                               |
+|   8 | `fax`                | Text     | –       |       | Faxnummer.                                                   |
+|   9 | `email`              | Text     | ja      |       | E-Mail-Adresse.                                              |
 
 ## ABSCHNITT
 
@@ -87,7 +87,7 @@ Vorkommen: mindestens einmal. Norm DSV8: S. 17, 27, 40.
 | Nr. | Feld              | Datentyp         | Pflicht | Werte    | Bedeutung                                                                        |
 | --: | ----------------- | ---------------- | ------- | -------- | -------------------------------------------------------------------------------- |
 |   1 | `abschnittsnr`    | Zahl             | ja      | 0 bis 99 | Nummer des Abschnitts, maximal zweistellig.                                      |
-|   2 | `abschnittsdatum` | Datum TT.MM.JJJJ | ja      |          | Datum, an dem der Abschnitt stattfindet.                                         |
+|   2 | `abschnittsdatum` | Datum TT.MM.JJJJ | ja      |          | Datum, an dem der Abschnitt stattfindet. Übliche Form: `01.01.1900..`.           |
 |   3 | `anfangszeit`     | Uhrzeit HH:MM    | ja      |          | Uhrzeit, zu der der Abschnitt beginnt.                                           |
 |   4 | `relativeAngabe`  | Code             | –       | `J`, `N` | J, wenn die Uhrzeit den Abstand zum vorherigen Abschnitt angibt. Leer heißt `N`. |
 
@@ -110,19 +110,19 @@ Ein Wettkampf.
 
 Vorkommen: mindestens einmal. Norm DSV8: S. 12, 29, 42.
 
-| Nr. | Feld                         | Datentyp                              | Pflicht | Werte                                                                   | Bedeutung                                                    |
-| --: | ---------------------------- | ------------------------------------- | ------- | ----------------------------------------------------------------------- | ------------------------------------------------------------ |
-|   1 | `wettkampfnr`                | Zahl                                  | ja      | 0 bis 999                                                               | Nummer des Wettkampfes, maximal dreistellig.                 |
-|   2 | `wettkampfart`               | [Wettkampfart](codes.md#wettkampfart) | ja      | `V`, `Z`, `F`, `E`, `A`, `N`                                            | Art des Wettkampfes.                                         |
-|   3 | `abschnittsnr`               | Zahl                                  | ja      | 0 bis 99                                                                | Nummer des Abschnitts.                                       |
-|   4 | `anzahlStarter`              | Zahl                                  | –       | 0 bis 65535                                                             | Anzahl der Starter; bei Staffeln die Zahl der Teilnehmenden. |
-|   5 | `einzelstrecke`              | Zahl                                  | ja      | 0 bis 25000                                                             | Strecke in Metern, 1 bis 25000, oder 0 für sonstige.         |
-|   6 | `technik`                    | [Technik](codes.md#technik)           | ja      | `F`, `R`, `B`, `S`, `L`, `X`                                            | Schwimmart.                                                  |
-|   7 | `ausuebung`                  | [Ausuebung](codes.md#ausuebung)       | ja      | `GL`, `BE`, `AR`, `ST`, `WE`, `GB`, `KB` (ab DSV8), `KR` (ab DSV8), `X` | Art der Ausübung.                                            |
-|   8 | `geschlecht`                 | [Geschlecht](codes.md#geschlecht)     | ja      | `M`, `W`, `D` (ab DSV8), `X`                                            | Geschlecht der Teilnehmenden.                                |
-|   9 | `zuordnungBestenliste`       | [Bestenliste](codes.md#bestenliste)   | ja      | `SW`, `EW`, `PA`, `MS`, `KG`, `XX`                                      | Zuordnung für Bestenlistenauswertungen.                      |
-|  10 | `qualifikationswettkampfnr`  | Zahl                                  | –       | 0 bis 999                                                               | Nummer des qualifizierenden Vor- oder Zwischenlaufs.         |
-|  11 | `qualifikationswettkampfart` | [Wettkampfart](codes.md#wettkampfart) | –       | `V`, `Z`, `F`, `E`                                                      | Art des qualifizierenden Wettkampfes.                        |
+| Nr. | Feld                         | Datentyp                              | Pflicht | Werte                                                                   | Bedeutung                                                                         |
+| --: | ---------------------------- | ------------------------------------- | ------- | ----------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+|   1 | `wettkampfnr`                | Zahl                                  | ja      | 0 bis 999                                                               | Nummer des Wettkampfes, maximal dreistellig.                                      |
+|   2 | `wettkampfart`               | [Wettkampfart](codes.md#wettkampfart) | ja      | `V`, `Z`, `F`, `E`, `A`, `N`                                            | Art des Wettkampfes.                                                              |
+|   3 | `abschnittsnr`               | Zahl                                  | ja      | 0 bis 99                                                                | Nummer des Abschnitts.                                                            |
+|   4 | `anzahlStarter`              | Zahl                                  | –       | 0 bis 65535                                                             | Anzahl der Starter; bei Staffeln die Zahl der Teilnehmenden. Übliche Form: `1..`. |
+|   5 | `einzelstrecke`              | Zahl                                  | ja      | 0 bis 25000                                                             | Strecke in Metern, 1 bis 25000, oder 0 für sonstige.                              |
+|   6 | `technik`                    | [Technik](codes.md#technik)           | ja      | `F`, `R`, `B`, `S`, `L`, `X`                                            | Schwimmart.                                                                       |
+|   7 | `ausuebung`                  | [Ausuebung](codes.md#ausuebung)       | ja      | `GL`, `BE`, `AR`, `ST`, `WE`, `GB`, `KB` (ab DSV8), `KR` (ab DSV8), `X` | Art der Ausübung.                                                                 |
+|   8 | `geschlecht`                 | [Geschlecht](codes.md#geschlecht)     | ja      | `M`, `W`, `D` (ab DSV8), `X`                                            | Geschlecht der Teilnehmenden.                                                     |
+|   9 | `zuordnungBestenliste`       | [Bestenliste](codes.md#bestenliste)   | ja      | `SW`, `EW`, `PA`, `MS`, `KG`, `XX`                                      | Zuordnung für Bestenlistenauswertungen.                                           |
+|  10 | `qualifikationswettkampfnr`  | Zahl                                  | –       | 0 bis 999                                                               | Nummer des qualifizierenden Vor- oder Zwischenlaufs.                              |
+|  11 | `qualifikationswettkampfart` | [Wettkampfart](codes.md#wettkampfart) | –       | `V`, `Z`, `F`, `E`                                                      | Art des qualifizierenden Wettkampfes.                                             |
 
 ## WERTUNG
 
@@ -147,12 +147,12 @@ Ein teilnehmender Verein.
 
 Vorkommen: genau einmal. Norm DSV8: S. 30, 43.
 
-| Nr. | Feld                   | Datentyp | Pflicht | Werte      | Bedeutung                                                                                     |
-| --: | ---------------------- | -------- | ------- | ---------- | --------------------------------------------------------------------------------------------- |
-|   1 | `vereinsbezeichnung`   | Text     | ja      |            | Name des Vereins.                                                                             |
-|   2 | `vereinskennzahl`      | Zahl     | ja      | 0 bis 9999 | Vierstellige Vereinskennzahl; 0 bei nicht dem DSV angehörenden Vereinen. Keine Angabe: `0`.   |
-|   3 | `landesschwimmverband` | Zahl     | ja      | 0 bis 99   | Kennzahl des Landesschwimmverbands; 0 bei ausländischen Vereinen, 99 bei Auswahlmannschaften. |
-|   4 | `nationenkuerzel`      | Text     | ja      |            | WA-Nationenkürzel, dreistellig.                                                               |
+| Nr. | Feld                   | Datentyp | Pflicht | Werte      | Bedeutung                                                                                                                  |
+| --: | ---------------------- | -------- | ------- | ---------- | -------------------------------------------------------------------------------------------------------------------------- |
+|   1 | `vereinsbezeichnung`   | Text     | ja      |            | Name des Vereins.                                                                                                          |
+|   2 | `vereinskennzahl`      | Zahl     | ja      | 0 bis 9999 | Vierstellige Vereinskennzahl; 0 bei nicht dem DSV angehörenden Vereinen. Keine Angabe: `0`. Übliche Form: `0, 0001..9999`. |
+|   3 | `landesschwimmverband` | Zahl     | ja      | 0 bis 99   | Kennzahl des Landesschwimmverbands; 0 bei ausländischen Vereinen, 99 bei Auswahlmannschaften. Übliche Form: `0..18, 99`.   |
+|   4 | `nationenkuerzel`      | Text     | ja      |            | WA-Nationenkürzel, dreistellig. Übliche Form: `GER, AUT, …`.                                                               |
 
 ## PERSON
 
@@ -160,17 +160,17 @@ Eine Person des Vereins.
 
 Vorkommen: beliebig oft. Norm DSV8: S. 32.
 
-| Nr. | Feld               | Datentyp                          | Pflicht | Werte         | Bedeutung                                          |
-| --: | ------------------ | --------------------------------- | ------- | ------------- | -------------------------------------------------- |
-|   1 | `name`             | Text                              | ja      |               | Name und Vorname.                                  |
-|   2 | `dsvId`            | Zahl                              | ja      |               | DSV-Identifikationsnummer. Keine Angabe: `0`.      |
-|   3 | `veranstaltungsId` | Zahl                              | ja      |               | Kennung der Person innerhalb dieser Veranstaltung. |
-|   4 | `geschlecht`       | [Geschlecht](codes.md#geschlecht) | ja      | `M`, `W`, `D` | Geschlecht.                                        |
-|   5 | `jahrgang`         | Zahl                              | ja      | 1000 bis 9999 | Geburtsjahrgang, vierstellig.                      |
-|   6 | `altersklasse`     | Zahl                              | –       | 0 bis 65535   | Altersklasse; die Norm beschreibt das Feld nicht.  |
-|   7 | `nationalitaet1`   | Text                              | –       |               | Erste Staatsangehörigkeit, WA-Nationenkürzel.      |
-|   8 | `nationalitaet2`   | Text                              | –       |               | Zweite Staatsangehörigkeit, WA-Nationenkürzel.     |
-|   9 | `nationalitaet3`   | Text                              | –       |               | Dritte Staatsangehörigkeit, WA-Nationenkürzel.     |
+| Nr. | Feld               | Datentyp                          | Pflicht | Werte         | Bedeutung                                                                        |
+| --: | ------------------ | --------------------------------- | ------- | ------------- | -------------------------------------------------------------------------------- |
+|   1 | `name`             | Text                              | ja      |               | Name und Vorname.                                                                |
+|   2 | `dsvId`            | Zahl                              | ja      |               | DSV-Identifikationsnummer. Keine Angabe: `0`. Übliche Form: `0, 100000..999999`. |
+|   3 | `veranstaltungsId` | Zahl                              | ja      |               | Kennung der Person innerhalb dieser Veranstaltung.                               |
+|   4 | `geschlecht`       | [Geschlecht](codes.md#geschlecht) | ja      | `M`, `W`, `D` | Geschlecht.                                                                      |
+|   5 | `jahrgang`         | Zahl                              | ja      | 1000 bis 9999 | Geburtsjahrgang, vierstellig.                                                    |
+|   6 | `altersklasse`     | Zahl                              | –       | 0 bis 65535   | Altersklasse; die Norm beschreibt das Feld nicht.                                |
+|   7 | `nationalitaet1`   | Text                              | –       |               | Erste Staatsangehörigkeit, WA-Nationenkürzel. Übliche Form: `GER, AUT, …`.       |
+|   8 | `nationalitaet2`   | Text                              | –       |               | Zweite Staatsangehörigkeit, WA-Nationenkürzel. Übliche Form: `GER, AUT, …`.      |
+|   9 | `nationalitaet3`   | Text                              | –       |               | Dritte Staatsangehörigkeit, WA-Nationenkürzel. Übliche Form: `GER, AUT, …`.      |
 
 ## PERSONENERGEBNIS
 
@@ -238,20 +238,20 @@ Ein Mitglied einer Staffel.
 
 Vorkommen: beliebig oft. Norm DSV8: S. 35, 48.
 
-| Nr. | Feld                      | Datentyp                              | Pflicht | Werte                        | Bedeutung                                                  |
-| --: | ------------------------- | ------------------------------------- | ------- | ---------------------------- | ---------------------------------------------------------- |
-|   1 | `veranstaltungsIdStaffel` | Zahl                                  | ja      |                              | Kennung der Staffel, definiert in STERGEBNIS.              |
-|   2 | `wettkampfnr`             | Zahl                                  | ja      | 0 bis 999                    | Nummer des Wettkampfes.                                    |
-|   3 | `wettkampfart`            | [Wettkampfart](codes.md#wettkampfart) | ja      | `V`, `Z`, `F`, `E`, `A`, `N` | Art des Wettkampfes.                                       |
-|   4 | `name`                    | Text                                  | ja      |                              | Name und Vorname.                                          |
-|   5 | `dsvId`                   | Zahl                                  | ja      |                              | Sechsstellige DSV-ID; 0 wenn unbekannt. Keine Angabe: `0`. |
-|   6 | `startnummer`             | Zahl                                  | ja      | 0 bis 255                    | Startnummer innerhalb der Staffel.                         |
-|   7 | `geschlecht`              | [Geschlecht](codes.md#geschlecht)     | ja      | `M`, `W`, `D`                | Geschlecht der Person.                                     |
-|   8 | `jahrgang`                | Zahl                                  | ja      | 1000 bis 9999                | Vierstelliger Jahrgang.                                    |
-|   9 | `altersklasse`            | Zahl                                  | –       | 0 bis 65535                  | Altersklasse; die Norm beschreibt das Feld nicht.          |
-|  10 | `nationalitaet1`          | Text                                  | –       |                              | WA-Nationenkürzel.                                         |
-|  11 | `nationalitaet2`          | Text                                  | –       |                              | Zweite Staatsangehörigkeit.                                |
-|  12 | `nationalitaet3`          | Text                                  | –       |                              | Dritte Staatsangehörigkeit.                                |
+| Nr. | Feld                      | Datentyp                              | Pflicht | Werte                        | Bedeutung                                                                                     |
+| --: | ------------------------- | ------------------------------------- | ------- | ---------------------------- | --------------------------------------------------------------------------------------------- |
+|   1 | `veranstaltungsIdStaffel` | Zahl                                  | ja      |                              | Kennung der Staffel, definiert in STERGEBNIS.                                                 |
+|   2 | `wettkampfnr`             | Zahl                                  | ja      | 0 bis 999                    | Nummer des Wettkampfes.                                                                       |
+|   3 | `wettkampfart`            | [Wettkampfart](codes.md#wettkampfart) | ja      | `V`, `Z`, `F`, `E`, `A`, `N` | Art des Wettkampfes.                                                                          |
+|   4 | `name`                    | Text                                  | ja      |                              | Name und Vorname.                                                                             |
+|   5 | `dsvId`                   | Zahl                                  | ja      |                              | Sechsstellige DSV-ID; 0 wenn unbekannt. Keine Angabe: `0`. Übliche Form: `0, 100000..999999`. |
+|   6 | `startnummer`             | Zahl                                  | ja      | 0 bis 255                    | Startnummer innerhalb der Staffel.                                                            |
+|   7 | `geschlecht`              | [Geschlecht](codes.md#geschlecht)     | ja      | `M`, `W`, `D`                | Geschlecht der Person.                                                                        |
+|   8 | `jahrgang`                | Zahl                                  | ja      | 1000 bis 9999                | Vierstelliger Jahrgang.                                                                       |
+|   9 | `altersklasse`            | Zahl                                  | –       | 0 bis 65535                  | Altersklasse; die Norm beschreibt das Feld nicht.                                             |
+|  10 | `nationalitaet1`          | Text                                  | –       |                              | WA-Nationenkürzel. Übliche Form: `GER, AUT, …`.                                               |
+|  11 | `nationalitaet2`          | Text                                  | –       |                              | Zweite Staatsangehörigkeit. Übliche Form: `GER, AUT, …`.                                      |
+|  12 | `nationalitaet3`          | Text                                  | –       |                              | Dritte Staatsangehörigkeit. Übliche Form: `GER, AUT, …`.                                      |
 
 ## STAFFELERGEBNIS
 
