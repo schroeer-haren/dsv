@@ -121,8 +121,9 @@ jobs:
         run: |
           name="wasm-bindgen-$WASM_BINDGEN-x86_64-unknown-linux-musl"
           url="https://github.com/wasm-bindgen/wasm-bindgen/releases/download/$WASM_BINDGEN/$name.tar.gz"
-          curl -fsSLO "$url" && curl -fsSL "$url.sha256sum" -o summe
-          sha256sum -c summe
+          curl -fsSLO "$url"
+          # In der Prüfsummendatei steht der Pfad von der Baumaschine.
+          echo "$(curl -fsSL "$url.sha256sum" | cut -d' ' -f1)  $name.tar.gz" | sha256sum -c
           tar xzf "$name.tar.gz" && echo "$PWD/$name" >> "$GITHUB_PATH"
       - run: npm --prefix npm run wasm
       - run: npm --prefix npm run build
