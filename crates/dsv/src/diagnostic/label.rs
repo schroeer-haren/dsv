@@ -43,6 +43,7 @@ pub(super) fn field(name: &str) -> &str {
         "land" => "Land",
         "landesschwimmverband" => "Landesschwimmverband",
         "lastschrift" => "Lastschrift",
+        "listart" => "Listenart",
         "maximalJgAk" => "Obere Grenze der Wertungsklasse",
         "meldegeldTyp" => "Art des Meldegelds",
         "meldezeit" => "Meldezeit",
