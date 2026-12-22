@@ -68,7 +68,7 @@ um. A gewinnt, wenn
 - der Editor Felder der Zeilentypen vorschlägt.
 
 Verfehlt A einen dieser Punkte, wird es B. In beiden Fällen schreibt ein einmaliges
-Skript das geprüfte Schema aus 1.1.0 um; **niemand tippt die Felder ab**.
+Skript das geprüfte Schema aus 1.2.0 um; **niemand tippt die Felder ab**.
 
 **Ergebnis aus Paket 1: Es bleibt bei A.** Drei Punkte haben sich dabei geändert:
 
@@ -133,7 +133,7 @@ crates/
   dsv-bridge/               JSON hinein, JSON heraus; für beide Hüllen
   dsv-node/                 napi-rs-Hülle
   dsv-wasm/                 wasm-bindgen-Hülle
-  xtask/                    TypeScript-Typen und Formatreferenz erzeugen, Vergleich mit 1.1.0, Adapter für das Prüfprogramm
+  xtask/                    TypeScript-Typen und Formatreferenz erzeugen, Vergleich mit 1.2.0, Adapter für das Prüfprogramm
 npm/
   shared/                   gemeinsamer TypeScript-Code: Schnittstelle, Werttypen, Fehler; generated/
   dsv/                      Paket @schroeer-haren/dsv (Node.js)
@@ -187,7 +187,7 @@ sich gar nicht erst schreiben. Die CI prüft es mit `cargo check` für ein Ziel 
 Abhängigkeiten des Kerns: `miniz_oxide` (Deflate, Merkmal `zip`, voreingestellt)
 und `unicode-normalization` (Umlaute und Akzente im Dateinamen). Auf Wunsch
 `serde` (Merkmal `serde`, von den Hüllen benutzt). Den ZIP-Rahmen schreibt die
-Bibliothek wie in 1.1.0 selbst.
+Bibliothek wie in 1.2.0 selbst.
 
 ### 3.2 Einbinden in Rust
 
@@ -237,7 +237,7 @@ bietet es erst für einen vorhandenen Crate an.
 - `release.yml` heißt auf allen Zweigen gleich, weil die Verknüpfung bei npm am
   Dateinamen hängt.
 - **Vergleichsmaßstab ist das veröffentlichte Paket**, als Entwicklungsabhängigkeit
-  `"dsv-1": "npm:@schroeer-haren/dsv@1.1.0"`. Es kann nicht versehentlich
+  `"dsv-1": "npm:@schroeer-haren/dsv@1.2.0"`. Es kann nicht versehentlich
   mitgeändert werden.
 - npm-Marken: `latest` bleibt bis 2.0.0 auf 1.x, Vorversionen erscheinen unter
   `beta`. Danach erscheinen Korrekturen an 1.x unter `v1`.
@@ -417,6 +417,7 @@ pub struct Loss {
     pub field: Option<String>,    // "endzeit"; fehlt, wenn die ganze Zeile entfiel
     pub value: String,            // "1:O2,45" oder der Text der Zeile
     pub path: Option<String>,     // wo der Wert im Modell stünde
+    pub further: Option<u32>,     // Sammeleintrag: so viele weitere sind nicht aufgeführt
 }
 ```
 
@@ -427,7 +428,7 @@ Eingetragen wird:
   (Endzeit, DSV-ID, Vereinskennzahl, Platz);
 - jede Zeile ohne Platz im Modell: unbekanntes Element, unlesbare Nummer,
   widersprüchliche Wiederholung;
-- überzählige Felder mit Inhalt.
+- überzählige Felder mit Inhalt, auch in `FORMAT` und `DATEIENDE`.
 
 Nicht eingetragen wird, was `write` ohnehin erkennt oder was nichts aussagt:
 unbekannte Codes (sie stehen im Modell), leere Pflichttexte, Kommentare, Leerzeichen.
@@ -778,7 +779,7 @@ Option, die das abschaltet.
 
 ```rust
 pub struct Diagnostic {
-    pub code: Code,                 // stabil: "missing-required-field"
+    pub code: DiagnosticCode,       // stabil: "missing-required-field"
     pub severity: Severity,         // Error, Warning, Info
     pub data_lost: bool,            // gehört zu einem Eintrag in `losses`
     pub line: Option<u32>,          // beim Lesen: Zeile, ab 1
@@ -814,7 +815,18 @@ pub struct Diagnostic {
 - **Grenze gegen feindliche Dateien:** höchstens 1000 Befunde **je Stufe** und 1000
   Verluste, dazu ein `too-many-diagnostics` mit den Gesamtzahlen. Weil jede Stufe
   ihren eigenen Platz hat, können tausend Warnungen keinen Fehler verdrängen:
-  `has_errors` und `is_complete` bleiben richtig.
+  `has_errors` und `is_complete` bleiben richtig. Sind es mehr Verluste, nennt ein letzter
+  Eintrag in `losses` die Zahl der übrigen; wer nur die einzelnen abarbeitet, kann noch nicht
+  schreiben.
+- **Die Laufzeit wächst mit der Größe, nicht mit ihrem Quadrat.** Wo eine Zeile zu einer
+  früheren gehört, hilft ein Verzeichnis statt einer Suche. Ein Test vergleicht die Dauer für
+  einfache und vierfache Zeilenzahl.
+- **`write` erzeugt nichts, was der eigene Leser als Widerspruch verwürfe:** Doppelte Meter,
+  doppelte Stellen in einer Staffel und Stellen außerhalb von 1 bis zur Zahl der Teilnehmenden
+  sind Fehler.
+- **Ein Platz ohne Zeit und ohne Grund** ist beim Schreiben ein Fehler: Geschrieben ergäbe er
+  `00:00:00,00`, eine gültige Falschangabe. Fehlt umgekehrt der Platz ohne Grund, ist das eine
+  Warnung; echte Dateien enthalten das neunmal.
 
 | Code                                                                                  | Lesen    | Schreiben |
 | ------------------------------------------------------------------------------------- | -------- | --------- |
@@ -829,6 +841,7 @@ pub struct Diagnostic {
 | `start-type-mismatch`, `implausible-value`                                            | warning  | error     |
 | `unknown-verein`, `incomplete-relay`                                                  | warning  | warning   |
 | `conditional-field-required`                                                          | warning¹ | warning¹  |
+| `unexpected-line-ending`                                                              | error    | –         |
 | `element-order-violation`, `unterminated-field-list`, `unexpected-field-count`        | warning  | –         |
 | `unexpected-bom`, `replacement-character`, `conflicting-rows`, `too-many-diagnostics` | warning  | –         |
 | `forbidden-character`, `invalid-input`, `unknown-field`                               | –        | error     |
@@ -1053,10 +1066,11 @@ std::fs::write(&gepackt.name, &gepackt.bytes)?;
 Ausschreibung setzt man `abschnitte` und `wettkaempfe` selbst:
 
 ```rust
-Wettkampf::new(12, Strecke::staffel(4, 50), Technik::Freistil, Geschlecht::Weiblich).abschnitt(2)
+Wettkampf::new(12, Wettkampfart::Entscheidung, 2, Strecke::staffel(4, 50), Technik::Freistil, Geschlecht::Weiblich)
 ```
 
-Vorgaben sind hier Entscheidung, ganze Lage, Abschnitt 1.
+Vorgegeben ist nur die ganze Lage. Art und Abschnitt, in der Ergebnisliste auch die
+Bestenliste, sind anzugeben: Ein stiller Vorgabewert wäre eine gültige Falschangabe.
 
 ### 8.3 Jemanden nachmelden
 
@@ -1643,7 +1657,9 @@ pub fn read(data: &[u8], options: &str) -> String { dsv_bridge::read(data, optio
   gemeinsame TypeScript-Code geht die Eingabe deshalb einmal durch und weist `NaN`,
   `Infinity`, `BigInt`, `Date`, `Map`, `Set`, Funktionen, Lücken in Listen, Kreisbezüge
   und einzelne Surrogate ab: `invalid-input` mit `path`, alle Stellen auf einmal.
-- **Danach prüft `serde`** Feldnamen und Typen; auch diese Befunde tragen einen `path`. Den
+- **Danach prüft `serde`** Feldnamen und Typen. Eine Liste, wo ein Objekt stehen muss, weist die
+  Brücke vorher ab; `serde` nähme sie als Struktur an. Welche Felder Listen sind, steht in
+  `dsv-bridge/src/json_path.rs` und wächst mit jedem Modell; auch diese Befunde tragen einen `path`. Den
   Pfad ermittelt die Brücke selbst aus der Fehlerstelle im JSON-Text. Der fertige Crate dafür,
   `serde_path_to_error`, machte ein Sechstel des nativen Codes aus.
 - **Typen**: Die von napi-rs und wasm-bindgen erzeugten Deklarationen bleiben
@@ -1804,7 +1820,7 @@ npm trust github @schroeer-haren/dsv-web --file release.yml --repo schroeer-hare
 Danach muss innerhalb von zwei Tagen eine Vorversion über GitHub Actions
 erscheinen. Den Platzhalter (leeres Paket mit README) erzeugt ein `xtask`. Bei
 `@schroeer-haren/dsv` ist nur nachzusehen, dass die bestehende Verknüpfung
-`npm publish` erlaubt; das Release 1.1.0 lief darüber.
+`npm publish` erlaubt; die Releases 1.1.0 und 1.2.0 liefen darüber.
 
 Müsste nach 11.3 doch aufgeteilt werden, laufen dieselben zwei Befehle in einer
 Schleife über acht weitere Namen: ein Skript statt acht Rundgänge auf npmjs.com.
@@ -1825,7 +1841,7 @@ Schleife über acht weitere Namen: ein Skript statt acht Rundgänge auf npmjs.co
 
 ## 12. Nachweis: Gleichheit, Norm, Robustheit, Leistung
 
-**Gleichheit mit 1.1.0.** `cargo xtask compare` liest jede Datei aus `fixtures/`
+**Gleichheit mit 1.2.0.** `cargo xtask compare` liest jede Datei aus `fixtures/`
 und zusätzlich aus dem Schema erzeugte Dateien mit beiden Fassungen. Beide Seiten
 schreiben eine neutrale JSON-Form, verglichen wird Wert für Wert:
 
@@ -1844,7 +1860,7 @@ beim Lesen, zwei Personen bei widersprüchlicher Kennung, DSV6 und fehlendes `FO
 als Fehler statt als Befund `fatal`, umbenannte Codes, Zeilenende immer CRLF, DSV8-Felder
 in DSV7 als Fehler statt still weggelassen.
 
-**Übereinstimmung mit der Norm.** Der Vergleich mit 1.1.0 fände einen Lesefehler
+**Übereinstimmung mit der Norm.** Der Vergleich mit 1.2.0 fände einen Lesefehler
 nicht, den beide teilen. Deshalb zum Schluss eine eigene Prüfung gegen DSV7 und
 DSV8:
 
@@ -1879,7 +1895,7 @@ Clippy im Kern.
 
 **Leistung.** Gemessen werden Zeit und Speicher an der größten echten Datei und an
 50 MB, jeweils Kern allein, Hülle ohne `JSON.parse` und ganzer Aufruf, in Node.js
-und im Browser, gegen 1.1.0. Zugesagt wird nur: Der ganze Aufruf in Node.js ist bei
+und im Browser, gegen 1.2.0. Zugesagt wird nur: Der ganze Aufruf in Node.js ist bei
 echten Dateien nicht langsamer als 1.x. Eine Zahl kommt erst nach der Messung in die
 README.
 
@@ -1896,7 +1912,7 @@ P6. P2 und P3 berühren verschiedene Dateien:
 | Paket | Ändert                                                                                                                 | Benutzt, ohne es zu ändern               |
 | ----- | ---------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
 | P2    | `schema/codes.rs`, neue Dateien in `schema/`, `list_def` in `schema/list.rs`, `tooling.rs`, `crates/xtask/src/main.rs` | `FieldType`, alle Werttypen aus `value/` |
-| P3    | `document/`, `value/`, `fuzz/`, `npm/shared/src/values.ts` und `DsvDocument` in `api.ts`                               | `FieldType`, `list_def`                  |
+| P3    | `document/`, `value/`, `fuzz/`, `npm/shared/src/values.ts` und `DsvDocument` in `api.ts` und `dsv-bridge`              | `FieldType`, `list_def`                  |
 
 `schema/field.rs`, `schema/macros.rs` und die Signaturen in `value/` sind die Naht. Wer dort
 etwas ändern muss, stimmt es ab. Einen neuen Datentyp legt P3 in `value/` an. P7 kann beginnen, sobald P5 oder P6 ein Modell liefert. Der Umfang ist relativ zu
@@ -1905,14 +1921,23 @@ verstehen: klein (S), mittel (M), groß (L).
 | Paket                                        | Umfang | Inhalt                                                                                                                                                                                                                                                                             | Fertig, wenn                                                                                                                                                                          |
 | -------------------------------------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **P1 Senkrechter Schnitt**                   | L      | Zuerst die Beispiele aus Abschnitt 8 und 9 als Tests in beiden Sprachen, die noch fehlschlagen dürfen. Dann ein schmaler Weg durch alle Schichten: eine echte Wettkampfergebnisliste und eine synthetische Vereinsergebnisliste vom Lesen bis zum TypeScript-Typ; Workspace und CI | Jede Zeile in Abschnitt 13.1 ist gemessen und entschieden; das Ergebnis steht in diesem Dokument                                                                                      |
-| **P2 Schema**                                | M      | Alle Elemente und Codes aus 1.1.0 übertragen, Formatreferenz                                                                                                                                                                                                                       | Feld für Feld gleich 1.1.0; erneutes Erzeugen ändert nichts                                                                                                                           |
+| **P2 Schema**                                | M      | Alle Elemente und Codes aus 1.2.0 übertragen, Formatreferenz                                                                                                                                                                                                                       | Feld für Feld gleich 1.2.0; erneutes Erzeugen ändert nichts                                                                                                                           |
 | **P3 Dokument und Werttypen**                | M      | Lexer, `Document`, `set_field(s)`, `Zeit`, `Datum`, `Uhrzeit`, `Betrag`, `Wertungsklasse`                                                                                                                                                                                          | Alle Fixtures bytegleich; Änderungen treffen nur ihr Feld; eine Stunde Fuzzing ohne Fund                                                                                              |
-| **P4 Befunde und Verluste**                  | M      | Feldprüfungen, Codes, Texte de/en, `losses`, Grenzen                                                                                                                                                                                                                               | Befunde gleich 1.1.0 über alle Fixtures; jedes verfälschte Feld ergibt einen Verlust oder einen Fehler                                                                                |
+| **P4 Befunde und Verluste**                  | M      | Feldprüfungen, Codes, Texte de/en, `losses`, Grenzen                                                                                                                                                                                                                               | Befunde gleich 1.2.0 über alle Fixtures; jedes verfälschte Feld ergibt einen Verlust oder einen Fehler                                                                                |
 | **P5 Vereinsmeldeliste**                     | L      | Modell, Lesen, Schreiben, Bezugsregeln, Setzer, Dateiname, ZIP                                                                                                                                                                                                                     | Testfälle zu `build…`, `check…`, Dateiname und ZIP übertragen; Bytes gleich `buildVereinsmeldeliste`; Beispiele 8.2 und 8.3 grün                                                      |
-| **P6 Ausschreibung, Ergebnisse, Umwandlung** | L      | Beide Modelle, `index`, `fuer_verein`, `neue_meldung`, `convert`                                                                                                                                                                                                                   | Werte aller echten DSV7-Dateien gleich 1.1.0; Rundreise je Listenart; beim Wechsel der Art und der Version wird jede verlorene Angabe gemeldet; Beispiele 8.1, 8.4 und 8.7 grün       |
+| **P6 Ausschreibung, Ergebnisse, Umwandlung** | L      | Beide Modelle, `index`, `fuer_verein`, `neue_meldung`, `convert`                                                                                                                                                                                                                   | Werte aller echten DSV7-Dateien gleich 1.2.0; Rundreise je Listenart; beim Wechsel der Art und der Version wird jede verlorene Angabe gemeldet; Beispiele 8.1, 8.4 und 8.7 grün       |
 | **P7 Node.js und erste Vorversion**          | L      | Brücke, native Hülle, Eingabeprüfung, `Input<T>`, ESM und CommonJS, volle Matrix, `release.yml`, Migration                                                                                                                                                                         | Beispiele aus Abschnitt 9 grün; jedes Feld trägt Doku; `compare` ohne ungelistete Abweichung; Tarball besteht auf allen acht Systemen; `2.0.0-beta.1` veröffentlicht, `v2` auf `main` |
 | **P8 Browser**                               | M      | wasm-Hülle, `init`, Paket `dsv-web`, Beispiel mit Vite und React                                                                                                                                                                                                                   | Gemeinsame Testreihe grün in drei Browsern ohne COOP und COEP; Beispiel läuft ohne Bundler-Einstellungen; CSP-Fall geprüft; Größengrenzen eingehalten; Vorversion veröffentlicht      |
-| **P9 Abnahme und 2.0.0**                     | M      | Normprüfung aus Abschnitt 12, langes Fuzzing, Umstellung von SwimDesk auf die Vorversion                                                                                                                                                                                           | `docs/conformance.md` vollständig; dessen Dateien gleichen denen aus 1.1.0; keine offenen Fehler; 2.0.0 als `latest`                                                                  |
+| **P9 Abnahme und 2.0.0**                     | M      | Normprüfung aus Abschnitt 12, langes Fuzzing, Umstellung von SwimDesk auf die Vorversion                                                                                                                                                                                           | `docs/conformance.md` vollständig; dessen Dateien gleichen denen aus 1.2.0; keine offenen Fehler; 2.0.0 als `latest`                                                                  |
+
+Aus der Prüfung von Paket 1 kommt hinzu:
+
+- **P7:** `read`, `check` und `write` weisen falsche Eingabetypen als `invalid-input` ab, etwa
+  `null`; `ArrayBuffer` wird angenommen. Heute endet beides als `internal`. `Diagnostic` und
+  `DsvErrorCode` entstehen aus Rust, und eine gemeinsame Wertetabelle prüft, was es in beiden
+  Sprachen gibt (`umfasst`, `gueltigeZeit`, `Zeit`).
+- **P8:** Nach einem Absturz des WebAssembly legt die Hülle vor dem nächsten Aufruf eine neue
+  Instanz an, wie in Abschnitt 10 zugesagt.
 
 Die übertragenen Tests aus 1.x stehen in einer Liste (Datei, Fall, neuer Ort oder Grund
 des Wegfalls), die mit P5 bis P7 abgearbeitet wird.
@@ -1921,7 +1946,9 @@ des Wegfalls), die mit P5 bis P7 abgearbeitet wird.
 
 Jede Annahme, auf der der Entwurf ruht, hatte eine Messung und eine vorher festgelegte
 Folge. Gemessen wurde auf GitHub-Runnern (`ubuntu-24.04`, x64, Node.js 26) mit der größten
-echten Datei (915 KB, 1.118 Personen), als Median aus 50 Läufen nach dem Aufwärmen.
+echten Datei (915 KB, 1.118 Personen), als Median aus 50 Läufen nach dem Aufwärmen, gegen das
+damals aktuelle 1.1.0. Seither vergleicht `messen.yml` gegen 1.2.0. Die Vergleiche mit
+`#[napi(object)]` und TOML waren einmalige Messungen; ihr Code ist nicht im Repository.
 
 | Frage                            | Gut, wenn                                                                                                                                                            | Gemessen                                                                                                                                                                                                                                     | Entscheidung                                                                    |
 | -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
