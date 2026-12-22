@@ -1,0 +1,23 @@
+[package]
+name = "dsv-node"
+description = "Node.js-Hülle der DSV-Bibliothek"
+publish = false
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+dsv-bridge.workspace = true
+napi = { version = "3.18", default-features = false, features = ["napi8"] }
+napi-derive = "3.9"
+
+[build-dependencies]
+napi-build = "2.8"
+
+[lints]
+workspace = true
