@@ -11,20 +11,30 @@ mod json_path;
 use std::collections::BTreeMap;
 
 use dsv::{
-    Diagnostic, Document, EditError, Ergebnisliste, FieldEdit, Language, LineKind, Model,
-    ReadError, Reading, Version, WriteError, WriteOptions,
+    Diagnostic, Document, EditError, Ergebnisliste, FieldEdit, Language, LineKind, Liste, Model,
+    PackError, PackedFile, ReadError, ReadOptions, Reading, Vereinsmeldeliste, Version, WriteError,
+    WriteOptions,
 };
 use serde::{Deserialize, Serialize};
 
-/// Liest eine Datei. `options`: `{ expect?, language? }`.
+/// Liest eine Datei. `options`: `{ expect?, language?, maxUnpackedBytes? }`.
 #[must_use]
 pub fn read(data: &[u8], options: &str) -> String {
     respond(|| {
-        let ReadInput { expect, language } = parse("options", options)?;
+        let ReadInput { expect, language, max_unpacked_bytes } = parse("options", options)?;
         let language = language.into();
+        let mut options = ReadOptions::new();
+        if let Some(bytes) = max_unpacked_bytes {
+            options = options.max_unpacked_bytes(bytes);
+        }
         match expect {
-            None => reading(dsv::read(data), language),
-            Some(Expect::Ergebnisliste) => reading(dsv::read_as::<Ergebnisliste>(data), language),
+            None => reading(options.read(data), language),
+            Some(Expect::Vereinsmeldeliste) => {
+                reading(options.read_as::<Vereinsmeldeliste>(data), language)
+            }
+            Some(Expect::Ergebnisliste) => {
+                reading(options.read_as::<Ergebnisliste>(data), language)
+            }
         }
     })
 }
@@ -57,6 +67,16 @@ pub fn write(liste: &str, options: &str) -> String {
             text: file.text(),
             diagnostics: Entry::list(file.diagnostics(), language),
         }))
+    })
+}
+
+/// Packt eine geschriebene DSV8-Datei. Der Inhalt steht als Base64 in der Antwort, weil sie
+/// JSON ist.
+#[must_use]
+pub fn pack(name: &str, text: &str) -> String {
+    respond(|| {
+        let PackedFile { name, bytes, .. } = PackedFile::new(name, text).map_err(Failure::pack)?;
+        Ok(ok(&PackedOutput { name, base64: base64(&bytes) }))
     })
 }
 
@@ -104,10 +124,12 @@ struct ReadInput {
     expect: Option<Expect>,
     #[serde(default)]
     language: LanguageInput,
+    max_unpacked_bytes: Option<usize>,
 }
 
 #[derive(Deserialize)]
 enum Expect {
+    Vereinsmeldeliste,
     Ergebnisliste,
 }
 
@@ -172,6 +194,12 @@ struct FileOutput<'a> {
     name: &'a str,
     text: &'a str,
     diagnostics: Vec<Entry>,
+}
+
+#[derive(Serialize)]
+struct PackedOutput {
+    name: String,
+    base64: String,
 }
 
 /// Ein Befund mit seinem Text in der gewünschten Sprache.
@@ -295,6 +323,10 @@ impl Failure {
         Self { code: error.code(), message: error.to_string(), diagnostics: Vec::new() }
     }
 
+    fn pack(error: PackError) -> Self {
+        Self { code: error.code(), message: error.to_string(), diagnostics: Vec::new() }
+    }
+
     fn write(error: &WriteError, language: Language) -> Self {
         let entries = Entry::list(error.diagnostics(), language);
         Self {
@@ -319,12 +351,41 @@ impl Failure {
 }
 
 /// Liest ein Modell. Eine Liste, wo ein Objekt stehen muss, weist es ab.
-fn model(json: &str) -> Result<Ergebnisliste, Failure> {
+fn model(json: &str) -> Result<Liste, Failure> {
     if let Some(path) = json_path::misplaced_list(json) {
         let path = if path.is_empty() { "liste" } else { &path };
         return Err(Failure::input(path, "expected an object, found a list"));
     }
-    parse("liste", json)
+    // Zuerst nur die Art: Sie entscheidet, welche Felder es geben darf.
+    let Head { listenart } = parse("liste", json)?;
+    match listenart.as_deref() {
+        Some("Vereinsmeldeliste") => parse("liste", json).map(Liste::Vereinsmeldeliste),
+        Some("Wettkampfergebnisliste" | "Vereinsergebnisliste") => {
+            parse("liste", json).map(Liste::Ergebnisliste)
+        }
+        _ => Err(Failure::input("listenart", "expected the name of a list")),
+    }
+}
+
+/// Was ein Modell über sich selbst sagt; alles andere bleibt hier außer Acht.
+#[derive(Deserialize)]
+struct Head {
+    listenart: Option<String>,
+}
+
+fn base64(bytes: &[u8]) -> String {
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        // Drei Bytes ergeben vier Zeichen zu je sechs Bit; fehlende Bytes ein `=`.
+        let bits = (0..3).fold(0, |bits, i| bits << 8 | chunk.get(i).copied().map_or(0, u32::from));
+        for position in 0..4 {
+            let index = (bits >> (18 - 6 * position)) & 63;
+            let digit = ALPHABET.get(index as usize).copied().map_or('=', char::from);
+            out.push(if position > chunk.len() { '=' } else { digit });
+        }
+    }
+    out
 }
 
 /// Liest eine Eingabe; ein Fehler nennt die Stelle, etwa `personen[3].jahrgang`.
@@ -392,6 +453,40 @@ mod tests {
         let antwort = json(&read(b"", r#"{"language":"de"}"#));
         assert_eq!(antwort["error"]["message"], "Die Datei ist leer.");
         assert_eq!(json(&write("{}", r#"{"version":6}"#))["error"]["code"], "invalid-input");
+    }
+
+    #[test]
+    fn packen_und_wieder_lesen() {
+        for (bytes, text) in [
+            (&b""[..], ""),
+            (b"M", "TQ=="),
+            (b"Ma", "TWE="),
+            (b"Man", "TWFu"),
+            (b"\xff\xfe", "//4="),
+        ] {
+            assert_eq!(base64(bytes), text);
+        }
+        let text = std::str::from_utf8(DATEI).unwrap();
+        let antwort = json(&pack("a.DSV8", text));
+        assert_eq!(antwort["ok"]["name"], "a.DSV8z");
+        assert_eq!(json(&pack("a.DSV7", text))["error"]["code"], "not-packable");
+        let gepackt = PackedFile::new("a.DSV8", text).unwrap().bytes;
+        assert_eq!(read(&gepackt, "{}"), read(DATEI, "{}"));
+        let antwort = json(&read(&gepackt, r#"{"maxUnpackedBytes":10}"#));
+        assert_eq!(antwort["error"]["code"], "too-large");
+    }
+
+    #[test]
+    fn meldung_an_ihrer_listenart_erkannt() {
+        let datei = include_bytes!("../../../test/fixtures/synth/vereinsmeldung.dsv8");
+        let gelesen = json(&read(datei, r#"{"expect":"Vereinsmeldeliste"}"#));
+        let mut liste = gelesen["ok"]["liste"].clone();
+        assert_eq!(liste["listenart"], "Vereinsmeldeliste");
+        let geschrieben = json(&write(&liste.to_string(), r#"{"version":8}"#));
+        assert!(geschrieben["ok"]["name"].is_string(), "{geschrieben}");
+        liste["listenart"] = "Meldung".into();
+        let antwort = json(&write(&liste.to_string(), r#"{"version":8}"#));
+        assert_eq!(antwort["error"]["diagnostics"][0]["path"], "listenart");
     }
 
     #[test]

@@ -22,6 +22,12 @@ pub fn write(liste: String, options: String) -> String {
     dsv_bridge::write(&liste, &options)
 }
 
+/// Packt eine geschriebene DSV8-Datei.
+#[napi(catch_unwind)]
+pub fn pack(name: String, text: String) -> String {
+    dsv_bridge::pack(&name, &text)
+}
+
 /// Zerlegt eine Datei in Zeilen.
 #[napi(catch_unwind)]
 pub fn document(data: &[u8]) -> String {
