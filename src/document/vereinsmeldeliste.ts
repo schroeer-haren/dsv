@@ -171,6 +171,7 @@ export interface MeldungStaffel {
   readonly nummerDerMannschaft: string;
   readonly wertungsklasseTyp: string;
   readonly mindestJgAk: string;
+  /** Ohne Angabe in der Datei der Wert von `mindestJgAk`; `0` heisst „und jünger“. */
   readonly maximalJgAk: string;
   readonly name: string;
   readonly starts: readonly MeldungStart[];
@@ -258,6 +259,15 @@ function value(record: TypedRecord, name: string): string {
   // Spezifikation, sofern das Feld einen führt — siehe `createDefaultLookup`.
   const raw = record.values[name]?.trim() ?? '';
   return raw === '' ? unterlassungswert(record.element, name) : raw;
+}
+
+/**
+ * Die obere Grenze einer Wertungsklasse. Ihr Unterlassungswert ist der Wert von
+ * `mindestJgAk` (dsv8.md:1214) und steht deshalb nicht im Schema. Wer das leere
+ * Feld als „offen“ läse, zählte Jahrgänge mit, die nicht gemeint sind.
+ */
+function maximalJgAk(record: TypedRecord): string {
+  return value(record, 'maximalJgAk') || value(record, 'mindestJgAk');
 }
 
 /**
@@ -781,7 +791,7 @@ export function projectVereinsmeldeliste(liste: Vereinsmeldeliste): MeldungProje
       nummerDerMannschaft: value(record, 'nummerDerMannschaft'),
       wertungsklasseTyp: value(record, 'wertungsklasseTyp'),
       mindestJgAk: value(record, 'mindestJgAk'),
-      maximalJgAk: value(record, 'maximalJgAk'),
+      maximalJgAk: maximalJgAk(record),
       name: value(record, 'nameDerStaffel'),
       starts,
       personen,

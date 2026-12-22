@@ -60,9 +60,16 @@ export type { FormatVersion } from './validate/format-version.js';
  */
 export type {
   DefinitionAbschnitt,
+  DefinitionAusrichter,
+  DefinitionBankverbindung,
+  DefinitionMeldeadresse,
+  DefinitionMeldegeld,
+  DefinitionMeldeschluss,
+  DefinitionNachweis,
   DefinitionPflichtzeit,
   DefinitionProjectionResult,
   DefinitionVeranstaltung,
+  DefinitionVeranstaltungsort,
   DefinitionWertung,
   DefinitionWettkampf,
   Wettkampfdefinition,

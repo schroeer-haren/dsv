@@ -44,6 +44,111 @@ function withLine(lines: readonly string[], ...added: readonly string[]): string
   return out;
 }
 
+describe('Angaben zu Meldung und Bezahlung', () => {
+  it('führt Meldeschluss, Meldeadresse, Meldegelder und die übrigen Kopfangaben', () => {
+    const { graph, diagnostics } = project(
+      withLine(
+        minimal(),
+        line('BESONDERES', ['Einschwimmen ab 08:00']),
+        line('MELDEGELD', ['Wkmeldegeld', '7,50', '1']),
+      ),
+    );
+
+    expect(diagnostics).toEqual([]);
+    expect(graph.meldeschluss).toEqual({
+      datum: { day: 1, month: 5, year: 2026 },
+      uhrzeit: 18 * 60,
+      line: 9,
+    });
+    expect(graph.meldeadresse).toMatchObject({ name: 'Max Mustermann', email: 'info@example.org' });
+    expect(graph.veranstaltungsort).toMatchObject({
+      nameSchwimmhalle: 'Schwimmhalle Kiel',
+      ort: 'Kiel',
+      land: 'GER',
+    });
+    expect(graph.ausrichter).toMatchObject({
+      nameDesAusrichters: 'SV Test',
+      name: 'Max Mustermann',
+      email: 'info@example.org',
+    });
+    expect(graph.veranstalter).toBe('SV Test');
+    expect(graph.ausschreibungImNetz).toBe('https://example.org/ausschreibung');
+    expect(graph.besonderes).toBe('Einschwimmen ab 08:00');
+    expect(graph.meldegelder).toEqual([
+      {
+        typ: 'Meldegeldpauschale',
+        betrag: '10,00',
+        betragInCent: 1000,
+        wettkampfnr: null,
+        line: 13,
+      },
+      { typ: 'Wkmeldegeld', betrag: '7,50', betragInCent: 750, wettkampfnr: 1, line: 15 },
+    ]);
+  });
+
+  it('führt Bankverbindung, Lastschrift und Nachweiszeitraum', () => {
+    const synth = (name: string) =>
+      projectWettkampfdefinitionsliste(
+        parseWettkampfdefinitionsliste(readFileSync(`test/fixtures/synth/${name}`, 'utf8'))
+          .document,
+      ).graph;
+
+    expect(synth('bankverbindung-dsv8.dsv8').bankverbindung).toMatchObject({
+      nameDerBank: 'Sparkasse Musterstadt',
+      iban: 'DE02120300000000202051',
+      bic: 'BYLADEM1001',
+      kontoinhaber: 'SV Musterstadt',
+    });
+    expect(synth('lastschrift-dsv8.dsv8').lastschrift).toBe('J');
+    // Ein leeres LASTSCHRIFT bedeutet N, ein fehlendes gar nichts.
+    expect(synth('delta-lastschrift-leer-dsv8.dsv8').lastschrift).toBe('N');
+    expect(synth('nachweis.dsv7').nachweis).toMatchObject({
+      von: { day: 1, month: 1, year: 2025 },
+      bis: { day: 31, month: 12, year: 2025 },
+      bahnlaenge: 'AL',
+    });
+  });
+
+  it('ergibt null oder leer, was die Datei nicht führt', () => {
+    const { graph } = project(
+      minimal().filter((l) => !/^(MELDE|AUS|VERANSTALTUNGSORT|VERANSTALTER)/.test(l)),
+    );
+
+    expect(graph).toMatchObject({
+      veranstaltungsort: null,
+      ausschreibungImNetz: '',
+      veranstalter: '',
+      ausrichter: null,
+      meldeadresse: null,
+      meldeschluss: null,
+      bankverbindung: null,
+      lastschrift: '',
+      besonderes: '',
+      nachweis: null,
+      meldegelder: [],
+    });
+  });
+});
+
+describe('Obere Grenze der Wertungsklasse', () => {
+  it('ist ohne Angabe die untere, bei WERTUNG und PFLICHTZEIT', () => {
+    const { graph } = project(
+      withLine(minimal(), line('PFLICHTZEIT', ['1', 'E', 'JG', '2011', '', '00:00:40,00', ''])),
+    );
+    const wettkampf = graph.wettkampfByKey.get('1:E');
+
+    expect(wettkampf?.wertungen[0]).toMatchObject({ mindestJgAk: '2010', maximalJgAk: '2010' });
+    expect(wettkampf?.pflichtzeiten[0]).toMatchObject({ mindestJgAk: '2011', maximalJgAk: '2011' });
+  });
+
+  it('bleibt 0, wo die Datei „und jünger" angibt', () => {
+    const { graph } = project(
+      minimal().map((l) => l.replace('WERTUNG:1;E;1;JG;2010;;', 'WERTUNG:1;E;1;JG;2010;0;')),
+    );
+    expect(graph.wertungById.get(1)?.maximalJgAk).toBe('0');
+  });
+});
+
 describe('projectWettkampfdefinitionsliste', () => {
   it('projiziert ein Minimaldokument in den erwarteten Graph', () => {
     const { graph, diagnostics } = project(minimal());
