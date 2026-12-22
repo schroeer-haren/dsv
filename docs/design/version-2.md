@@ -2162,9 +2162,11 @@ Objekt vom Typ `Input<Vereinsmeldeliste>`. Beide nennen zu jedem Fehler den Pfad
 `buildVereinsmeldeliste` in beiden Versionen, dieselben Zeilen für alle 34 echten Meldelisten, und
 bei 8.000 zufällig veränderten Dateien nimmt Version 2 nichts an, was 1.2.0 ablehnt.
 
-**Gemessen** (`messen.yml`): `init()` lädt im Browser jetzt 298 KB, die Grenze liegt bei 300 KB.
-Paket 6 wird sie überschreiten; vorher ist zu entscheiden, ob die Grenze steigt oder etwas
-entfällt. `read()` braucht bei der größten Datei 0,55 der Zeit von 1.2.0.
+**Gemessen** (`messen.yml`): Beide Größengrenzen sind mit drei von vier Listenarten überschritten.
+`init()` lädt im Browser 303 KB statt höchstens 300, die acht nativen Dateien haben 12,4 MB statt 12 und
+gepackt 5,4 MB statt 5. Paket 6 kommt noch dazu; vorher ist zu entscheiden, ob die Grenzen
+steigen, die nativen Dateien auf eigene Pakete verteilt werden (Abschnitt 11.3) oder der Code
+schrumpft. `read()` braucht 0,40 bis 0,48 der Zeit von 1.2.0, `write()` 0,74.
 
 **Gepackte Dateien** erkennt `read` am Inhalt. Entpackt werden höchstens 16 MiB, gezählt nach der
 Angabe und nach der tatsächlichen Menge. Pfade, mehrere Dateien, Verschlüsselung und falsche
