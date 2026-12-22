@@ -12,7 +12,7 @@ use std::error::Error;
 use std::fmt::Write as _;
 use std::io::{BufRead, Write};
 
-use dsv::tooling::field_position;
+use dsv::tooling::{check_rows, field_position};
 use dsv::{Diagnostic, Document, Language, Listenart, ReadError, Severity, Version};
 use serde_json::{Value, json};
 
@@ -62,6 +62,19 @@ fn read(text: &str) -> Value {
                 .collect();
             (findings, json!(reading.liste))
         }
+        // Ohne Modell bleiben die Prüfungen der Zeilen. Was die Datei bedeutet, sagt dann ihre
+        // kanonische Fassung, in der auch die Unterlassungswerte stehen.
+        Err(ReadError::NotYetSupported { .. }) => match check_rows(text) {
+            Ok(rows) => {
+                let findings = rows
+                    .diagnostics
+                    .iter()
+                    .map(|d| finding(d, rows.listenart, rows.version, "read"))
+                    .collect();
+                (findings, json!(rows.written.ok()))
+            }
+            Err(error) => (vec![failure(&error)], Value::Null),
+        },
         Err(error) => (vec![failure(&error)], Value::Null),
     };
     let rows: Vec<Value> = Document::parse(text)
@@ -89,11 +102,7 @@ fn write(data: &Value) -> Result<Value, String> {
     }
     let reading = match dsv::read(&source) {
         Ok(reading) => reading,
-        Err(ReadError::NotYetSupported { found }) => {
-            return Ok(
-                json!({ "nichtDarstellbar": format!("{found} kommt in einem späteren Paket") }),
-            );
-        }
+        Err(ReadError::NotYetSupported { .. }) => return write_rows(&source),
         Err(error) => return Ok(json!({ "abgelehnt": [failure(&error)] })),
     };
     let list = reading.liste.listenart();
@@ -104,6 +113,21 @@ fn write(data: &Value) -> Result<Value, String> {
                 .diagnostics()
                 .iter()
                 .map(|d| finding(d, list, reading.version, "write"))
+                .collect();
+            json!({ "abgelehnt": findings })
+        }
+    })
+}
+
+/// Schreibt eine Liste, die noch kein Modell hat, Zeile für Zeile.
+fn write_rows(source: &str) -> Result<Value, String> {
+    let rows = check_rows(source).map_err(|error| error.to_string())?;
+    Ok(match rows.written {
+        Ok(text) => json!({ "text": text }),
+        Err(diagnostics) => {
+            let findings: Vec<_> = diagnostics
+                .iter()
+                .map(|d| finding(d, rows.listenart, rows.version, "write"))
                 .collect();
             json!({ "abgelehnt": findings })
         }
@@ -127,6 +151,8 @@ fn finding(d: &Diagnostic, list: Listenart, version: Version, way: &str) -> Valu
         "text": d.message(Language::De),
         "zeile": d.line,
         "element": d.element,
+        "feld": d.field,
+        "wert": d.value,
         "position": position,
         "weg": way,
     })
@@ -139,6 +165,8 @@ fn failure(error: &ReadError) -> Value {
         "text": error.message(Language::De),
         "zeile": 1,
         "element": "FORMAT",
+        "feld": null,
+        "wert": null,
         "position": null,
         "weg": "read",
     })
