@@ -2192,30 +2192,37 @@ Norm erlaubt das Packen erst seit DSV8.
 
 ### 13.5 Was Paket 8 ergeben hat
 
-**Größe.** Mit den beiden Ergebnislisten lädt `init()` 245 KB (gzip), 679 KB entpackt. Gemessen mit
-Fassungen, die jeweils nur eine Sache anders machen:
+**Größe.** Zwei Einsparungen ohne Verlust, jeweils einzeln gemessen am Stand mit den beiden
+Ergebnislisten (WebAssembly mit gzip, vorher 239 KB):
 
-| Änderung                                           | WebAssembly mit gzip | Ersparnis |
-| -------------------------------------------------- | -------------------- | --------- |
-| heute                                              | 239 KB               |           |
-| Unicode-Tabellen durch eine kleine Tabelle ersetzt | 179 KB               | 25 %      |
-| `zopfli` statt `gzip -9` beim Bauen                | 227 KB               | 5 %       |
-| `panic = immediate-abort`, nur mit Rust Nightly    | 227 KB               | 5 %       |
-| `wasm-opt -Oz`                                     | 244 KB               | −2 %      |
-| `opt-level = "s"`                                  | 263 KB               | −10 %     |
+| Änderung                                        | danach | Ersparnis | Entscheidung                 |
+| ----------------------------------------------- | ------ | --------- | ---------------------------- |
+| kleine Buchstabentabelle statt Unicode-Tabellen | 179 KB | 25 %      | umgesetzt                    |
+| `zopfli` statt `gzip -9` beim Bauen             | 227 KB | 5 %       | umgesetzt                    |
+| `panic = immediate-abort`                       | 227 KB | 5 %       | nein, bindet an Rust Nightly |
+| `wasm-opt -Oz`                                  | 244 KB | −2 %      | nein                         |
+| `opt-level = "s"`                               | 263 KB | −10 %     | nein                         |
 
-- **Größter Posten sind die Tabellen von `unicode-normalization`**, gut 100 KB entpackt. Gebraucht
-  werden sie an einer Stelle: um Akzente aus Ort und Verein im Dateinamen zu entfernen. Eine
-  Tabelle der lateinischen Buchstaben genügt; ein Test kann sie gegen den heutigen Crate prüfen,
-  der dann nur noch beim Testen gebraucht wird.
-- **`zopfli`** verlangt nur eine Abhängigkeit beim Bauen; der Browser packt dasselbe Format aus.
-- **`immediate-abort`** lohnt die Bindung an Nightly nicht.
-- Danach treiben vor allem das Lesen des Modells aus JSON (rund 100 KB entpackt) und je Listenart
-  Leser und Schreiber die Größe; beides wächst mit jeder Listenart.
+Zusammen lädt `init()`:
+
+|                               | vorher  | jetzt   |
+| ----------------------------- | ------- | ------- |
+| beide Ergebnislisten          | 247 KB  | 177 KB  |
+| dazu die Meldeliste (Paket 5) | 303 KB  | 235 KB  |
+| acht native Dateien, entpackt | 12,4 MB | 11,6 MB |
+| acht native Dateien, mit gzip | 5,4 MB  | 5,0 MB  |
+
+- **Die Tabellen von `unicode-normalization`** dienten allein dazu, Akzente aus Ort und Verein im
+  Dateinamen zu entfernen. Jetzt genügt eine Tabelle der lateinischen Buchstaben. Ein Test
+  vergleicht sie für jedes Unicode-Zeichen und jeden Buchstaben mit einem kombinierenden Zeichen
+  mit dem Crate. Buchstaben, die sich nicht zerlegen lassen, bleiben anders als in 1.2.0 erhalten:
+  `þ` wird `th`, `ı` wird `i`, `ﬁ` wird `fi`.
+- **Was bleibt,** wächst mit jeder Listenart: das Lesen des Modells aus JSON (bei zwei Listen rund
+  100 KB entpackt), Leser und Schreiber. `npm/scripts/wasm-groesse.mjs` schlüsselt es auf.
 
 **Geprüft** in Chromium 161, Firefox 162 und WebKit 27 auf GitHub: 172 Dateien ergeben dasselbe wie
-nativ, darunter 83, deren Listenart noch nicht gelesen wird und denselben Fehler ergibt. `init()`
-dauert dort 24 bis 37 ms ohne Netz.
+nativ, darunter 44, deren Listenart noch nicht gelesen wird und denselben Fehler ergibt. `init()`
+dauert dort 27 bis 48 ms ohne Netz.
 
 **Vite und Worker:** Vite baut Worker ohne `worker: { format: 'es' }` laut seiner Dokumentation in
 einem Format, das keine nachgeladenen Teile kennt. Das steht in der LIESMICH und im Beispiel.
