@@ -13,7 +13,7 @@ const a: Ergebnisliste.Person = null!;
 a.dsvId;
 const b: Input<Ergebnisliste.Person> = null!;
 b.dsvId; b.name; b.starts;
-read('').liste;
+read('', { expect: 'Ergebnisliste' }).liste;
 `;
 
 const host: ts.LanguageServiceHost = {

@@ -11,6 +11,10 @@ import type {
   Nichtwertung,
   Enm,
   Kampfrichterposition,
+  Kampfrichtergruppe,
+  Startklasse,
+  StartklasseBrust,
+  StartklasseLagen,
 } from './codes.js';
 
 /** Kalendertag ohne Zeitzone. */
@@ -161,6 +165,7 @@ export type DiagnosticCode =
   | 'duplicate-entry'
   | 'implausible-value'
   | 'repeated-row'
+  | 'start-type-mismatch'
   | 'conflicting-rows'
   | 'unknown-verein'
   | 'incomplete-relay'
@@ -445,4 +450,202 @@ export namespace Ergebnisliste {
 
   /** Wer den Fehler gemacht hat, der zur Disqualifikation führte. */
   export type Disqualifiziert = 'staffel' | number;
+}
+/** Die Meldung eines Vereins zu einer Veranstaltung. */
+export interface Vereinsmeldeliste {
+  /** Steht in JSON dabei, damit sich die Listen unterscheiden lassen. */
+  listenart: 'Vereinsmeldeliste';
+  /** Software, die die Datei geschrieben hat. */
+  erzeuger: Erzeuger;
+  /** Eckdaten der Veranstaltung. */
+  veranstaltung: Veranstaltung;
+  /** Abschnitte der Veranstaltung. */
+  abschnitte: Array<Vereinsmeldeliste.Abschnitt>;
+  /** Wettkämpfe der Veranstaltung, in der Reihenfolge, in der sie stattfinden. */
+  wettkaempfe: Array<Vereinsmeldeliste.Wettkampf>;
+  /** Der meldende Verein. */
+  verein: Vereinsmeldeliste.Verein;
+  /** Wer Fragen zur Meldung beantwortet. */
+  ansprechpartner: Kontakt;
+  /** Kampfrichter, die der Verein stellt. */
+  kampfrichter: Array<Vereinsmeldeliste.Kampfrichter>;
+  /** Trainer; Personen verweisen auf ihre Nummer. */
+  trainer: Array<Vereinsmeldeliste.Trainer>;
+  /** Alle Personen mit ihren Einzelstarts, auch wer nur in einer Staffel schwimmt. */
+  personen: Array<Vereinsmeldeliste.Person>;
+  /** Staffeln mit ihren Starts. */
+  staffeln: Array<Vereinsmeldeliste.Staffel>;
+  /** Angaben der gelesenen Datei, die im Modell fehlen. */
+  losses: Array<Loss>;
+}
+
+export namespace Vereinsmeldeliste {
+  /** Ein Abschnitt der Veranstaltung. */
+  export interface Abschnitt {
+    /** Nummer des Abschnitts. */
+    nummer: number;
+    /** Tag; zum Schreiben Pflicht. */
+    datum?: Datum;
+    /** Beginn; zum Schreiben Pflicht. */
+    anfangszeit?: Uhrzeit;
+    /** Ob die Uhrzeit den Abstand zum vorherigen Abschnitt angibt. */
+    relativ: boolean;
+  }
+
+  /**
+   * Ein Wettkampf, zu dem gemeldet werden kann.
+   *
+   * Starts nennen nur seine Nummer. Gemeldet wird zu Vorläufen und Entscheidungen; andere Arten
+   * dürfen dastehen, nehmen aber keine Meldung an.
+   */
+  export interface Wettkampf {
+    /** Nummer des Wettkampfs. */
+    nummer: number;
+    /** Art des Wettkampfs. */
+    art: Wettkampfart;
+    /** Nummer des Abschnitts. */
+    abschnitt: number;
+    /** Strecke; bei Staffeln gehört die Zahl der Teilnehmenden dazu. */
+    strecke: Strecke;
+    /** Schwimmart. */
+    technik: Technik;
+    /** Welcher Teil der Schwimmart geschwommen wird. */
+    ausuebung: Ausuebung;
+    /** Wer startet. */
+    geschlecht: Geschlecht;
+    /** Lauf, über den man sich qualifiziert. */
+    qualifikation?: Qualifikation;
+  }
+
+  /** Der meldende Verein. */
+  export interface Verein {
+    /** Name des Vereins. */
+    name: string;
+    /** Vereinskennzahl; fehlt bei Vereinen außerhalb des DSV. */
+    kennzahl?: number;
+    /**
+     * Kennzahl des Landesschwimmverbands: 1 bis 18, 99 für Auswahlmannschaften, 0 im Ausland.
+     * Zum Schreiben Pflicht.
+     */
+    landesverband?: number;
+    /** Nationenkürzel, etwa `GER`. */
+    nation: string;
+    /**
+     * Ob der Verein dem Einzug per Lastschrift zustimmt. Gibt es ab DSV8; ohne Angabe heißt es
+     * nein. In DSV7 lässt sich deshalb nur `true` nicht schreiben.
+     */
+    lastschrift?: boolean;
+  }
+
+  /** Eine Kampfrichterin oder ein Kampfrichter des Vereins. */
+  export interface Kampfrichter {
+    /** Laufende Nummer in der Datei. Fehlt sie, vergibt das Schreiben die nächste freie. */
+    nummer?: number;
+    /** Nachname, Vorname. */
+    name: string;
+    /** Kampfrichtergruppe, für die die Person ausgebildet ist. */
+    gruppe: Kampfrichtergruppe;
+    /** Geschlecht; gibt es ab DSV8. */
+    geschlecht?: Geschlecht;
+    /** Abschnitte, in denen die Person zur Verfügung steht. */
+    einsaetze: Array<Vereinsmeldeliste.Einsatz>;
+  }
+
+  /** Ein Abschnitt, in dem jemand zur Verfügung steht. */
+  export interface Einsatz {
+    /** Nummer des Abschnitts. */
+    abschnitt: number;
+    /** Gewünschte Aufgabe. */
+    wunsch?: Kampfrichterposition;
+  }
+
+  /** Eine Trainerin oder ein Trainer. */
+  export interface Trainer {
+    /** Nummer innerhalb dieser Meldung; Personen verweisen darauf. */
+    nummer: number;
+    /** Nachname, Vorname. */
+    name: string;
+    /** Geschlecht; gibt es ab DSV8. */
+    geschlecht?: Geschlecht;
+  }
+
+  /** Eine gemeldete Person mit ihren Einzelstarts. */
+  export interface Person {
+    /** Kennung innerhalb dieser Meldung; Staffeln verweisen darauf. */
+    id: number;
+    /** Nachname, Vorname. */
+    name: string;
+    /** Sechsstellige DSV-ID. Ohne Angabe schreibt die Bibliothek die vorgeschriebene `0`. */
+    dsvId?: number;
+    /** Geschlecht. */
+    geschlecht: Geschlecht;
+    /** Geburtsjahrgang; zum Schreiben Pflicht. */
+    jahrgang?: number;
+    /** Altersklasse; die Norm beschreibt das Feld nicht. */
+    altersklasse?: number;
+    /** Nummer aus `trainer` der Meldung. */
+    trainer?: number;
+    /** Bis zu drei Nationenkürzel. */
+    nationen: Array<string>;
+    /** Startklassen im Para-Schwimmen. */
+    handicap?: Vereinsmeldeliste.Handicap;
+    /** Einzelstarts; leer, wenn die Person nur in Staffeln schwimmt. */
+    starts: Array<Vereinsmeldeliste.Start>;
+  }
+
+  /** Startklassen im Para-Schwimmen. */
+  export interface Handicap {
+    /** Kennung beim Deutschen Behindertensportverband. */
+    dbsId?: string;
+    /** Kennung beim Internationalen Paralympischen Komitee. */
+    ipcId?: string;
+    /** Startklasse für Freistil, Rücken und Schmetterling. */
+    startklasse: Startklasse;
+    /** Startklasse für Brust. */
+    brust: StartklasseBrust;
+    /** Startklasse für Lagen. */
+    lagen: StartklasseLagen;
+    /** Ausnahmen der Klassifizierung, durch einzelne Leerzeichen getrennt, etwa `T A 3 12+`. */
+    exceptions?: string;
+  }
+
+  /** Ein gemeldeter Einzelstart. */
+  export interface Start {
+    /** Nummer des Wettkampfs. */
+    wettkampf: number;
+    /** Gemeldete Zeit; fehlt bei einer Meldung ohne Zeit. */
+    meldezeit?: Zeit;
+  }
+
+  /** Eine gemeldete Staffel. */
+  export interface Staffel {
+    /** Kennung der Staffel innerhalb dieser Meldung. */
+    id: number;
+    /** `1` für die erste Mannschaft des Vereins, `2` für die zweite. */
+    mannschaft: number;
+    /** Wertungsklasse, in der die Staffel startet. */
+    klasse: Wertungsklasse;
+    /** Bezeichnung der Staffel. */
+    name?: string;
+    /** Starts mit ihrer Besetzung. */
+    starts: Array<Vereinsmeldeliste.Staffelstart>;
+  }
+
+  /** Ein gemeldeter Staffelstart. */
+  export interface Staffelstart {
+    /** Nummer des Wettkampfs. */
+    wettkampf: number;
+    /** Gemeldete Zeit; fehlt bei einer Meldung ohne Zeit. */
+    meldezeit?: Zeit;
+    /** Wer an welcher Stelle schwimmt; leer, wenn es noch nicht feststeht. */
+    besetzung: Array<Vereinsmeldeliste.Staffelschwimmer>;
+  }
+
+  /** Eine Stelle in der Besetzung einer Staffel. */
+  export interface Staffelschwimmer {
+    /** Stelle in der Staffel, ab 1. */
+    position: number;
+    /** Kennung der Person. */
+    person: number;
+  }
 }

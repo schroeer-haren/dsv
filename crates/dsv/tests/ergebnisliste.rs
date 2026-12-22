@@ -54,7 +54,7 @@ fn rundreise_ueber_alle_fixtures() {
                 assert_eq!(found, "6", "{name}");
                 continue;
             }
-            Err(ReadError::NotYetSupported { .. }) => continue,
+            Err(ReadError::NotYetSupported { .. } | ReadError::WrongListenart { .. }) => continue,
             Err(error) => panic!("{name}: {error}"),
         };
 
@@ -270,13 +270,24 @@ fn vertipptes_element_steht_immer_unter_losses() {
     }
 }
 
+/// Echte Protokolle enthalten zu kurze DSV-IDs. Aufgefüllt sähen sie richtig aus und könnten
+/// jemand anderem gehören; deshalb bleiben sie, wie sie sind, mit einer Warnung.
 #[test]
-fn dsv_id_bleibt_sechsstellig() {
-    let text = VEREIN.replace("PERSON:Muster, Mia;100010;", "PERSON:Muster, Mia;012345;");
-    let gelesen = read(&text);
-    assert_eq!(gelesen.liste.personen[0].dsv_id, Some(12_345));
-    let datei = dsv::write(&gelesen.liste, gelesen.version).unwrap();
-    assert!(datei.text().contains("PERSON:Muster, Mia;012345;"));
+fn zu_kurze_dsv_id_bleibt_unveraendert() {
+    for id in ["12345", "012345"] {
+        let person = format!("PERSON:Muster, Mia;{id};");
+        let gelesen = read(&VEREIN.replace("PERSON:Muster, Mia;100010;", &person));
+        assert_eq!(gelesen.liste.personen[0].dsv_id, Some(12_345));
+        let datei = dsv::write(&gelesen.liste, gelesen.version).unwrap();
+        assert!(datei.text().contains("PERSON:Muster, Mia;12345;"));
+        for diagnostics in [&gelesen.diagnostics[..], datei.diagnostics()] {
+            let befund = diagnostics.iter().find(|d| d.field.as_deref() == Some("dsvId")).unwrap();
+            assert_eq!(
+                (befund.code, befund.severity),
+                (DiagnosticCode::ImplausibleValue, Severity::Warning)
+            );
+        }
+    }
 }
 
 #[test]

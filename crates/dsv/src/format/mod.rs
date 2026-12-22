@@ -1,7 +1,9 @@
 //! Übersetzung zwischen den Zeilen einer Datei und dem Modell.
 
+pub(crate) mod common;
 pub(crate) mod ergebnisliste;
 pub(crate) mod reader;
+pub(crate) mod vereinsmeldeliste;
 mod writer;
 
 pub(crate) use reader::{RowSource, header};
@@ -22,7 +24,8 @@ pub(crate) fn model_field(
         Listenart::Wettkampfergebnisliste | Listenart::Vereinsergebnisliste => {
             ergebnisliste::model_field(element, field)
         }
-        Listenart::Wettkampfdefinitionsliste | Listenart::Vereinsmeldeliste => None,
+        Listenart::Vereinsmeldeliste => vereinsmeldeliste::model_field(element, field),
+        Listenart::Wettkampfdefinitionsliste => None,
     }
 }
 
@@ -104,8 +107,7 @@ mod tests {
     use Version::{Dsv7, Dsv8};
 
     /// Listen ohne Modell. Wer eines ergänzt, streicht die Liste hier.
-    const PENDING: [Listenart; 2] =
-        [Listenart::Wettkampfdefinitionsliste, Listenart::Vereinsmeldeliste];
+    const PENDING: [Listenart; 1] = [Listenart::Wettkampfdefinitionsliste];
 
     /// Bezüge auf den Eintrag, an dem die Zeile im Modell hängt. Der Pfad nennt dann ihn.
     const REFERENCES: &[(&str, &[&str])] = &[
@@ -222,6 +224,16 @@ mod tests {
         let row = LastschriftRow { hinweis: Cell::Value(true) };
         assert_eq!(write_row(&row, Dsv8), []);
         assert_eq!(write_row(&row, Dsv7), [DiagnosticCode::NotInVersion]);
+        // „Nicht ausschließlich per Lastschrift“ gilt auch ohne das Element.
+        let row = LastschriftRow { hinweis: Cell::Value(false) };
+        for (version, written) in [(Dsv8, "LASTSCHRIFT:N;\r\n"), (Dsv7, "")] {
+            let mut report = Report::new(Direction::Write, version, LISTE, model_field);
+            let mut writer = RowWriter::new(list_def(LISTE).unwrap(), &mut report);
+            let head = writer.text().len();
+            writer.row(Place::ROOT, &row);
+            assert_eq!(&writer.text()[head..], written);
+            assert!(!report.has_errors());
+        }
 
         assert_eq!(read_row("LASTSCHRIFT:J;", Dsv8).1, []);
         let (row, found) = read_row("LASTSCHRIFT:J;", Dsv7);

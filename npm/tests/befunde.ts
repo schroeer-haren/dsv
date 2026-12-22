@@ -29,6 +29,8 @@ const NEU: Record<string, string> = {
   // Formen, die 1.2.0 nur in Meldelisten prüfte: fünfstellige DSV-ID und Nation „DK“.
   'implausible-value warning PNERGEBNIS.dsvId': '12 in 2',
   'implausible-value warning PNERGEBNIS.nationalitaet1': '25 in 1',
+  // Eine Datei schreibt die Listenart ganz in Großbuchstaben.
+  'unknown-code warning FORMAT.listart': '1 in 1',
   // Wörtlich wiederholte Zeilen, je Datei und Element ein Hinweis.
   'repeated-row info KAMPFGERICHT.': '31 in 31',
   'repeated-row info PNREAKTION.': '5 in 5',

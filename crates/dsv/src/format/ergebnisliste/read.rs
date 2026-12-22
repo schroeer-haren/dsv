@@ -7,20 +7,20 @@ use alloc::{
 
 use crate::diagnostic::{DiagnosticCode, Finding, Place, Report};
 use crate::format::RowSource;
+use crate::format::common::{
+    Rows, WettkampfCells, WettkampfKern, optional_text, read_ausrichter, read_erzeuger,
+    read_veranstalter, read_veranstaltung, read_wertung, skip, text, wettkampf_key,
+};
 use crate::format::reader::SourceRow;
 use crate::model::ergebnisliste::{
     Abloese, Abschnitt, Disqualifiziert, Ergebnisart, Kampfrichter, Person, Platzierung, Reaktion,
     Staffel, Staffelschwimmer, Staffelstart, Staffelzwischenzeit, Start, Verein, Vereinsbezug,
     Wettkampf, Zwischenzeit,
 };
-use crate::model::{
-    Ausrichter, Ergebnisliste, Erzeuger, Kontakt, Qualifikation, Veranstaltung, Wertung,
-    WettkampfKey,
-};
+use crate::model::{Ergebnisliste, Erzeuger, Veranstaltung, WettkampfKey};
 use crate::schema::Cell;
 use crate::schema::codes::{
-    Ausuebung, Bahnlaenge, Bestenliste, Enm, Geschlecht, Kampfrichterposition, Nichtwertung,
-    Technik, Wettkampfart, Zeitmessung,
+    Bahnlaenge, Bestenliste, Enm, Geschlecht, Kampfrichterposition, Nichtwertung, Zeitmessung,
 };
 use crate::schema::ergebnisliste::{
     AbschnittRow, AusrichterRow, ErgebnisRow, ErzeugerRow, KampfgerichtRow, PersonRow,
@@ -28,9 +28,7 @@ use crate::schema::ergebnisliste::{
     StaffelergebnisRow, StaffelpersonRow, StergebnisRow, StzwischenzeitRow, VeranstalterRow,
     VeranstaltungRow, VereinRow, WertungRow, WettkampfRow,
 };
-use crate::value::{Strecke, Wertungsklasse, Zeit};
-
-type Rows<'a, T> = Vec<(SourceRow<'a>, T)>;
+use crate::value::{Wertungsklasse, Zeit};
 
 /// Alle Zeilen, nach Element getrennt. Zeiten und Besetzung verweisen auf ein Ergebnis,
 /// Wertungen auf einen Wettkampf; die Datei darf sie davor nennen.
@@ -116,40 +114,9 @@ pub(crate) fn read(source: &RowSource<'_>, art: Ergebnisart, report: &mut Report
     builder.liste
 }
 
-/// Verwirft eine Zeile, die sich nicht zuordnen lässt.
-fn skip(row: SourceRow<'_>, report: &mut Report) {
-    report.skip(row.line, row.def.name, row.text, DiagnosticCode::RowSkipped);
-}
-
 /// Verwirft eine Zeile, die einer früheren widerspricht.
 fn conflict(row: SourceRow<'_>, report: &mut Report) {
     report.skip(row.line, row.def.name, row.text, DiagnosticCode::ConflictingRows);
-}
-
-fn text(cell: Cell<'_, &str>) -> String {
-    cell.value().unwrap_or_default().to_owned()
-}
-
-fn optional_text(cell: Cell<'_, &str>) -> Option<String> {
-    cell.value().map(ToOwned::to_owned)
-}
-
-/// Eine Pflichtzahl, deren Ersatzwert `0` eine gültige Aussage wäre: Fehlt sie, ist das ein
-/// Verlust. Einen unlesbaren Wert hat der Leser schon verzeichnet.
-fn number<T: Default>(
-    cell: Cell<'_, T>,
-    row: SourceRow<'_>,
-    field: &'static str,
-    report: &mut Report,
-) -> T {
-    if matches!(cell, Cell::Empty) {
-        report.lose(row.line, row.def.name, Some(field), "");
-    }
-    cell.value().unwrap_or_default()
-}
-
-fn wettkampf_key(nummer: Cell<'_, u16>, art: Cell<'_, Wettkampfart>) -> Option<WettkampfKey> {
-    Some(WettkampfKey::new(nummer.value()?, art.value()?))
 }
 
 /// Angaben zur Person, wie sie in drei verschiedenen Zeilen stehen.
@@ -569,56 +536,10 @@ impl Builder {
         ausrichter: Rows<'_, AusrichterRow<'_>>,
         report: &mut Report,
     ) {
-        if let Some((source, row)) = only(erzeuger, report) {
-            let ErzeugerRow { software, version, kontakt } = row;
-            report.locate(source.line, Place::ROOT.field("erzeuger"));
-            self.liste.erzeuger = Erzeuger::new(text(software), text(version), text(kontakt));
-        }
-        if let Some((source, row)) = only(veranstaltung, report) {
-            let VeranstaltungRow {
-                veranstaltungsbezeichnung,
-                veranstaltungsort,
-                bahnlaenge,
-                zeitmessung,
-            } = row;
-            report.locate(source.line, Place::ROOT.field("veranstaltung"));
-            self.liste.veranstaltung = Veranstaltung::new(
-                text(veranstaltungsbezeichnung),
-                text(veranstaltungsort),
-                bahnlaenge.value().unwrap_or_else(Bahnlaenge::missing),
-                zeitmessung.value().unwrap_or_else(Zeitmessung::missing),
-            );
-        }
-        if let Some((source, row)) = only(veranstalter, report) {
-            let VeranstalterRow { name_des_veranstalters } = row;
-            report.locate(source.line, Place::ROOT);
-            self.liste.veranstalter = text(name_des_veranstalters);
-        }
-        if let Some((source, row)) = only(ausrichter, report) {
-            let AusrichterRow {
-                name_des_ausrichters,
-                name,
-                strasse,
-                plz,
-                ort,
-                land,
-                telefon,
-                fax,
-                email,
-            } = row;
-            report.locate(source.line, Place::ROOT.field("ausrichter"));
-            let kontakt = Kontakt {
-                name: text(name),
-                email: text(email),
-                strasse: optional_text(strasse),
-                plz: optional_text(plz),
-                ort: optional_text(ort),
-                land: optional_text(land),
-                telefon: optional_text(telefon),
-                fax: optional_text(fax),
-            };
-            self.liste.ausrichter = Some(Ausrichter::new(text(name_des_ausrichters), kontakt));
-        }
+        self.liste.erzeuger = read_erzeuger(erzeuger, report);
+        self.liste.veranstaltung = read_veranstaltung(veranstaltung, report);
+        self.liste.veranstalter = read_veranstalter(veranstalter, report);
+        self.liste.ausrichter = read_ausrichter(ausrichter, report);
     }
 
     fn abschnitte(
@@ -670,49 +591,27 @@ impl Builder {
         report: &mut Report,
     ) {
         for (source, row) in wettkaempfe {
-            let WettkampfRow {
-                wettkampfnr,
-                wettkampfart,
-                abschnittsnr,
-                anzahl_starter,
-                einzelstrecke,
+            let (cells, bestenliste) = WettkampfCells::split(row);
+            let Some(kern) = cells.read(source, report) else { continue };
+            let WettkampfKern {
+                key,
+                abschnitt,
+                strecke,
                 technik,
                 ausuebung,
                 geschlecht,
-                zuordnung_bestenliste,
-                qualifikationswettkampfnr,
-                qualifikationswettkampfart,
-            } = row;
-            let Some(key) = wettkampf_key(wettkampfnr, wettkampfart) else {
-                skip(source, report);
-                continue;
-            };
-            let qualifikation = match qualifikationswettkampfnr.value() {
-                Some(nummer) => {
-                    Some(Qualifikation { nummer, art: qualifikationswettkampfart.value() })
-                }
-                None => {
-                    // Eine Art ohne Nummer verweist auf nichts.
-                    if let Some(art) = qualifikationswettkampfart.value() {
-                        let field = "qualifikationswettkampfart";
-                        report.lose(source.line, source.def.name, Some(field), art.code());
-                    }
-                    None
-                }
-            };
+                qualifikation,
+            } = kern;
             let index = self.liste.wettkaempfe.len();
             self.liste.wettkaempfe.push(Wettkampf {
                 nummer: key.nummer,
                 art: key.art.clone(),
-                abschnitt: number(abschnittsnr, source, "abschnittsnr", report),
-                strecke: Strecke {
-                    starter: anzahl_starter.value(),
-                    meter: number(einzelstrecke, source, "einzelstrecke", report),
-                },
-                technik: technik.value().unwrap_or_else(Technik::missing),
-                ausuebung: ausuebung.value().unwrap_or_else(Ausuebung::missing),
-                geschlecht: geschlecht.value().unwrap_or_else(Geschlecht::missing),
-                bestenliste: zuordnung_bestenliste.value().unwrap_or_else(Bestenliste::missing),
+                abschnitt,
+                strecke,
+                technik,
+                ausuebung,
+                geschlecht,
+                bestenliste: bestenliste.value().unwrap_or_else(Bestenliste::missing),
                 qualifikation,
                 wertungen: Vec::new(),
             });
@@ -722,39 +621,10 @@ impl Builder {
         }
 
         for (source, row) in wertungen {
-            let WertungRow {
-                wettkampfnr,
-                wettkampfart,
-                wertungs_id,
-                wertungsklasse_typ,
-                mindest_jg_ak,
-                maximal_jg_ak,
-                geschlecht,
-                wertungsname,
-            } = row;
-            let index = wettkampf_key(wettkampfnr, wettkampfart)
-                .and_then(|key| self.wettkaempfe.get(&key).copied());
-            let wettkampf = index.and_then(|i| Some((i, self.liste.wettkaempfe.get_mut(i)?)));
-            let (Some(id), Some((index, wettkampf))) = (wertungs_id.value(), wettkampf) else {
-                skip(source, report);
-                continue;
-            };
-            report.locate(
-                source.line,
-                Place::ROOT.at("wettkaempfe", index).at("wertungen", wettkampf.wertungen.len()),
-            );
-            self.lines.wertungen.insert(id, source.line);
-            wettkampf.wertungen.push(Wertung {
-                id,
-                klasse: Wertungsklasse::from_fields(
-                    wertungsklasse_typ.value(),
-                    mindest_jg_ak.raw(),
-                    maximal_jg_ak.raw(),
-                ),
-                // Ohne Angabe gilt das Geschlecht des Wettkampfs.
-                geschlecht: geschlecht.value().unwrap_or_else(|| wettkampf.geschlecht.clone()),
-                name: text(wertungsname),
-            });
+            let wettkaempfe = &mut self.liste.wettkaempfe;
+            if let Some(id) = read_wertung(row, source, wettkaempfe, &self.wettkaempfe, report) {
+                self.lines.wertungen.insert(id, source.line);
+            }
         }
     }
 
@@ -1271,17 +1141,6 @@ impl Builder {
             );
         }
     }
-}
-
-/// Die eine Zeile eines Elements, das nur einmal vorkommen darf. Weitere entfallen; dass es
-/// zu viele sind, meldet die Prüfung der Häufigkeiten.
-fn only<'a, T>(rows: Rows<'a, T>, report: &mut Report) -> Option<(SourceRow<'a>, T)> {
-    let mut rows = rows.into_iter();
-    let first = rows.next();
-    for (source, _) in rows {
-        skip(source, report);
-    }
-    first
 }
 
 /// Die `0` steht für einen Fehler der ganzen Staffel, ein leeres Feld sagt nichts.

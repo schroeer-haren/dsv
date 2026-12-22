@@ -41,7 +41,7 @@ Dateien) und aus [`architecture.md`](../architecture.md).
 | Schreiben        | `write` prüft vollständig und liefert Dateiname, Text und auf Wunsch das ZIP                                              |
 | DSV7 und DSV8    | `convert` wandelt um und nennt jede Änderung; `write` ändert nie still eine Bedeutung                                     |
 | Übergabe nach JS | Ein JSON-Text je Aufruf, reine Funktionen, keine nativen Klassen                                                          |
-| Node.js          | `@schroeer-haren/dsv` mit allen acht Binärdateien, höchstens 5 MB gepackt und 12 MB entpackt; sonst Plattformpakete       |
+| Node.js          | `@schroeer-haren/dsv` mit allen acht Binärdateien, höchstens 8 MB gepackt und 16 MB entpackt                              |
 | Browser          | `@schroeer-haren/dsv-web`: WebAssembly **ohne Threads** (`wasm32-unknown-unknown`), gleiche Schnittstelle, Teil von 2.0.0 |
 | Rust-Nutzer      | Git-Abhängigkeit mit Tag; crates.io vorerst nicht, der Crate ist aber dafür vorbereitet                                   |
 | Mindestversionen | Rust 1.88, Node.js 22.12                                                                                                  |
@@ -520,7 +520,8 @@ Mängel durchlässt, gibt es nicht mehr.
    `wettkampfnr`, `person.id` statt `veranstaltungsId`.
 6. **Felder, die eine Version nicht kennt, sind optional.** Ist eines gesetzt und
    wird als DSV7 geschrieben, ist das ein Fehler (`not-in-version`), kein stiller
-   Verlust. `convert` hilft beim Wechsel.
+   Verlust. Ausgenommen ist der Unterlassungswert: Er sagt dasselbe wie das fehlende Feld.
+   `convert` hilft beim Wechsel.
 7. **Fachbegriffe sind deutsch, alles Übrige englisch**: `wettkaempfe`,
    `gueltige_zeit`, aber `read`, `losses`, `path`, `language`.
 
@@ -1775,7 +1776,7 @@ export function init(source?: string | URL | Response | BufferSource): Promise<v
 Sie liegt dafür unter `@schroeer-haren/dsv-web/dsv.wasm` bei.
 
 **Größe.** Mit den beiden Ergebnislisten lädt `init()` 213 KB. Die zwei übrigen Listenarten kommen
-hinzu; **geschätzt** werden es 270 bis 330 KB. Grenze: **300 KB (gzip)** für alles, was `init()` lädt, und 20 KB für den
+hinzu; mit der Meldeliste sind es 303 KB. Grenze: **350 KB (gzip)** für alles, was `init()` lädt, und 20 KB für den
 Teil davor. Die CI bricht darüber ab. Übersetzt wird mit `opt-level = "z"`. `wasm-opt`
 entfällt: Es verkleinert die Datei, vergrößert aber, was gepackt übertragen wird.
 
@@ -1851,14 +1852,12 @@ Diese Bibliothek ist ein kleiner Parser für Server und Kommandozeile; wenige
 Megabyte wiegen acht zusätzliche Pakete nicht auf. Die Forderung aus #15, dass
 niemand eine Version ohne ihre Binärdatei installiert, ist so von selbst erfüllt.
 
-**Grenze:** 5 MB gepackt und 12 MB entpackt, für alle acht zusammen. Mit zwei von vier
-Listenarten ist sie eingehalten, aber nicht
-sicher: Für alle vier sind **geschätzt** 12 bis 14 MB entpackt und 5 bis 6 MB gepackt zu
-erwarten, weil gut die Hälfte des Codes an den Listen hängt. Entschieden wird nach Paket 6 mit dem
-gemessenen Wert, vor der ersten Vorversion; bis dahin entsteht nichts, was daran hängt.
-Danach prüft jeder Release-Lauf. Darüber wird aufgeteilt. Der Wechsel ist auch später
-möglich, ohne dass Nutzer etwas ändern: Der von napi-rs erzeugte Lader sucht erst die
-Datei neben sich, dann das Plattformpaket.
+**Grenze:** 8 MB gepackt und 16 MB entpackt, für alle acht zusammen; `messen.yml` prüft sie. Zuerst
+galten 5 und 12 MB, mit drei von vier Listenarten sind es 5,4 und 12,4. Entschieden ist: Die
+Grenze steigt, es bleibt bei **einem** Paket. Acht Plattformpakete müsste der Inhaber einzeln
+bei npm einrichten, und ein paar Megabyte mehr stören eine Serveranwendung nicht. Ein späterer
+Wechsel bliebe möglich, ohne dass Nutzer etwas ändern: Der von napi-rs erzeugte Lader sucht erst
+die Datei neben sich, dann das Plattformpaket.
 
 ### 11.4 Was einmalig von Hand nötig ist
 
@@ -1986,20 +1985,15 @@ verstehen: klein (S), mittel (M), groß (L).
 
 Aus der Prüfung der Pakete 1 und 2 kommt hinzu:
 
-- **P5 und P6, Regeln:** Verweise, Kennungen, Formen und Bedingungen innerhalb einer Zeile
+- **P6, Regeln:** Verweise, Kennungen, Formen und Bedingungen innerhalb einer Zeile
   gelten schon (Abschnitt 13.3). Das Modell ruft nur `check::check_klasse` für seine
   Wertungsklassen auf, und die Liste verlässt `PENDING` in `format/mod.rs`.
-- **P5, Vereinsmeldeliste:**
-  - Gemeldet wird nur auf Vorlauf und Entscheidung, eine Staffel nur auf einen Wettkampf mit
-    `anzahlStarter`. Masters-Staffeln haben gleiche Unter- und Obergrenze.
-  - Die übrigen Prüfungen aus dem Changelog von 1.2.0: Landesverband und Kennzahl passend zur
-    Nation, Aufstellung nicht vor dem Staffelstart.
 - **P6, Ausschreibung und Umwandlung:**
   - Beide Meldegeldpauschalen überstehen die Rundreise über JSON.
   - `convert` behandelt Pauschale, `LASTSCHRIFT` und Kontoinhaber.
   - `ABSCHNITT` hat hier zwei Felder mehr als in den anderen Listen: Einlass und
     Kampfrichtersitzung. `WETTKAMPF` und `WERTUNG` sind dieselben Zeilentypen wie dort.
-- **P5 und P6:** die eigene Liste aus `PENDING` (`format/mod.rs`) und dem Zweig
+- **P6:** die eigene Liste aus `PENDING` (`format/mod.rs`) und dem Zweig
   `NotYetSupported` (`api.rs`) streichen, ebenso das `allow(dead_code)` in `schema/mod.rs`, und
   die Pfade der Felder in `model_field` ergänzen.
 - **P7:** `read`, `check` und `write` weisen falsche Eingabetypen als `invalid-input` ab, etwa
@@ -2141,6 +2135,45 @@ und 4,5 MB gepackt. Im Browser lädt `init()` 241 KB. `read()` brauchte 0,54 bis
 es 0,48 bis 0,54 und 1,05. Das Schreiben war schon seit den Korrekturen an Paket 1 langsam: Die
 Prüfung der Eingabe baute zu jeder Angabe einen Pfad als Text und sah nach jedem Zeichen nach
 falschen Listen. Seither prüft `probes/bench.mjs` für beide Wege eine Grenze.
+
+### 13.4 Was Paket 5 ergeben hat
+
+**Eine Eingabe statt zweier.** `buildVereinsmeldeliste` hatte eigene Eingabetypen neben denen zum
+Lesen. Jetzt ist das gelesene Modell auch die Eingabe. In Rust verlangt `new`, was die Norm
+verlangt, alles Weitere kommt mit gleichnamigen Methoden dazu; in TypeScript ist es ein
+Objekt vom Typ `Input<Vereinsmeldeliste>`. Beide nennen zu jedem Fehler den Pfad.
+
+**Bewusst anders als 1.2.0:**
+
+- Eine Angabe, die es erst ab DSV8 gibt, ist in DSV7 ein Fehler (`not-in-version`), wenn sie
+  verloren ginge: das Geschlecht von Kampfrichtern und Trainern und eine erteilte Lastschrift.
+  1.2.0 ließ sie still weg. `lastschrift: false` ist zulässig, denn ohne das Feld gilt dasselbe.
+- Zwischenlauf und Finale dürfen im Modell stehen, denn echte Meldelisten führen sie. 1.2.0
+  lehnte sie beim Bauen ab. Eine Meldung darauf lehnt auch Version 2 ab.
+- Fehlt einem Kampfrichter die Nummer, vergibt der Schreiber die nächste freie.
+- Eine fehlende Zahl der Teilnehmenden bleibt leer. Bei einem gemischten Wettkampf ist das ein
+  Fehler: Das leere Feld hieße Einzelwettkampf, und den nennen echte Dateien dort ausdrücklich.
+- Die Listenart in anderer Schreibweise ergibt eine Warnung.
+- Eine DSV-ID unter 100000 lehnt `write` ab, auch eine mit führender Null. Aufgefüllt sähe eine
+  vertippte ID richtig aus und könnte jemand anderem gehören. In den Ergebnislisten bleibt sie
+  unverändert stehen, mit einer Warnung.
+
+**Verglichen mit 1.2.0** (`npm/tests/meldung.ts`, in jedem Lauf): dieselben Bytes wie
+`buildVereinsmeldeliste` in beiden Versionen, dieselben Zeilen für alle 34 echten Meldelisten, und
+bei 8.000 zufällig veränderten Dateien nimmt Version 2 nichts an, was 1.2.0 ablehnt.
+
+**Gemessen** (`messen.yml`): Mit drei von vier Listenarten lädt `init()` im Browser 303 KB, die acht
+nativen Dateien haben 12,4 MB, gepackt 5,4 MB. Damit waren die ersten Grenzen überschritten; sie
+sind jetzt 350 KB (Abschnitt 10.2), 16 und 8 MB (Abschnitt 11.3). Paket 8 sucht nach Einsparungen
+für den Browser. `read()` braucht 0,40 bis 0,48 der Zeit von 1.2.0, `write()` 0,74.
+
+**Prüfprogramm:** Bei der Meldeliste bestehen in DSV8 277 von 280 Regeln, in DSV7 266 von 269. 1.2.0
+bestand 275 und 264.
+
+**Gepackte Dateien** erkennt `read` am Inhalt. Entpackt werden höchstens 16 MiB, gezählt nach der
+Angabe und nach der tatsächlichen Menge. Pfade, mehrere Dateien, Verschlüsselung und falsche
+Prüfsummen sind ein `ReadError`. Gelesen wird auch eine gepackte DSV7-Datei, geschrieben nicht: Die
+Norm erlaubt das Packen erst seit DSV8.
 
 ## 14. Risiken
 

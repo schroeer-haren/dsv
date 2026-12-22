@@ -65,6 +65,8 @@ jobs:
       - run: cargo clippy --workspace --all-targets --all-features -- -D warnings
       - run: cargo clippy -p dsv-schwimmen --all-targets -- -D warnings
         if: '!cancelled()'
+      - run: cargo clippy -p dsv-schwimmen --no-default-features -- -D warnings
+        if: '!cancelled()'
       - run: cargo test --workspace --features dsv-schwimmen/serde --no-fail-fast -- --nocapture
         if: '!cancelled()'
       - run: cargo clippy --manifest-path fuzz/Cargo.toml -- -D warnings
