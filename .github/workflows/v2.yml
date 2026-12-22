@@ -39,6 +39,7 @@ jobs:
       - name: Formatieren und erzeugen
         run: |
           cargo fmt --all || true
+          cargo fmt --manifest-path fuzz/Cargo.toml || true
           npm --prefix npm run generate || touch gescheitert
           git add --all --intent-to-add -- . ':!gescheitert'
           git diff -- . ':!gescheitert' > korrektur.patch
@@ -64,6 +65,8 @@ jobs:
       - run: cargo clippy -p dsv-schwimmen --all-targets -- -D warnings
         if: '!cancelled()'
       - run: cargo test --workspace --features dsv-schwimmen/serde --no-fail-fast -- --nocapture
+        if: '!cancelled()'
+      - run: cargo check --manifest-path fuzz/Cargo.toml
         if: '!cancelled()'
       - run: cargo doc -p dsv-schwimmen --no-deps
         if: '!cancelled()'
