@@ -13,7 +13,9 @@ export type DsvZipErrorCode =
   /** Der entpackte Inhalt übersteigt `maxBytes`. */
   | 'too-large'
   /** Der entpackte Inhalt ist kein UTF-8, der zu packende keine DSV8-Datei. */
-  | 'invalid-content';
+  | 'invalid-content'
+  /** `maxBytes` ist keine endliche, nicht negative ganze Zahl. */
+  | 'invalid-option';
 
 /** Fehler beim Packen oder Entpacken einer `.DSV8z`-Datei. */
 export class DsvZipError extends Error {
@@ -27,7 +29,10 @@ export class DsvZipError extends Error {
 }
 
 export interface UnpackOptions {
-  /** Höchstgrösse des entpackten Inhalts in Bytes; Vorgabe 16 MiB. */
+  /**
+   * Höchstgrösse des entpackten Inhalts in Bytes; Vorgabe 16 MiB. Gezählt wird
+   * alles im Archiv, auch die Beigaben von macOS.
+   */
   readonly maxBytes?: number;
 }
 
@@ -39,6 +44,9 @@ export interface UnpackedDsv8z {
 
 /** Die grössten echten Dateien liegen bei wenigen MB. */
 const DEFAULT_MAX_BYTES = 16 * 1024 * 1024;
+
+/** `__MACOSX/` als Bytes. */
+const MACOS_FOLDER = [0x5f, 0x5f, 0x4d, 0x41, 0x43, 0x4f, 0x53, 0x58, 0x2f];
 
 const LOCAL_HEADER = 0x04034b50;
 const CENTRAL_HEADER = 0x02014b50;
@@ -82,12 +90,18 @@ function isPlainName(name: string): boolean {
  * @param file `name` ist der Name der **ungepackten** Datei, wie ihn
  * `buildDsvFileName` liefert, etwa `2027-01-10-Haren-SVHaren-Me.DSV8`. Das
  * Archiv selbst heisst genauso mit der Endung `.DSV8z`.
- * @throws {DsvZipError} wenn der Name kein blosser Dateiname auf `.DSV8` ist
- * oder der Text keine DSV8-Datei — andere Fassungen dürfen nicht gepackt werden.
+ * @throws {DsvZipError} wenn der Name kein blosser Dateiname auf `.DSV8`
+ * ist, der Text ein BOM oder eine einzelne Surrogathälfte enthält oder keine
+ * DSV8-Datei ist — andere Fassungen dürfen nicht gepackt werden.
  */
 export function packDsv8z(file: { readonly name: string; readonly text: string }): Uint8Array {
   if (!isPlainName(file.name) || !/.\.dsv8$/i.test(file.name)) {
     throw new DsvZipError('invalid-name', 'expected a plain file name ending in .DSV8');
+  }
+  // Die Spezifikation verlangt UTF-8 ohne BOM (dsv8.md:140), und eine einzelne
+  // Surrogathälfte würde beim Kodieren still zu U+FFFD.
+  if (file.text.startsWith('\uFEFF') || /\p{Surrogate}/u.test(file.text)) {
+    throw new DsvZipError('invalid-content', 'the text has a BOM or a lone surrogate');
   }
   if (parseDsv(file.text).document.version !== 8) {
     throw new DsvZipError('invalid-content', 'only DSV8 files may be packed');
@@ -157,17 +171,70 @@ function decodeUtf8(data: Uint8Array, code: DsvZipErrorCode, what: string): stri
   }
 }
 
-/** Entpackt höchstens `maxBytes`; mehr bricht ab, bevor der Speicher belegt ist. */
-function inflate(data: Uint8Array, maxBytes: number): Uint8Array {
+/**
+ * Entpackt höchstens `size` Bytes — so viele, wie das Archiv angibt. Diese
+ * Angabe ist zuvor gegen `maxBytes` geprüft; enthält es mehr, bricht das
+ * Entpacken ab, bevor der Speicher belegt ist.
+ */
+function inflate(data: Uint8Array, size: number): Uint8Array {
   try {
     // `maxOutputLength` muss mindestens 1 sein.
-    return inflateRawSync(data, { maxOutputLength: Math.max(1, maxBytes) });
-  } catch (error) {
-    if ((error as { code?: unknown }).code === 'ERR_BUFFER_TOO_LARGE') {
-      throw new DsvZipError('too-large', `the content exceeds ${String(maxBytes)} bytes`);
-    }
-    throw new DsvZipError('invalid-archive', 'the compressed data is damaged');
+    return inflateRawSync(data, { maxOutputLength: Math.max(1, size) });
+  } catch {
+    throw new DsvZipError('invalid-archive', 'the data is damaged or larger than stated');
   }
+}
+
+/** Ein Eintrag im Verzeichnis des Archivs. */
+interface Entry {
+  readonly rawName: Uint8Array;
+  readonly flags: number;
+  readonly method: number;
+  readonly checksum: number;
+  readonly packedSize: number;
+  readonly size: number;
+  /** Stelle des lokalen Kopfes. */
+  readonly local: number;
+}
+
+/** Liest das Verzeichnis; massgeblich sind seine Angaben, nicht die lokalen. */
+function readDirectory(data: Uint8Array, view: DataView, end: number): Entry[] {
+  const count = view.getUint16(end + 10, true);
+  const start = view.getUint32(end + 16, true);
+  if (count === 0xffff || start === 0xffffffff || view.getUint16(end + 4, true) !== 0) {
+    throw new DsvZipError('unsupported-archive', 'ZIP64 and split archives are not supported');
+  }
+
+  const entries: Entry[] = [];
+  let offset = start;
+  for (let i = 0; i < count; i++) {
+    if (offset + CENTRAL_HEADER_SIZE > end || view.getUint32(offset, true) !== CENTRAL_HEADER) {
+      throw new DsvZipError('invalid-archive', 'the directory is damaged');
+    }
+    const nameStart = offset + CENTRAL_HEADER_SIZE;
+    const nameEnd = nameStart + view.getUint16(offset + 28, true);
+    entries.push({
+      rawName: data.subarray(nameStart, nameEnd),
+      flags: view.getUint16(offset + 8, true),
+      method: view.getUint16(offset + 10, true),
+      checksum: view.getUint32(offset + 16, true),
+      packedSize: view.getUint32(offset + 20, true),
+      size: view.getUint32(offset + 24, true),
+      local: view.getUint32(offset + 42, true),
+    });
+    // Hinter dem Namen stehen Zusatzfeld und Kommentar.
+    offset = nameEnd + view.getUint16(offset + 30, true) + view.getUint16(offset + 32, true);
+    if (offset > end) throw new DsvZipError('invalid-archive', 'the directory is damaged');
+  }
+  return entries;
+}
+
+/**
+ * Ob ein Eintrag zu den Beigaben gehört, die macOS beim Komprimieren neben die
+ * eigentliche Datei legt: der Ordner `__MACOSX/` mit den erweiterten Attributen.
+ */
+function isMacOsMetadata({ rawName }: Entry): boolean {
+  return MACOS_FOLDER.every((byte, i) => rawName[i] === byte);
 }
 
 /**
@@ -175,72 +242,63 @@ function inflate(data: Uint8Array, maxBytes: number): Uint8Array {
  * zurück. Gelesen wird der Text anschliessend wie jeder andere, etwa mit
  * `parseVereinsmeldeliste`; ob er zur DSV8 gehört, prüft erst das.
  *
- * Gedacht für Dateien von aussen: Der entpackte Inhalt ist auf `maxBytes`
- * begrenzt, und zwar nach der tatsächlichen Menge, nicht nach der Angabe im
- * Archiv. Ein Name mit Pfad wird abgewiesen. Die Prüfsumme muss stimmen.
+ * Gedacht für Dateien von aussen: Entpackt werden höchstens `maxBytes`, und zwar
+ * nach der tatsächlichen Menge — ein Archiv, das mehr enthält, als es angibt,
+ * wird abgewiesen. Ein Name mit Pfad ebenso. Die Prüfsumme muss stimmen.
+ *
+ * Der Ordner `__MACOSX/`, den macOS beim Komprimieren hinzufügt, bleibt ausser
+ * Acht; zur Grenze zählt er mit.
  *
  * @throws {DsvZipError} mit einem `code`, der den Grund nennt.
  */
 export function unpackDsv8z(data: Uint8Array, options: UnpackOptions = {}): UnpackedDsv8z {
   const maxBytes = options.maxBytes ?? DEFAULT_MAX_BYTES;
+  // Ein `NaN` machte jeden Grössenvergleich unwahr und schaltete den Schutz ab.
+  if (!Number.isSafeInteger(maxBytes) || maxBytes < 0) {
+    throw new DsvZipError('invalid-option', 'maxBytes must be a non-negative integer');
+  }
+
   const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
   const end = findEndOfDirectory(view);
+  const entries = readDirectory(data, view, end);
+  const directory = view.getUint32(end + 16, true);
 
-  const entries = view.getUint16(end + 10, true);
-  const central = view.getUint32(end + 16, true);
-  if (entries === 0xffff || central === 0xffffffff || view.getUint16(end + 4, true) !== 0) {
-    throw new DsvZipError('unsupported-archive', 'ZIP64 and split archives are not supported');
-  }
-  if (entries !== 1) {
-    throw new DsvZipError('wrong-entry-count', `expected one file, found ${String(entries)}`);
-  }
-  if (central + CENTRAL_HEADER_SIZE > end || view.getUint32(central, true) !== CENTRAL_HEADER) {
-    throw new DsvZipError('invalid-archive', 'the directory is damaged');
+  if (entries.reduce((sum, entry) => sum + entry.size, 0) > maxBytes) {
+    throw new DsvZipError('too-large', `the content exceeds ${String(maxBytes)} bytes`);
   }
 
-  const flags = view.getUint16(central + 8, true);
-  const method = view.getUint16(central + 10, true);
-  const checksum = view.getUint32(central + 16, true);
-  const packedSize = view.getUint32(central + 20, true);
-  const size = view.getUint32(central + 24, true);
-  const nameLength = view.getUint16(central + 28, true);
-  const local = view.getUint32(central + 42, true);
+  const files = entries.filter((entry) => !isMacOsMetadata(entry));
+  const file = files[0];
+  if (file === undefined || files.length > 1) {
+    throw new DsvZipError('wrong-entry-count', `expected one file, found ${String(files.length)}`);
+  }
+  const { method, local, packedSize, size } = file;
 
-  if ((flags & FLAG_ENCRYPTED) !== 0 || (method !== DEFLATE && method !== STORED)) {
+  if ((file.flags & FLAG_ENCRYPTED) !== 0 || (method !== DEFLATE && method !== STORED)) {
     throw new DsvZipError('unsupported-archive', 'the file is encrypted or packed unusually');
   }
 
-  const nameStart = central + CENTRAL_HEADER_SIZE;
-  if (nameStart + nameLength > end) {
-    throw new DsvZipError('invalid-archive', 'the directory is damaged');
-  }
-  const name = decodeUtf8(
-    data.subarray(nameStart, nameStart + nameLength),
-    'invalid-name',
-    'the file name',
-  );
+  const name = decodeUtf8(file.rawName, 'invalid-name', 'the file name');
   if (!isPlainName(name)) {
     throw new DsvZipError('invalid-name', 'the file name contains a path or control characters');
   }
 
-  if (local + LOCAL_HEADER_SIZE > central || view.getUint32(local, true) !== LOCAL_HEADER) {
+  if (local + LOCAL_HEADER_SIZE > directory || view.getUint32(local, true) !== LOCAL_HEADER) {
     throw new DsvZipError('invalid-archive', 'the file header is damaged');
   }
   // Name und Zusatzfeld können im lokalen Kopf andere Längen haben als im
-  // Verzeichnis; die Daten beginnen hinter denen des lokalen Kopfes.
+  // Verzeichnis; die Daten beginnen hinter denen des lokalen Kopfes. Seine
+  // Grössenangaben sind bei einem Data Descriptor 0 und bleiben unbeachtet.
   const start =
     local + LOCAL_HEADER_SIZE + view.getUint16(local + 26, true) + view.getUint16(local + 28, true);
-  if (start + packedSize > central) {
+  if (start + packedSize > directory) {
     throw new DsvZipError('invalid-archive', 'the file is truncated');
   }
 
-  if (size > maxBytes) {
-    throw new DsvZipError('too-large', `the content exceeds ${String(maxBytes)} bytes`);
-  }
   const packed = data.subarray(start, start + packedSize);
-  const content = method === STORED ? packed : inflate(packed, maxBytes);
+  const content = method === STORED ? packed : inflate(packed, size);
 
-  if (content.length !== size || crc32(content) !== checksum) {
+  if (content.length !== size || crc32(content) !== file.checksum) {
     throw new DsvZipError('invalid-archive', 'the content does not match its checksum');
   }
 

@@ -2695,7 +2695,7 @@ readonly code: DsvZipErrorCode
 ### DsvZipErrorCode
 
 ```ts
-= 'invalid-archive' | 'unsupported-archive' | 'wrong-entry-count' | 'invalid-name' | 'too-large' | 'invalid-content'
+= 'invalid-archive' | 'unsupported-archive' | 'wrong-entry-count' | 'invalid-name' | 'too-large' | 'invalid-content' | 'invalid-option'
 ```
 
 ### UnpackedDsv8z
