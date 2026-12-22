@@ -154,7 +154,7 @@ pub struct Line<'a> {
     pub number: u32,
     /// Inhalt ohne Zeilenende.
     pub text: &'a str,
-    /// `\r\n`, `\n`, ein einzelnes `\r` oder leer am Ende der Datei.
+    /// `\r\n`, `\n`, in mangelhaften Dateien `\r` oder `\r\r\n`; leer am Ende der Datei.
     pub ending: &'a str,
     /// Was in der Zeile steht.
     pub kind: LineKind<'a>,

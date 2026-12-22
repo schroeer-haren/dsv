@@ -10,7 +10,7 @@ mod report;
 use alloc::string::String;
 use core::fmt;
 
-pub use code::Code;
+pub use code::DiagnosticCode;
 pub use error::{ReadError, WriteError};
 pub use loss::Loss;
 pub(crate) use place::Place;
@@ -51,7 +51,7 @@ pub enum Language {
 #[non_exhaustive]
 pub struct Diagnostic {
     /// Stabile Kennung, etwa `missing-required-field`.
-    pub code: Code,
+    pub code: DiagnosticCode,
     /// Schwere.
     pub severity: Severity,
     /// Ob die Angabe im Modell fehlt und deshalb unter `losses` steht.

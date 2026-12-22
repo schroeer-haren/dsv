@@ -33,11 +33,11 @@ for (const file of files) {
     ),
   );
   const rows = [
-    ['1.1.0: lesen und projizieren', base],
+    ['1.2.0: lesen und projizieren', base],
     ['2.0: read()', median(() => v2.read(data))],
   ];
   console.log(
-    `### ${(data.length / 1024).toFixed(0)} KB, ${liste.liste.personen.length} Personen\n\n| Weg | ms | gegen 1.1.0 |\n|---|---|---|`,
+    `### ${(data.length / 1024).toFixed(0)} KB, ${liste.liste.personen.length} Personen\n\n| Weg | ms | gegen 1.2.0 |\n|---|---|---|`,
   );
   for (const [name, ms] of rows)
     console.log(`| ${name} | ${ms.toFixed(1)} | ${(ms / base).toFixed(2)} |`);
@@ -45,7 +45,7 @@ for (const file of files) {
     const write1 = median(() => v1.writeWettkampfergebnisliste(alt.records));
     const write2 = median(() => v2.write(liste.liste, { version: liste.version }));
     console.log(
-      `| 1.1.0: schreiben | ${write1.toFixed(1)} | |\n| 2.0: write() | ${write2.toFixed(1)} | ${(write2 / write1).toFixed(2)} |`,
+      `| 1.2.0: schreiben | ${write1.toFixed(1)} | |\n| 2.0: write() | ${write2.toFixed(1)} | ${(write2 / write1).toFixed(2)} |`,
     );
   } catch (error) {
     console.log(`| schreiben | – | ${String(error.message).slice(0, 80)} |`);

@@ -1,7 +1,7 @@
 // Zeilen und Werte gegen die Fassung 1.2.0 aus npm. Jede Abweichung, die hier nicht
 // aufgezählt ist, ist ein Fehler. Gewollt sind:
 //
-// 1. Ein einzelnes CR ist ein Zeilenende. In 1.2.0 ist es Teil der Zeile.
+// 1. Ein einzelnes CR ist ein Zeilenende, `\r\r\n` ebenso. In 1.2.0 ist das CR Teil der Zeile.
 // 2. Leerraum hinter dem letzten Semikolon ergibt kein zusätzliches leeres Feld.
 // 3. Ein Element hinter einem Kommentar darf vor dem ersten Semikolon U+2028 oder U+2029
 //    enthalten. 1.2.0 übergeht die Zeile mit Hinweis.

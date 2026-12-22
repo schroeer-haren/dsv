@@ -9,12 +9,12 @@ pub(crate) use writer::RowWriter;
 
 use alloc::{format, string::String, vec::Vec};
 
-use crate::diagnostic::{Code, Severity};
+use crate::diagnostic::{DiagnosticCode, Severity};
 use crate::schema::{FieldDef, Listenart, Note, Version};
 
 /// Ein Mangel an einem einzelnen Feldwert.
 struct CellProblem {
-    code: Code,
+    code: DiagnosticCode,
     severity: Option<Severity>,
     expected: String,
 }
@@ -33,7 +33,7 @@ fn check_cell(
     if let Some((min, max)) = def.range
         && !raw.parse().is_ok_and(|number| (min..=max).contains(&number))
     {
-        return problem(Code::InvalidValue, None, format!("{min}..{max}"));
+        return problem(DiagnosticCode::InvalidValue, None, format!("{min}..{max}"));
     }
     if def.codes.is_empty() {
         return None;
@@ -46,17 +46,17 @@ fn check_cell(
             .filter(|a| a.note == Note::Regular && a.applies(version, listenart))
             .map(|a| a.code)
             .collect();
-        return problem(Code::UnknownCode, None, known.join(", "));
+        return problem(DiagnosticCode::UnknownCode, None, known.join(", "));
     }
     match matching.find(|allowed| allowed.applies(version, listenart)) {
-        None => problem(Code::NotInVersion, None, String::new()),
+        None => problem(DiagnosticCode::NotInVersion, None, String::new()),
         Some(allowed) => match allowed.note {
             Note::Regular => None,
-            Note::Gap => problem(Code::UnknownCode, Some(Severity::Info), String::new()),
+            Note::Gap => problem(DiagnosticCode::UnknownCode, Some(Severity::Info), String::new()),
             Note::Tolerated if reading => {
-                problem(Code::UnknownCode, Some(Severity::Warning), String::new())
+                problem(DiagnosticCode::UnknownCode, Some(Severity::Warning), String::new())
             }
-            Note::Tolerated => problem(Code::UnknownCode, None, String::new()),
+            Note::Tolerated => problem(DiagnosticCode::UnknownCode, None, String::new()),
         },
     }
 }

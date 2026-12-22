@@ -5,7 +5,7 @@ von Hand oder vor einem Release; lokal braucht das niemand.
 
 | Datei         | Frage                                                                    |
 | ------------- | ------------------------------------------------------------------------ |
-| `bench.mjs`   | Wie lange dauern Lesen und Schreiben gegenüber 1.1.0?                    |
+| `bench.mjs`   | Wie lange dauern Lesen und Schreiben gegenüber 1.2.0?                    |
 | `browser.mjs` | Liest das WebAssembly in Chromium dasselbe wie die native Fassung?       |
 | `next/`       | Lädt das Paket in Next.js 16 mit Node.js 26 im Container `node:26-slim`? |
 

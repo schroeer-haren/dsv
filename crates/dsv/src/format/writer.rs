@@ -6,7 +6,7 @@ use alloc::{
 };
 
 use super::check_cell;
-use crate::diagnostic::{Code, Finding, Place, Report};
+use crate::diagnostic::{DiagnosticCode, Finding, Place, Report};
 use crate::document::edit::forbidden_character;
 use crate::schema::{Cell, FieldDef, FieldType, ListDef, Row, WriteCells};
 
@@ -57,10 +57,10 @@ pub(super) fn check_counts(list: &'static ListDef, counts: &[u32], report: &mut 
     for (occurrence, &count) in list.elements.iter().zip(counts) {
         let element = occurrence.def.name;
         if count < occurrence.min {
-            report.push(Finding::new(Code::MissingElement).element(element));
+            report.push(Finding::new(DiagnosticCode::MissingElement).element(element));
         } else if let Some(max) = occurrence.max.filter(|&max| count > max) {
             report.push(
-                Finding::new(Code::CardinalityViolation)
+                Finding::new(DiagnosticCode::CardinalityViolation)
                     .element(element)
                     .value(count.to_string())
                     .expected(max.to_string()),
@@ -78,7 +78,7 @@ struct CellWriter<'w> {
 }
 
 impl CellWriter<'_> {
-    fn finding(&self, code: Code, field: &'static str) -> Finding {
+    fn finding(&self, code: DiagnosticCode, field: &'static str) -> Finding {
         Finding::new(code).place(self.place).element(self.element).field(field)
     }
 }
@@ -96,7 +96,7 @@ impl WriteCells for CellWriter<'_> {
         }
         if !def.exists_in(version) {
             if !value.is_empty() {
-                let finding = self.finding(Code::NotInVersion, def.name).value(value);
+                let finding = self.finding(DiagnosticCode::NotInVersion, def.name).value(value);
                 self.report.push(finding);
             }
             return;
@@ -104,11 +104,12 @@ impl WriteCells for CellWriter<'_> {
 
         if value.is_empty() {
             if def.required {
-                self.report.push(self.finding(Code::MissingRequiredField, def.name));
+                self.report.push(self.finding(DiagnosticCode::MissingRequiredField, def.name));
             }
         } else if let Some(character) = forbidden_character(&value) {
             let code_point = format!("U+{:04X}", u32::from(character));
-            let finding = self.finding(Code::ForbiddenCharacter, def.name).value(code_point);
+            let finding =
+                self.finding(DiagnosticCode::ForbiddenCharacter, def.name).value(code_point);
             self.report.push(finding);
         } else if !def.is_none(&value) {
             self.check::<T>(def, &value);
@@ -134,7 +135,7 @@ impl CellWriter<'_> {
                 finding
             }
             None if T::decode(value, version).is_none() => {
-                self.finding(Code::InvalidValue, def.name).value(value).expected(def.kind)
+                self.finding(DiagnosticCode::InvalidValue, def.name).value(value).expected(def.kind)
             }
             None => return,
         };

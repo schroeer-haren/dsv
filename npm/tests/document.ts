@@ -65,6 +65,11 @@ await test('DSV6 und unbekannte Listen', () => {
   assert.deepEqual(alt.elements()[1]?.fields, ['1', '2']);
   assert.equal(alt.elements()[1]?.field('abschnittsnr'), undefined);
   assert.equal(DsvDocument.parse('irgendwas').listenart, undefined);
+  const endings = DsvDocument.parse('a\r\r\nb\r\nc\rd\n\r').lines();
+  assert.deepEqual(
+    endings.map(({ ending }) => ending),
+    ['\r\r\n', '\r\n', '\r', '\n', '\r'],
+  );
 });
 
 /** Vorher brauchten 5 MB Leerzeilen 1,5 GB, und 10 MB scheiterten. */

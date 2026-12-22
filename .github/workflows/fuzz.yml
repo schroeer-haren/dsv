@@ -21,6 +21,7 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: never
+  RUSTUP_TOOLCHAIN: nightly # geht rust-toolchain.toml vor
   MINUTEN: ${{ inputs.minuten || '60' }}
 
 jobs:
@@ -33,14 +34,14 @@ jobs:
       matrix:
         ziel: [document, read, write, werte]
     steps:
-      - uses: actions/checkout@v7
-      - run: rustup toolchain install nightly --profile minimal && rustup default nightly
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: fuzz
       - run: cargo install cargo-fuzz --version 0.13.2 --locked
       # Was frühere Läufe gefunden haben, spart dem nächsten den Weg dorthin.
-      - uses: actions/cache@v6
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: fuzz/corpus/${{ matrix.ziel }}
           key: fuzz-${{ matrix.ziel }}-${{ github.run_id }}
@@ -61,7 +62,7 @@ jobs:
           cargo fuzz run -s none --jobs 4 ${{ matrix.ziel }} --
           -max_total_time=$((MINUTEN * 60)) -max_len=65536 -timeout=10 -rss_limit_mb=1024
           -ignore_timeouts=0 -ignore_ooms=0 -dict=fuzz/dsv.dict -print_final_stats=1
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
           name: fund-${{ matrix.ziel }}

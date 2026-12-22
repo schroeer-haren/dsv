@@ -29,7 +29,8 @@ pub(crate) struct RawLine<'a> {
 }
 
 /// Zerlegt an `\r\n`, `\n` und einem einzelnen `\r`. Ohne das letzte wäre eine Datei mit
-/// Zeilenenden vom alten Mac eine einzige Zeile.
+/// Zeilenenden vom alten Mac eine einzige Zeile. `\r\r\n` entsteht, wenn ein Programm
+/// Zeilenenden doppelt umwandelt, und ist auch nur ein Ende.
 pub(crate) fn lines(text: &str) -> impl Iterator<Item = RawLine<'_>> {
     let mut rest = text;
     let mut number = 0_u32;
@@ -39,7 +40,8 @@ pub(crate) fn lines(text: &str) -> impl Iterator<Item = RawLine<'_>> {
         }
         let end = rest.bytes().position(|b| matches!(b, b'\r' | b'\n')).unwrap_or(rest.len());
         let (text, tail) = rest.split_at(end);
-        let length = if tail.starts_with("\r\n") { 2 } else { tail.len().min(1) };
+        let ending = ["\r\r\n", "\r\n"].into_iter().find(|ending| tail.starts_with(ending));
+        let length = ending.map_or(tail.len().min(1), str::len);
         let (ending, next) = tail.split_at(length);
         rest = next;
         number = number.saturating_add(1);
@@ -315,6 +317,7 @@ mod tests {
     fn trennt_auch_an_einem_einzelnen_cr() {
         let endings: Vec<_> = lines("a\rb\r\nc\n\r").map(|l| (l.text, l.ending)).collect();
         assert_eq!(endings, [("a", "\r"), ("b", "\r\n"), ("c", "\n"), ("", "\r")]);
+        assert_eq!(lines("a\r\r\nb").map(|l| l.ending).collect::<Vec<_>>(), ["\r\r\n", ""]);
         let cases: [(&[u8], u32); 3] = [(b"\xff", 1), (b"a\n\xff", 2), (b"a\rb\r\nc\xff", 3)];
         for (data, line) in cases {
             assert_eq!(decode(data), Err(ReadError::InvalidEncoding { line }));
@@ -323,7 +326,7 @@ mod tests {
 
     #[test]
     fn zeilen_ergeben_den_text() {
-        let text = "a\r\nb\nc\r\r\n\nletzte";
+        let text = "a\r\nb\nc\r\r\r\n\nletzte";
         let joined: Vec<_> = lines(text).flat_map(|l| [l.text, l.ending]).collect();
         assert_eq!(joined.concat(), text);
         assert_eq!(lines(text).last().map(|l| (l.number, l.ending)), Some((6, "")));

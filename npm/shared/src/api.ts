@@ -99,7 +99,7 @@ export interface Line {
   number: number;
   /** Inhalt ohne Zeilenende. */
   text: string;
-  /** `\r\n`, `\n`, ein einzelnes `\r` oder leer am Ende der Datei. */
+  /** `\r\n`, `\n`, in mangelhaften Dateien `\r` oder `\r\r\n`; leer am Ende der Datei. */
   ending: string;
   /** Was in der Zeile steht. */
   kind: 'element' | 'comment' | 'blank';
@@ -247,7 +247,7 @@ export class DsvDocument {
 }
 
 /** Eine Zeile und ihr Ende. Am Schluss der Datei passt der Ausdruck auch auf nichts. */
-const LINE = /([^\r\n]*)(\r\n|\n|\r|$)/g;
+const LINE = /([^\r\n]*)(\r?\r\n|\n|\r|$)/g;
 const decoder = new TextDecoder('utf-8', { ignoreBOM: true });
 
 export { DsvError };

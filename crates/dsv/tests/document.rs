@@ -6,7 +6,7 @@
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use dsv::{Code, Document, EditError, Element, FieldEdit, Language, LineKind, Severity};
+use dsv::{DiagnosticCode, Document, EditError, Element, FieldEdit, Language, LineKind, Severity};
 use proptest::prelude::*;
 
 const KOPF: &str = "FORMAT:Vereinsergebnisliste;8;\n";
@@ -188,20 +188,6 @@ fn aendert_echte_dateien_nur_an_ihrem_feld() {
     assert!(changed > 100_000);
 }
 
-/// Zeilenenden vom alten Mac ergeben dasselbe Modell, mit einem einzigen Befund.
-#[test]
-fn liest_einzelne_cr_als_zeilenende() {
-    let original = include_str!("../../../test/fixtures/synth/vereinsergebnis.dsv8");
-    let text = original.replace("\r\n", "\n").replace('\n', "\r");
-    assert_eq!(document(&text).as_bytes(), text.as_bytes());
-    let (gelesen, erwartet) = (dsv::read(&text).unwrap(), dsv::read(original).unwrap());
-    assert_eq!(gelesen.liste, erwartet.liste);
-    let cr: Vec<_> =
-        gelesen.diagnostics.iter().filter(|d| d.code == Code::BareCarriageReturn).collect();
-    assert_eq!(cr.len(), 1);
-    assert_eq!((cr[0].line, cr[0].severity), (Some(1), Severity::Warning));
-}
-
 /// Wie in 1.2.0: Ein Element hinter einem Kommentar zählt, eine gestrichene Zeile nie.
 #[test]
 fn befunde_zu_kommentaren() {
@@ -217,11 +203,11 @@ fn befunde_zu_kommentaren() {
     assert_eq!(verein.lines().nth(36), Some(wertung));
 
     let vermerk = verein.replace(wertung, &format!("(* geprüft *) {wertung}"));
-    let (severity, liste) = befund(&vermerk, Code::ElementAfterComment);
+    let (severity, liste) = befund(&vermerk, DiagnosticCode::ElementAfterComment);
     assert_eq!((severity, &liste), (Severity::Info, &original.liste));
 
     let gestrichen = verein.replace(wertung, &format!("(* (* geprüft *) {wertung} *)"));
-    let (severity, liste) = befund(&gestrichen, Code::MalformedComment);
+    let (severity, liste) = befund(&gestrichen, DiagnosticCode::MalformedComment);
     assert_eq!(severity, Severity::Warning);
     assert_ne!(liste, original.liste);
 }

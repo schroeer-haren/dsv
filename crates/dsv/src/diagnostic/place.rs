@@ -5,7 +5,7 @@ use core::fmt::Write;
 ///
 /// Sie verbindet Zeile und Pfad: Beim Lesen merkt sich der [`Report`](super::Report) je
 /// Zeile ihre Stelle, und eine Regel, die nur das Modell kennt, bekommt daraus die Zeile.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
 pub(crate) struct Place {
     steps: [Option<(&'static str, Option<u32>)>; 4],
 }

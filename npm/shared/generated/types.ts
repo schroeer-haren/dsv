@@ -162,11 +162,11 @@ export type DiagnosticCode =
   | 'incomplete-relay'
   | 'conditional-field-required'
   | 'element-order-violation'
+  | 'unexpected-line-ending'
   | 'unterminated-field-list'
   | 'unexpected-field-count'
   | 'element-after-comment'
   | 'malformed-comment'
-  | 'bare-carriage-return'
   | 'unexpected-bom'
   | 'replacement-character'
   | 'too-many-diagnostics'
@@ -189,6 +189,11 @@ export interface Loss {
   value: string;
   /** Wo der Wert im Modell stünde. */
   path?: string;
+  /**
+   * Sammeleintrag: Zahl weiterer Verluste ab dieser Zeile, die nicht einzeln aufgeführt
+   * sind. `value` ist dann leer.
+   */
+  further?: number;
 }
 
 /** Welche der beiden Ergebnisdateien ein Modell beschreibt. */
