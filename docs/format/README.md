@@ -37,11 +37,11 @@ und DSV8, so wie die Bibliothek es prüft. Die Seiten entstehen aus dem Schema i
 
 ## Zeichen in den Tabellen
 
-- **¹** Die Tabelle der Norm nennt den Code an dieser Stelle nicht, schließt ihn aber auch
-  nicht aus, und andere Stellen setzen ihn voraus. Er wird gelesen und geschrieben, dazu gibt
-  es einen Hinweis.
-- **²** Der Code kommt in echten Dateien vor, steht aber nicht in der Norm. Er wird mit einer
-  Warnung gelesen und nie geschrieben.
+- **¹** Die Tabelle der Norm nennt den Code an dieser Stelle nicht, setzt ihn aber anderswo oder
+  in ihrem eigenen Beispiel voraus. Er wird gelesen und geschrieben, dazu gibt es einen Hinweis.
+- **²** Die Norm erlaubt den Code hier nicht. Er wird mit einer Warnung gelesen und nie
+  geschrieben. Das betrifft `SPR`, das echte Dateien und die Beispiele der Norm im Kampfgericht
+  statt `SP` benutzen, und `SB10`, das in ihrer Liste der Startklassen für Brust fehlt.
 - **ab DSV8** In einer DSV7-Datei ist die Angabe ein Fehler.
 - **Keine Angabe** nennt die Schreibweise der Norm für einen Wert, den niemand kennt, etwa `0`
   bei der DSV-ID. Ein leeres Pflichtfeld ist dagegen ein Mangel.

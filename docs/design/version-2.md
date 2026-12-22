@@ -1941,8 +1941,31 @@ verstehen: klein (S), mittel (M), groß (L).
 | **P8 Browser**                               | M      | wasm-Hülle, `init`, Paket `dsv-web`, Beispiel mit Vite und React                                                                                                                                                                                                                   | Gemeinsame Testreihe grün in drei Browsern ohne COOP und COEP; Beispiel läuft ohne Bundler-Einstellungen; CSP-Fall geprüft; Größengrenzen eingehalten; Vorversion veröffentlicht      |
 | **P9 Abnahme und 2.0.0**                     | M      | Normprüfung aus Abschnitt 12, langes Fuzzing, Umstellung von SwimDesk auf die Vorversion                                                                                                                                                                                           | `docs/conformance.md` vollständig; dessen Dateien gleichen denen aus 1.2.0; keine offenen Fehler; 2.0.0 als `latest`                                                                  |
 
-Aus der Prüfung von Paket 1 kommt hinzu:
+Aus der Prüfung der Pakete 1 und 2 kommt hinzu:
 
+- **P4, Regeln innerhalb einer Zeile oder zwischen Elementen:**
+  - `BANKVERBINDUNG` und `LASTSCHRIFT` schließen sich aus.
+  - `Wkmeldegeld` verlangt eine Wettkampfnummer.
+  - Kicks (`KB`, `KR`) gibt es nur mit Technik `S`.
+  - Landesverband ist 0, 1 bis 18 oder 99; das Schema prüft nur 0 bis 99. Zuerst als Warnung.
+  - DSV-ID sechsstellig oder 0, Nationenkürzel dreistellig.
+  - Meldelisten mit Zwischenlauf oder Finale ergeben Hinweise, die 1.2.0 nicht kennt.
+- **P5, Vereinsmeldeliste:**
+  - Gemeldet wird nur auf Vorlauf und Entscheidung, eine Staffel nur auf einen Wettkampf mit
+    `anzahlStarter`. Masters-Staffeln haben gleiche Unter- und Obergrenze.
+  - Die übrigen Prüfungen aus dem Changelog von 1.2.0: Landesverband und Kennzahl passend zur
+    Nation, Aufstellung nicht vor dem Staffelstart, kein doppelter Einsatzwunsch, keine
+    Nationalität ohne die davor, Exceptions durch Leerzeichen getrennt, kein Abschnitt vor 1900.
+  - Der Schreiber gibt `none` nur bei Pflichtfeldern aus. Eine fehlende Meldezeit bleibt leer,
+    wie in 1.2.0.
+- **P6, Ausschreibung und Umwandlung:**
+  - Beide Meldegeldpauschalen überstehen die Rundreise über JSON.
+  - `convert` behandelt Pauschale, `LASTSCHRIFT` und Kontoinhaber.
+  - `ABSCHNITT` hat hier zwei Felder mehr als in den anderen Listen: Einlass und
+    Kampfrichtersitzung. `WETTKAMPF` und `WERTUNG` sind dieselben Zeilentypen wie dort.
+- **P5 und P6:** die eigene Liste aus `PENDING` (`format/mod.rs`) und dem Zweig
+  `NotYetSupported` (`api.rs`) streichen, ebenso das `allow(dead_code)` in `schema/mod.rs`, und
+  die Pfade der Felder in `model_field` ergänzen.
 - **P7:** `read`, `check` und `write` weisen falsche Eingabetypen als `invalid-input` ab, etwa
   `null`; `ArrayBuffer` wird angenommen. Heute endet beides als `internal`. `Diagnostic` und
   `DsvErrorCode` entstehen aus Rust, und eine gemeinsame Wertetabelle prüft, was es in beiden
