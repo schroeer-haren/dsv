@@ -209,4 +209,26 @@ mod tests {
             assert_eq!(elements.iter().copied().collect::<BTreeSet<_>>(), expected);
         }
     }
+    /// Was eine Version nicht kennt, lässt der Schreiber ohne Befund weg, wenn es dem
+    /// Unterlassungswert gleicht. Ein falscher Unterlassungswert wäre dort ein stiller Verlust;
+    /// wer ein Feld ergänzt, trägt es deshalb hier ein.
+    #[test]
+    fn neue_felder_haben_den_richtigen_unterlassungswert() {
+        let mut found = BTreeSet::new();
+        for occurrence in Listenart::ALL.into_iter().flat_map(|list| list_def(list).elements) {
+            for field in occurrence.def.fields {
+                if occurrence.since.or(field.since).is_some() {
+                    found.insert((occurrence.def.name, field.name, field.default));
+                }
+            }
+        }
+        let expected = [
+            ("BANKVERBINDUNG", "kontoinhaber", None),
+            ("KARIMELDUNG", "geschlecht", None),
+            ("LASTSCHRIFT", "hinweis", Some("N")),
+            ("TRAINER", "geschlecht", None),
+            ("VEREIN", "lastschrift", Some("N")),
+        ];
+        assert_eq!(found, BTreeSet::from(expected));
+    }
 }

@@ -198,13 +198,15 @@ macro_rules! codes {
             }
 
             fn conflict(value: &Self, version: Version) -> Option<DiagnosticCode> {
-                if Self::from_code(value.code(), version) == *value {
-                    return None;
+                if let Self::Unbekannt(code) = value {
+                    // Leerraum und Schreibweise zählen beim Lesen nicht: ` r` wäre dort `R`.
+                    let code = crate::document::trim(code);
+                    let is_known = |allowed: &Allowed| allowed.code.eq_ignore_ascii_case(code);
+                    let known = <Self as FieldType>::CODES.iter().any(is_known);
+                    return known.then_some(DiagnosticCode::InvalidValue);
                 }
-                Some(match value {
-                    Self::Unbekannt(_) => DiagnosticCode::InvalidValue,
-                    _ => DiagnosticCode::NotInVersion,
-                })
+                let is_same = Self::from_code(value.code(), version) == *value;
+                (!is_same).then_some(DiagnosticCode::NotInVersion)
             }
         }
 

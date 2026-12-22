@@ -9,8 +9,8 @@ use dsv::vereinsmeldeliste::Verein;
 use dsv::wettkampfdefinitionsliste::{Meldegeld, Pflichtzeit};
 use dsv::{
     Altersklasse, Betrag, ChangeKind, Datum, DiagnosticCode, Erzeuger, Geschlecht, Kontakt,
-    Listenart, Meldegeldtyp, Reading, Severity, Version, Wertungsklasse, WettkampfKey,
-    Wettkampfart, Wettkampfdefinitionsliste, Zeit,
+    Listenart, Meldegeldtyp, Reading, Severity, Technik, Version, Wertungsklasse,
+    WettkampfKey, Wettkampfart, Wettkampfdefinitionsliste, Zeit,
 };
 use proptest::prelude::*;
 
@@ -441,6 +441,41 @@ fn neue_meldung_uebernimmt_den_rahmen() {
     loss.element = "MELDEGELD".into();
     liste.losses.push(loss);
     assert_eq!(neu(&liste).losses, []);
+}
+
+/// Der Schreiber lässt still weg, was in DSV7 dasselbe sagt wie keine Angabe, und nur das.
+#[test]
+fn angaben_ab_dsv8_in_dsv7() {
+    let mut liste = dsv::convert(read(VOLL).liste, Version::Dsv7).liste;
+    let mut found = |kontoinhaber: Option<&str>, lastschrift| {
+        let bank = liste.bankverbindung.as_mut().unwrap();
+        bank.kontoinhaber = kontoinhaber.map(Into::into);
+        liste.lastschrift = lastschrift;
+        let befunde = dsv::check(&liste, Version::Dsv7).into_iter();
+        let elements = ["BANKVERBINDUNG", "LASTSCHRIFT"];
+        let elemente = befunde
+            .filter(|d| d.code == DiagnosticCode::NotInVersion)
+            .filter_map(|d| elements.into_iter().find(|e| d.element.as_deref() == Some(e)));
+        elemente.collect::<Vec<_>>()
+    };
+    let nichts: [&str; 0] = [];
+    assert_eq!(found(None, None), nichts);
+    assert_eq!(found(None, Some(false)), nichts);
+    assert_eq!(found(Some("SV Musterstadt"), None), ["BANKVERBINDUNG"]);
+    assert_eq!(found(Some("N"), None), ["BANKVERBINDUNG"]);
+    assert_eq!(found(None, Some(true)), ["LASTSCHRIFT"]);
+}
+
+/// Ein angeblich unbekannter Code, den der Leser doch kennt, käme mit anderer Bedeutung zurück.
+#[test]
+fn bekannte_codes_sind_nicht_unbekannt() {
+    let mut liste = read(VOLL).liste;
+    for code in ["R", " R", "r\u{a0}", "r"] {
+        liste.wettkaempfe[0].technik = Technik::Unbekannt(code.into());
+        let found = written(&liste, Version::Dsv8, Severity::Error);
+        let path = "wettkaempfe[0].technik".to_owned();
+        assert_eq!(found, [(DiagnosticCode::InvalidValue, path)], "{code:?}");
+    }
 }
 
 /// Verluste wandern mit, sonst ließe sich das Verlorene nach der Umwandlung schreiben.
