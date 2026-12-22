@@ -11,44 +11,66 @@ export function stringify(value: unknown): string {
   if (value === undefined || value === null) {
     throw new DsvError('invalid-input', `input: ${String(value)} is not allowed here`);
   }
-  const problems: Diagnostic[] = [];
-  inspect(value, '', [], problems);
+  const inspection: Inspection = { problems: [], path: [], parents: [], hasNull: false };
+  inspect(value, inspection);
+  const { problems, hasNull } = inspection;
   const [first] = problems;
   if (first !== undefined) {
     throw new DsvError('invalid-input', `${first.path ?? 'input'}: ${first.message}`, problems);
   }
-  // Eine freiwillige Angabe darf `null` sein und heißt dann dasselbe wie eine fehlende.
+  // Eine freiwillige Angabe darf `null` sein und heißt dann dasselbe wie eine fehlende. Nur
+  // dann braucht es die Umwandlung; sie macht `JSON.stringify` mehrfach langsamer.
+  if (!hasNull) return JSON.stringify(value);
   return JSON.stringify(value, (_key, item: unknown) => (item === null ? undefined : item));
 }
 
-function inspect(value: unknown, path: string, parents: object[], problems: Diagnostic[]): void {
+interface Inspection {
+  problems: Diagnostic[];
+  /** Schlüssel und Indizes bis zur aktuellen Stelle; ein Text entsteht erst beim Befund. */
+  path: (string | number)[];
+  parents: object[];
+  hasNull: boolean;
+}
+
+function inspect(value: unknown, inspection: Inspection): void {
+  const { path, parents } = inspection;
   const problem = reject(value, parents);
   if (problem !== undefined) {
-    problems.push({
+    inspection.problems.push({
       code: 'invalid-input',
       severity: 'error',
       dataLost: false,
       message: problem,
-      ...(path === '' ? {} : { path }),
+      ...(path.length === 0 ? {} : { path: pathOf(path) }),
     });
     return;
   }
+  if (value === null) inspection.hasNull = true;
   if (typeof value !== 'object' || value === null) return;
 
   parents.push(value);
   if (Array.isArray(value)) {
     // Mit Zähler statt `forEach`, das Lücken überspringt.
     for (let i = 0; i < value.length; i++) {
-      const item: unknown = value[i];
-      const place = `${path}[${String(i)}]`;
-      inspect(item ?? MISSING, place, parents, problems);
+      path.push(i);
+      inspect((value[i] as unknown) ?? MISSING, inspection);
+      path.pop();
     }
   } else {
-    for (const [key, item] of Object.entries(value)) {
-      inspect(item, path === '' ? key : `${path}.${key}`, parents, problems);
+    for (const key of Object.keys(value)) {
+      path.push(key);
+      inspect((value as Record<string, unknown>)[key], inspection);
+      path.pop();
     }
   }
   parents.pop();
+}
+
+function pathOf(path: Inspection['path']): string {
+  return path
+    .map((step) => (typeof step === 'number' ? `[${String(step)}]` : `.${step}`))
+    .join('')
+    .replace(/^\./, '');
 }
 
 /** Steht für eine Lücke, `undefined` oder `null` in einer Liste. */

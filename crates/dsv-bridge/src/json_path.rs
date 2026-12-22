@@ -42,13 +42,13 @@ pub(crate) fn path_of(json: &str, error: &serde_json::Error) -> String {
 pub(crate) fn misplaced_list(json: &str) -> Option<String> {
     let mut cursor = Cursor::new(json.as_bytes());
     loop {
-        let allowed =
-            matches!(cursor.steps.last(), Some(Step::Key(key)) if LIST_FIELDS.contains(key));
-        let path_before = cursor.steps.len();
-        if cursor.advance()? == b'[' && !allowed {
-            cursor.steps.truncate(path_before);
+        // Der Text ist lang und Listen sind selten: Erst bei einer Klammer nachsehen.
+        if cursor.rest.first() == Some(&b'[')
+            && !matches!(cursor.steps.last(), Some(Step::Key(key)) if LIST_FIELDS.contains(key))
+        {
             return Some(cursor.path());
         }
+        cursor.advance()?;
     }
 }
 
