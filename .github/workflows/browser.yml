@@ -101,7 +101,7 @@ jobs:
         working-directory: probes
       - run: npx playwright install --with-deps "$BROWSER"
         working-directory: probes
-      - run: node --test web/gleichheit.test.mjs web/laden.test.mjs
+      - run: node --test web/gleichheit.probe.mjs web/laden.probe.mjs
         working-directory: probes
       - name: Beispiele bauen
         if: '!cancelled()'
@@ -112,6 +112,6 @@ jobs:
             npm install --no-audit --no-fund
             npm run build
           done
-      - run: node --test web/beispiele.test.mjs
+      - run: node --test web/beispiele.probe.mjs
         if: '!cancelled()'
         working-directory: probes

@@ -12,7 +12,7 @@ import { browserName, files, fixtures, html, launch, paket, serve } from './hilf
 
 await test(`Alle Testdateien ergeben in ${browserName} dasselbe wie nativ`, async () => {
   const server = await serve({
-    '/': { from: html('') },
+    '/': html(''),
     '/paket/': { from: paket },
     '/daten/': { from: fixtures },
     '/ergebnis.mjs': { from: readFileSync(new URL('ergebnis.mjs', import.meta.url)) },

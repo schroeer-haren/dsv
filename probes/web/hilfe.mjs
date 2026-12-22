@@ -32,8 +32,8 @@ export const STRICT = `${POLICY}script-src 'self' 'wasm-unsafe-eval'`;
 export const BLOCKED = `${POLICY}script-src 'self'`;
 
 /**
- * Startet einen Webserver. `routes` ordnet einem Pfadanfang einen Ordner, eine Funktion oder
- * fertigen Text zu.
+ * Startet einen Webserver. `routes` ordnet einem Pfadanfang einen Ordner oder
+ * fertigen Inhalt zu, dazu auf Wunsch Dateityp, Kopfzeilen und Status.
  */
 export async function serve(routes) {
   const requests = [];
@@ -43,13 +43,13 @@ export async function serve(routes) {
     const prefix = Object.keys(routes)
       .filter((key) => path.startsWith(key))
       .sort((a, b) => b.length - a.length)[0];
-    const { from, headers = {}, status = 200 } = routes[prefix] ?? {};
+    const { from, type, headers = {}, status = 200 } = routes[prefix] ?? {};
     try {
       if (from === undefined) throw new Error('unbekannter Pfad');
       const rest = path.slice(prefix.length) || 'index.html';
       const body = from instanceof Uint8Array ? from : readFileSync(join(from, rest));
-      const type = TYPES[extname(from instanceof Uint8Array ? path : rest)];
-      const base = { 'content-type': type ?? 'application/octet-stream' };
+      const known = type ?? TYPES[extname(from instanceof Uint8Array ? path : rest)];
+      const base = { 'content-type': known ?? 'application/octet-stream' };
       response.writeHead(status, { ...base, ...headers }).end(body);
     } catch {
       response.writeHead(404, { 'content-type': 'text/plain' }).end('nicht da');
@@ -60,4 +60,7 @@ export async function serve(routes) {
   return { url, requests, close: () => server.close() };
 }
 
-export const html = (body) => Buffer.from(`<!doctype html><meta charset="utf-8">${body}`);
+export const html = (body) => ({
+  from: Buffer.from(`<!doctype html><meta charset="utf-8">${body}`),
+  type: TYPES['.html'],
+});

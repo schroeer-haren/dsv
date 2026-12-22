@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { after, before, test } from 'node:test';
+import { test } from 'node:test';
 
 import { BLOCKED, browserName, fixtures, html, launch, paket, serve, STRICT } from './hilfe.mjs';
 
@@ -53,32 +53,23 @@ function knapp(bytes, pages) {
   }
 }
 
-let server;
-let browser;
-before(async () => {
-  const own = { '/seite.js': { from: text('seite.js') } };
-  server = await serve({
-    '/': { from: html('') },
-    '/streng/': { from: seite, headers: { 'content-security-policy': STRICT } },
-    '/gesperrt/': { from: seite, headers: { 'content-security-policy': BLOCKED } },
-    // Ein Worker hat seine eigene Policy, sobald sein Skript eine mitbringt.
-    '/worker.js': { from: text('worker.js') },
-    ...own,
-    '/paket/': { from: paket },
-    '/daten/': { from: fixtures },
-    '/eigene.wasm': { from: wasm },
-    '/ohne-typ': { from: wasm },
-    '/veraltet.wasm': { from: veraltet },
-    '/knapp.wasm': { from: knapp(wasm, 8) },
-    '/seite.wasm': { from: html('Startseite statt Datei') },
-    '/kaputt.wasm': { from: wasm, status: 503 },
-  });
-  browser = await launch();
+const server = await serve({
+  '/': html(''),
+  '/streng/': { ...seite, headers: { 'content-security-policy': STRICT } },
+  '/gesperrt/': { ...seite, headers: { 'content-security-policy': BLOCKED } },
+  // Ein Worker hat seine eigene Policy, sobald sein Skript eine mitbringt.
+  '/worker.js': { from: text('worker.js') },
+  '/seite.js': { from: text('seite.js') },
+  '/paket/': { from: paket },
+  '/daten/': { from: fixtures },
+  '/eigene.wasm': { from: wasm },
+  '/ohne-typ': { from: wasm },
+  '/veraltet.wasm': { from: veraltet },
+  '/knapp.wasm': { from: knapp(wasm, 8) },
+  '/seite.wasm': html('Startseite statt Datei'),
+  '/kaputt.wasm': { from: wasm, status: 503 },
 });
-after(async () => {
-  await browser?.close();
-  server?.close();
-});
+const browser = await launch();
 
 /** Führt `run` in einer frischen Seite aus, in der noch nichts geladen ist. */
 async function frisch(run, prepare = async () => {}) {
@@ -257,3 +248,6 @@ await test('Strenge Content-Security-Policy, auch im Worker', async () => {
   const { direkt } = await lese('/gesperrt/');
   assert.match(direkt, /^wasm-blocked: .*'wasm-unsafe-eval'/);
 });
+
+await browser.close();
+server.close();

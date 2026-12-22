@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
-import { after, before, test } from 'node:test';
+import { test } from 'node:test';
 
 import { browserName, fixtures, launch, serve, STRICT } from './hilfe.mjs';
 
@@ -11,11 +11,7 @@ const examples = new URL('../../examples/', import.meta.url).pathname;
 const datei = join(fixtures, 'real/gh-dsvparser-sdm26.dsv7');
 const falsch = join(fixtures, 'synth/README.md');
 
-let browser;
-before(async () => {
-  browser = await launch();
-});
-after(() => browser?.close());
+const browser = await launch();
 
 async function freePort() {
   const server = createServer();
@@ -95,3 +91,5 @@ await test(`Next.js, Entwicklungsmodus (${browserName})`, () =>
 
 await test(`Next.js, fertig gebaut, mit Content-Security-Policy (${browserName})`, () =>
   mitServer('next', ['next', 'start', '--port'], (url) => pruefe(url, ['Ergebnisdatei'])));
+
+await browser.close();
