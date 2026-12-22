@@ -428,7 +428,8 @@ buildDsvFileName({
 
 Entspricht die Meldung nicht der Spezifikation, wirft die Funktion einen
 `DsvWriteError`. Jeder Befund nennt in `data.path` die Stelle in der Eingabe,
-etwa `personen[3].starts[0]`.
+etwa `personen[3].starts[0]`. Ein vertipptes Feld wie `meldzeit` wird abgewiesen,
+auch wenn TypeScript es nicht bemerkt.
 
 ### Was vor dem Schreiben geprüft wird
 
@@ -442,7 +443,10 @@ falsch zugeordnet würde:
 - Verweise, die vor ihrem Ziel stehen
 - doppelt vergebene Kennungen, doppelte Starts, doppelte Plätze in einer Staffel
 - Einzelstarts auf Staffelwettkämpfe und umgekehrt, soweit `anzahlStarter`
-  angegeben ist
+  angegeben ist; beides zugleich auf denselben Wettkampf immer
+- Staffelplätze unter 1 oder über `anzahlStarter`
+- Wertungsklassen einer Staffel, deren Grenzen vertauscht sind oder nicht zum Typ
+  passen; bei Masters müssen beide gleich sein (`100+`)
 - unplausible Jahrgänge, DSV-IDs, Vereinskennzahlen, Landesverbände und
   Nationenkürzel
 
@@ -824,7 +828,8 @@ const { name, text } = unpackDsv8z(bytes, { maxBytes: 5_000_000 });
 Beim Entpacken ist der Inhalt auf `maxBytes` begrenzt (Vorgabe 16 MiB), und zwar
 nach der tatsächlichen Menge. Archive mit mehr als einer Datei, mit Pfaden im
 Namen, mit falscher Prüfsumme oder einem Inhalt, der kein UTF-8 ist, ergeben
-einen `DsvZipError` mit dem Grund in `code`.
+einen `DsvZipError` mit dem Grund in `code`. Der Ordner `__MACOSX/`, den macOS
+beim Komprimieren hinzufügt, wird übergangen.
 
 ## Generierte Elementtypen
 

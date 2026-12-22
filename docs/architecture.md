@@ -533,7 +533,12 @@ Die Rücklese urteilt über den fertigen Text und sieht zweierlei nicht:
 
 Ein leeres `anzahlStarter` ergibt keinen Befund zur Startart: Der
 Unterlassungswert ist „1 für Einzeldisziplin, ansonsten Anzahl der
-Staffelteilnehmer" und sagt damit nicht, was von beidem vorliegt.
+Staffelteilnehmer" und sagt damit nicht, was von beidem vorliegt. Nur Einzel-
+und Staffelstart zugleich auf dieselbe Nummer sind auch dann falsch.
+
+Die Regeln zur Wertungsklasse gelten allein für `STMELDUNG`. In den
+Ergebnislisten stehen 829 `WERTUNG`-Zeilen mit vertauschten Jahrgängen und 42 mit
+zwei verschiedenen Masters-Grenzen; dort urteilt die Bibliothek nicht.
 
 ## Validierungsregeln jenseits der Attributtypen
 
