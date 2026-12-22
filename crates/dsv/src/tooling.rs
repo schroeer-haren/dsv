@@ -3,7 +3,8 @@
 use std::string::String;
 use std::vec::Vec;
 
-use crate::schema::{Listenart, Version, codes, list_def};
+pub use crate::schema::Note;
+use crate::schema::{FieldDef, Listenart, Occurrence, Version, codes, list_def};
 
 /// Eine Zeile einer Code-Tabelle.
 #[derive(Debug, Clone, Copy)]
@@ -78,8 +79,120 @@ pub fn code_types() -> Vec<Codes> {
         table::<codes::Nichtwertung>(),
         table::<codes::Enm>(),
         table::<codes::Kampfrichterposition>(),
+        table::<codes::Kampfrichtergruppe>(),
         table::<codes::Meldegeldtyp>(),
+        table::<codes::Nachweisbahn>(),
+        table::<codes::Startklasse>(),
+        table::<codes::StartklasseBrust>(),
+        table::<codes::StartklasseLagen>(),
     ]
+}
+
+/// Codes, die es nur in der Datei gibt; im Modell stecken sie in `Wertungsklasse`.
+#[must_use]
+pub fn file_only_codes() -> Codes {
+    table::<codes::Klassentyp>()
+}
+
+/// Alle Listenarten in der Reihenfolge der Norm.
+pub const LISTENARTEN: [Listenart; 4] = Listenart::ALL;
+
+/// Ein Element einer Listenart.
+#[derive(Debug, Clone)]
+pub struct ElementInfo {
+    /// Name in der Datei.
+    pub name: &'static str,
+    /// Bedeutung.
+    pub doc: &'static str,
+    /// Seiten der Norm DSV8.
+    pub spec: &'static str,
+    /// Wie oft das Element mindestens vorkommt.
+    pub min: u32,
+    /// Wie oft höchstens; `None` heißt beliebig oft.
+    pub max: Option<u32>,
+    /// Gibt es erst ab dieser Version.
+    pub since: Option<Version>,
+    /// Felder in der vorgeschriebenen Reihenfolge.
+    pub fields: Vec<FieldInfo>,
+}
+
+/// Ein Feld eines Elements.
+#[derive(Debug, Clone)]
+pub struct FieldInfo {
+    /// Name des Felds.
+    pub name: &'static str,
+    /// Bedeutung.
+    pub doc: &'static str,
+    /// Datentyp.
+    pub kind: &'static str,
+    /// Ob das Feld ausgefüllt sein muss.
+    pub required: bool,
+    /// Schreibweise der Norm für „keine Angabe“.
+    pub none: Option<&'static str>,
+    /// Unterlassungswert.
+    pub default: Option<&'static str>,
+    /// Zulässiger Zahlenbereich, Grenzen eingeschlossen.
+    pub range: Option<(u32, u32)>,
+    /// Gibt es erst ab dieser Version.
+    pub since: Option<Version>,
+    /// Codes gelten beim Lesen auch in anderer Groß- und Kleinschreibung.
+    pub any_case: bool,
+    /// Name des Code-Typs, falls das Feld einen hat.
+    pub code_type: Option<&'static str>,
+    /// Codes, die in dieser Listenart in mindestens einer Version vorkommen dürfen.
+    pub codes: Vec<CodeInfo>,
+}
+
+/// Ein Code eines Felds und was er je Version gilt; `None` heißt: gibt es dort nicht.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CodeInfo {
+    /// Der Code, wie er in der Datei steht.
+    pub code: &'static str,
+    /// Geltung in DSV7.
+    pub dsv7: Option<Note>,
+    /// Geltung in DSV8.
+    pub dsv8: Option<Note>,
+}
+
+/// Die Elemente einer Listenart, ohne den Rahmen aus `FORMAT` und `DATEIENDE`.
+#[must_use]
+pub fn elements(listenart: Listenart) -> Vec<ElementInfo> {
+    let elements = list_def(listenart).map(|list| list.elements).unwrap_or_default();
+    elements.iter().map(|occurrence| element(occurrence, listenart)).collect()
+}
+
+fn element(occurrence: &Occurrence, listenart: Listenart) -> ElementInfo {
+    let &Occurrence { def, min, max, since } = occurrence;
+    let fields = def.fields.iter().map(|f| field(f, listenart)).collect();
+    ElementInfo { name: def.name, doc: def.doc.trim(), spec: def.spec, min, max, since, fields }
+}
+
+fn field(def: &FieldDef, listenart: Listenart) -> FieldInfo {
+    let mut codes: Vec<CodeInfo> = Vec::new();
+    for allowed in def.codes {
+        let code = allowed.code;
+        let note = |version| {
+            let mut matching = def.codes.iter().filter(|a| a.code == code);
+            matching.find(|a| a.applies(version, listenart)).map(|a| a.note)
+        };
+        let info = CodeInfo { code, dsv7: note(Version::Dsv7), dsv8: note(Version::Dsv8) };
+        if info.dsv8.or(info.dsv7).is_some() && !codes.contains(&info) {
+            codes.push(info);
+        }
+    }
+    FieldInfo {
+        name: def.name,
+        doc: def.doc.trim(),
+        kind: def.kind,
+        required: def.required,
+        none: def.none,
+        default: def.default,
+        range: def.range,
+        since: def.since,
+        any_case: def.any_case,
+        code_type: def.code_type,
+        codes,
+    }
 }
 
 /// Die Stelle eines Felds in seinem Element, ab 1.

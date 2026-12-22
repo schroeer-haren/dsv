@@ -1,17 +1,19 @@
 //! Werkzeuge des Repositorys.
 //!
-//! - `cargo xtask generate` schreibt die TypeScript-Typen aus Modell und Schema. Umbrochen
-//!   werden sie von Prettier (`npm run generate` in `npm/`).
+//! - `cargo xtask generate` schreibt die TypeScript-Typen aus Modell und Schema und die
+//!   Formatreferenz `docs/format/`. Umbrochen wird beides von Prettier (`npm run generate`
+//!   in `npm/`).
 //! - `cargo xtask adapter` beantwortet Anfragen eines Prüfprogramms, siehe [`adapter`].
 
 mod adapter;
+mod reference;
 
 use std::error::Error;
 use std::fmt::Write as _;
 use std::path::Path;
 
 use dsv::ergebnisliste as erg;
-use dsv::tooling::{CodeRow, Codes, code_types};
+use dsv::tooling::{CodeRow, Codes, LISTENARTEN, code_types};
 use ts_rs::{Config, TS};
 
 const HEADER: &str = "\
@@ -29,10 +31,19 @@ fn main() -> Result<(), Box<dyn Error>> {
 }
 
 fn generate() -> Result<(), Box<dyn Error>> {
-    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../npm/shared/generated");
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let folder = root.join("npm/shared/generated");
     std::fs::create_dir_all(&folder)?;
     std::fs::write(folder.join("types.ts"), types())?;
     std::fs::write(folder.join("codes.ts"), codes())?;
+
+    let folder = root.join("docs/format");
+    std::fs::create_dir_all(&folder)?;
+    for listenart in LISTENARTEN {
+        let file = format!("{}.md", listenart.name().to_lowercase());
+        std::fs::write(folder.join(file), reference::list(listenart))?;
+    }
+    std::fs::write(folder.join("codes.md"), reference::codes())?;
     Ok(())
 }
 

@@ -8,7 +8,7 @@
     "dsv-web"
   ],
   "scripts": {
-    "generate": "cargo xtask generate && prettier --write shared/generated",
+    "generate": "cargo xtask generate && prettier --write shared/generated ../docs/format",
     "native": "cd dsv && napi build --release --platform --manifest-path ../../crates/dsv-node/Cargo.toml --package-json-path package.json --output-dir native --js index.js --dts generated.d.ts",
     "wasm": "node scripts/wasm.mjs",
     "build": "tsdown",

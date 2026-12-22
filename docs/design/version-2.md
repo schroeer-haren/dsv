@@ -319,10 +319,20 @@ Ergebnislisten sind 14 Feld für Feld gleich. Sie stehen einmal da und lassen si
 einem Stück Code übersetzen. Wo sich Listen in einem Code unterscheiden, sagt es das Feld:
 `Geschlecht[Maennlich, Weiblich, Divers.only_in(Wettkampfergebnisliste), Divers.since(Dsv8)]`.
 
-**Nur Schlüssel mit heutigem Bedarf.** Es gibt `required`, `default`, `range`, `since` und
-`none`, dazu an Codes `since`, `only_in`, `tolerated` und `gap` (heute `tolerated` und
-`specGap`). `none("0")` nennt die Schreibweise für „keine Angabe“, etwa bei DSV-ID, Platz und
-Endzeit; daraus folgt auch, welches leere Pflichtfeld ein Verlust ist (Abschnitt 5.1). Ein
+**Gemeinsame Elemente stehen einmal in `schema/common.rs`.** `rows!` nennt je Liste ihre
+Zeilentypen und macht daraus eine Aufzählung; ein Test vergleicht sie mit der `ListDef`. Ein
+Element, das es erst ab DSV8 gibt, sagt das dort: `Occurrence::at_most_once::<LastschriftRow>()
+.since(Dsv8)`.
+
+**Ein Code mit zwei Bedeutungen steht zweimal da**, zuerst mit `since`: `Meldegeldpauschale` heißt
+ab DSV8 `PauschaleJeVerein`, davor `PauschaleJeMeldung`. Der Schreiber prüft deshalb den Wert
+und nicht nur seinen Text.
+
+**Nur Schlüssel mit heutigem Bedarf.** Es gibt `required`, `default`, `range`, `since`, `none`
+und `any_case` (nur beim Meldegeldtyp), dazu an Codes `since`, `only_in`, `tolerated` und `gap`
+(heute `tolerated` und `specGap`). `none("0")` nennt die Schreibweise für „keine Angabe“, etwa bei DSV-ID, Platz und
+Endzeit; daraus folgt auch, welches leere Pflichtfeld ein Verlust ist (Abschnitt 5.1). Ein Test
+verlangt für jedes Feld, das eine Null annimmt, eine Entscheidung. Ein
 `until`, ein nach Versionen aufgeschlüsseltes `required` oder eine
 Sprache für Bezüge gibt es nicht: Beide Normen brauchen sie nicht. Bezüge sind
 Regeln und stehen in `check/`. Ein DSV9, das Felder entfernt, bekommt den Schlüssel
