@@ -1,0 +1,92 @@
+//! Befunde, Fehler und ihre Texte.
+
+mod code;
+mod error;
+mod loss;
+mod message;
+mod place;
+mod report;
+
+use alloc::string::String;
+use core::fmt;
+
+pub use code::Code;
+pub use error::{ReadError, WriteError};
+pub use loss::Loss;
+pub(crate) use place::Place;
+pub(crate) use report::{Direction, Finding, ModelField, Report};
+
+/// Wie schwer ein Befund wiegt.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "lowercase"))]
+#[cfg_attr(feature = "tooling", derive(ts_rs::TS))]
+pub enum Severity {
+    /// Hinweis ohne Handlungsbedarf.
+    Info,
+    /// Auffällig, aber verwertbar.
+    Warning,
+    /// Verstoß gegen die Norm. Beim Schreiben verhindert er die Datei.
+    Error,
+}
+
+/// Sprache der Meldungen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum Language {
+    /// Deutsch.
+    De,
+    /// Englisch.
+    En,
+}
+
+/// Ein Befund beim Lesen, Prüfen oder Schreiben.
+///
+/// Auswerten lässt er sich über `code` und die Angaben; der Wortlaut von
+/// [`message`](Self::message) darf sich jederzeit ändern.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "camelCase"))]
+#[cfg_attr(feature = "tooling", derive(ts_rs::TS), ts(optional_fields))]
+#[non_exhaustive]
+pub struct Diagnostic {
+    /// Stabile Kennung, etwa `missing-required-field`.
+    pub code: Code,
+    /// Schwere.
+    pub severity: Severity,
+    /// Ob die Angabe im Modell fehlt und deshalb unter `losses` steht.
+    pub data_lost: bool,
+    /// Zeile der gelesenen Datei, ab 1.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    pub line: Option<u32>,
+    /// Stelle im Modell, etwa `personen[3].starts[0].endzeit`.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    pub path: Option<String>,
+    /// Element der Norm, etwa `PNERGEBNIS`.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    pub element: Option<String>,
+    /// Feld des Elements, etwa `endzeit`.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    pub field: Option<String>,
+    /// Der beanstandete Wert.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    pub value: Option<String>,
+    /// Was erwartet war.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    pub expected: Option<String>,
+}
+
+impl Diagnostic {
+    /// Der Befund als Satz.
+    #[must_use]
+    pub fn message(&self, language: Language) -> String {
+        message::diagnostic(self, language)
+    }
+}
+
+/// Englisch, für Protokolle.
+impl fmt::Display for Diagnostic {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.message(Language::En))
+    }
+}

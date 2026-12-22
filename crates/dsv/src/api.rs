@@ -1,0 +1,299 @@
+//! Die öffentlichen Funktionen zum Lesen, Prüfen und Schreiben.
+
+// `sealed::Sealed` ist außerhalb des Crates nicht benennbar und darf interne Typen nennen.
+#![allow(private_interfaces)]
+
+use alloc::vec::Vec;
+
+use crate::check as rules;
+use crate::diagnostic::{
+    Code, Diagnostic, Direction, Finding, Loss, ModelField, ReadError, Report, Severity, WriteError,
+};
+use crate::document::lexer;
+use crate::file::{DsvFile, FileName, NameError};
+use crate::format::{self, RowSource, RowWriter};
+use crate::model::Ergebnisliste;
+use crate::model::ergebnisliste::Ergebnisart;
+use crate::schema::{Listenart, Version, list_def};
+
+/// Eine gelesene Datei: das Modell und was beim Lesen auffiel.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Reading<L = Liste> {
+    /// Version der Datei.
+    pub version: Version,
+    /// Der Inhalt.
+    pub liste: L,
+    /// Befunde nach Zeilen.
+    pub diagnostics: Vec<Diagnostic>,
+}
+
+impl<L: Model> Reading<L> {
+    /// Ob mindestens ein Befund ein Fehler ist.
+    #[must_use]
+    pub fn has_errors(&self) -> bool {
+        self.diagnostics.iter().any(|d| d.severity == Severity::Error)
+    }
+
+    /// Ob alles aus der Datei im Modell steht, also `liste.losses` leer ist.
+    #[must_use]
+    pub fn is_complete(&self) -> bool {
+        self.liste.losses().is_empty()
+    }
+}
+
+/// Eine Liste beliebiger Art. Die übrigen Listenarten kommen mit den nächsten Paketen.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(untagged))]
+#[non_exhaustive]
+pub enum Liste {
+    /// Protokoll oder Vereinsergebnisliste.
+    Ergebnisliste(Ergebnisliste),
+}
+
+impl Liste {
+    /// Die Listenart der Norm.
+    #[must_use]
+    pub const fn listenart(&self) -> Listenart {
+        match self {
+            Self::Ergebnisliste(liste) => liste.listenart.listenart(),
+        }
+    }
+}
+
+/// Ein Modell, das sich lesen und schreiben lässt: [`Liste`] und die einzelnen Listen.
+///
+/// Die Menge ist abgeschlossen; andere Typen können das Trait nicht umsetzen.
+pub trait Model: sealed::Sealed {}
+
+impl Model for Liste {}
+impl Model for Ergebnisliste {}
+
+mod sealed {
+    use alloc::vec::Vec;
+
+    use super::{FileName, Listenart, Report, RowSource, RowWriter, Version};
+    use crate::diagnostic::{Loss, ModelField};
+
+    /// Was jede Liste können muss. Von außen nicht erreichbar.
+    pub trait Sealed: Sized {
+        /// Name in Fehlermeldungen.
+        const NAME: &'static str;
+        const MODEL_FIELD: ModelField;
+
+        /// Liest die Zeilen; `None`, wenn die Listenart nicht zum Modell gehört.
+        fn read(source: &RowSource<'_>, listenart: Listenart, report: &mut Report) -> Option<Self>;
+        fn listenart(&self) -> Listenart;
+        fn losses(&self) -> &[Loss];
+        fn set_losses(&mut self, losses: Vec<Loss>);
+        /// Regeln über mehrere Felder.
+        fn check(&self, report: &mut Report);
+        fn write(&self, writer: &mut RowWriter<'_>);
+        fn file_name(&self, version: Version) -> FileName<'_>;
+    }
+}
+
+impl sealed::Sealed for Ergebnisliste {
+    const NAME: &'static str = "Ergebnisliste";
+    const MODEL_FIELD: ModelField = format::ergebnisliste::model_field;
+
+    fn read(source: &RowSource<'_>, listenart: Listenart, report: &mut Report) -> Option<Self> {
+        let art = match listenart {
+            Listenart::Wettkampfergebnisliste => Ergebnisart::Wettkampfergebnisliste,
+            Listenart::Vereinsergebnisliste => Ergebnisart::Vereinsergebnisliste,
+            Listenart::Wettkampfdefinitionsliste | Listenart::Vereinsmeldeliste => return None,
+        };
+        Some(format::ergebnisliste::read(source, art, report))
+    }
+
+    fn listenart(&self) -> Listenart {
+        self.listenart.listenart()
+    }
+
+    fn losses(&self) -> &[Loss] {
+        &self.losses
+    }
+
+    fn set_losses(&mut self, losses: Vec<Loss>) {
+        self.losses = losses;
+    }
+
+    fn check(&self, report: &mut Report) {
+        rules::ergebnisliste::check(self, report);
+    }
+
+    fn write(&self, writer: &mut RowWriter<'_>) {
+        format::ergebnisliste::write(self, writer);
+    }
+
+    fn file_name(&self, version: Version) -> FileName<'_> {
+        FileName {
+            listenart: self.listenart.listenart(),
+            version,
+            datum: self.abschnitte.iter().filter_map(|a| a.datum).max(),
+            ort: &self.veranstaltung.ort,
+            verein: self.vereine.first().map(|v| v.name.as_str()),
+            sequence_number: None,
+        }
+    }
+}
+
+impl sealed::Sealed for Liste {
+    const NAME: &'static str = "Liste";
+    // Solange es nur ein Modell gibt; jede Liste übersetzt ihre Felder später selbst.
+    const MODEL_FIELD: ModelField = <Ergebnisliste as sealed::Sealed>::MODEL_FIELD;
+
+    fn read(source: &RowSource<'_>, listenart: Listenart, report: &mut Report) -> Option<Self> {
+        <Ergebnisliste as sealed::Sealed>::read(source, listenart, report).map(Self::Ergebnisliste)
+    }
+
+    fn listenart(&self) -> Listenart {
+        Self::listenart(self)
+    }
+
+    fn losses(&self) -> &[Loss] {
+        match self {
+            Self::Ergebnisliste(liste) => liste.losses(),
+        }
+    }
+
+    fn set_losses(&mut self, losses: Vec<Loss>) {
+        match self {
+            Self::Ergebnisliste(liste) => liste.set_losses(losses),
+        }
+    }
+
+    fn check(&self, report: &mut Report) {
+        match self {
+            Self::Ergebnisliste(liste) => sealed::Sealed::check(liste, report),
+        }
+    }
+
+    fn write(&self, writer: &mut RowWriter<'_>) {
+        match self {
+            Self::Ergebnisliste(liste) => sealed::Sealed::write(liste, writer),
+        }
+    }
+
+    fn file_name(&self, version: Version) -> FileName<'_> {
+        match self {
+            Self::Ergebnisliste(liste) => liste.file_name(version),
+        }
+    }
+}
+
+/// Liest eine DSV-Datei beliebiger Art.
+///
+/// # Errors
+///
+/// Nur, wenn es nichts Verwertbares gibt, siehe [`ReadError`]. Alles andere steht in
+/// [`Reading::diagnostics`].
+pub fn read(data: impl AsRef<[u8]>) -> Result<Reading, ReadError> {
+    read_as(data)
+}
+
+/// Liest eine DSV-Datei, die eine bestimmte Liste enthalten soll.
+///
+/// # Errors
+///
+/// Wie [`read`], dazu [`ReadError::WrongListenart`] bei einer anderen Liste.
+pub fn read_as<L: Model>(data: impl AsRef<[u8]>) -> Result<Reading<L>, ReadError> {
+    let text = lexer::decode(data.as_ref())?;
+    let header = format::header(text)?;
+    let (version, listenart) = (header.version, header.listenart);
+    let source = RowSource::new(text, listenart)?;
+
+    let mut report = Report::new(Direction::Read, version, listenart, L::MODEL_FIELD);
+    let mut liste = L::read(&source, listenart, &mut report)
+        .ok_or(ReadError::WrongListenart { expected: L::NAME, found: listenart })?;
+    liste.check(&mut report);
+    let (diagnostics, losses) = report.finish();
+    liste.set_losses(losses);
+    Ok(Reading { version, liste, diagnostics })
+}
+
+/// Prüft ein Modell, ohne es zu schreiben: dieselben Befunde wie bei [`write`](fn@write).
+pub fn check(liste: &impl Model, version: Version) -> Vec<Diagnostic> {
+    match write(liste, version) {
+        Ok(file) => file.diagnostics,
+        Err(error) => error.diagnostics,
+    }
+}
+
+/// Prüft ein Modell und schreibt es als neue Datei.
+///
+/// # Errors
+///
+/// Wenn mindestens ein Befund ein Fehler ist. Eine Möglichkeit, das zu übergehen, gibt es
+/// nicht.
+pub fn write(liste: &impl Model, version: Version) -> Result<DsvFile, WriteError> {
+    WriteOptions::new(version).write(liste)
+}
+
+/// Einstellungen zum Schreiben.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WriteOptions {
+    version: Version,
+    sequence_number: Option<u32>,
+}
+
+impl WriteOptions {
+    /// Schreibt in dieser Version.
+    #[must_use]
+    pub const fn new(version: Version) -> Self {
+        Self { version, sequence_number: None }
+    }
+
+    /// Unterscheidet im Dateinamen mehrere Dateien vom selben Tag und Ort: `Haren2`.
+    #[must_use]
+    pub const fn sequence_number(mut self, number: u32) -> Self {
+        self.sequence_number = Some(number);
+        self
+    }
+
+    /// Prüft und schreibt, siehe [`write`](fn@write).
+    ///
+    /// # Errors
+    ///
+    /// Wenn mindestens ein Befund ein Fehler ist.
+    pub fn write<L: Model>(&self, liste: &L) -> Result<DsvFile, WriteError> {
+        let listenart = liste.listenart();
+        let mut report = Report::new(Direction::Write, self.version, listenart, L::MODEL_FIELD);
+        for loss in liste.losses() {
+            report.push_loss(loss);
+        }
+        liste.check(&mut report);
+        let text = list_def(listenart).map(|list| {
+            let mut writer = RowWriter::new(list, &mut report);
+            liste.write(&mut writer);
+            writer.finish()
+        });
+        let name =
+            FileName { sequence_number: self.sequence_number, ..liste.file_name(self.version) };
+        let name = name.build();
+        if let Err(missing) = name {
+            // Fehlt die Angabe ganz, ist das schon gemeldet. Hier geht es um einen Ort
+            // oder Verein, von dem im Dateinamen kein Zeichen übrig bliebe.
+            if !report.has_errors() {
+                let (element, field) = match missing {
+                    NameError::Datum => ("ABSCHNITT", "abschnittsdatum"),
+                    NameError::Ort => ("VERANSTALTUNG", "veranstaltungsort"),
+                    NameError::Verein => ("VEREIN", "vereinsbezeichnung"),
+                };
+                report.push(
+                    Finding::new(Code::InvalidValue)
+                        .element(element)
+                        .field(field)
+                        .expected("A-Z, a-z, 0-9"),
+                );
+            }
+        }
+        let failed = report.has_errors();
+        let (diagnostics, _) = report.finish();
+        match (name, text) {
+            (Ok(name), Some(text)) if !failed => Ok(DsvFile { name, text, diagnostics }),
+            _ => Err(WriteError { diagnostics }),
+        }
+    }
+}

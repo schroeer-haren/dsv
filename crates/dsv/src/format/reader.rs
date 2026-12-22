@@ -1,0 +1,283 @@
+use alloc::{string::ToString, vec, vec::Vec};
+
+use super::check_cell;
+use crate::diagnostic::{Code, Finding, ReadError, Report};
+use crate::document::lexer::{self, BOM, Fields, Lexed, RawElement};
+use crate::schema::{
+    Cell, ElementDef, FieldDef, FieldType, ListDef, Listenart, ReadCells, Version, list_def,
+};
+
+/// Listenart und Version aus dem Element `FORMAT`.
+pub(crate) struct Header {
+    pub(crate) version: Version,
+    pub(crate) listenart: Listenart,
+}
+
+/// Liest das Element `FORMAT`; ohne es bliebe jede weitere Zuordnung geraten.
+pub(crate) fn header(text: &str) -> Result<Header, ReadError> {
+    let format = lexer::find_format(text).ok_or(ReadError::NotDsv)?;
+    let mut fields = format.fields();
+    let listenart = fields.next().unwrap_or_default();
+    let version = fields.next().unwrap_or_default();
+    // Die Version zuerst: Eine DSV6-Datei soll an ihrer Version scheitern.
+    let version = version
+        .parse()
+        .ok()
+        .and_then(Version::from_number)
+        .ok_or_else(|| ReadError::UnsupportedVersion { found: version.into() })?;
+    let listenart = Listenart::from_name(listenart)
+        .ok_or_else(|| ReadError::UnknownListenart { found: listenart.into() })?;
+    Ok(Header { version, listenart })
+}
+
+/// Eine Elementzeile, die zur Listenart gehört.
+#[derive(Clone, Copy)]
+pub(crate) struct SourceRow<'a> {
+    pub(crate) line: u32,
+    pub(crate) def: &'static ElementDef,
+    /// Die ganze Zeile, für den Fall, dass sie nicht ins Modell passt.
+    pub(crate) text: &'a str,
+    raw: RawElement<'a>,
+}
+
+impl<'a> SourceRow<'a> {
+    /// Liest die Felder und meldet jeden Mangel daran.
+    pub(crate) fn read<T>(
+        &self,
+        report: &mut Report,
+        read: impl FnOnce(&str, &mut CellReader<'a, '_>) -> T,
+    ) -> T {
+        let mut cells = CellReader {
+            line: self.line,
+            def: self.def,
+            fields: self.raw.fields(),
+            defs: self.def.fields.iter(),
+            missing: 0,
+            report,
+        };
+        let row = read(self.def.name, &mut cells);
+        cells.finish();
+        row
+    }
+}
+
+/// Die Zeilen einer Datei in ihrer Reihenfolge, ohne den Rahmen.
+pub(crate) struct RowSource<'a> {
+    text: &'a str,
+    list: &'static ListDef,
+}
+
+impl<'a> RowSource<'a> {
+    pub(crate) fn new(text: &'a str, listenart: Listenart) -> Result<Self, ReadError> {
+        let list = list_def(listenart).ok_or(ReadError::NotYetSupported { found: listenart })?;
+        Ok(Self { text, list })
+    }
+
+    /// Geht alle Zeilen durch und prüft dabei Rahmen, Zeichen und Häufigkeiten.
+    pub(crate) fn for_each(
+        &self,
+        report: &mut Report,
+        mut visit: impl FnMut(SourceRow<'a>, &mut Report),
+    ) {
+        if self.text.starts_with(BOM) {
+            report.push(Finding::new(Code::UnexpectedBom).line(1));
+        }
+        let mut counts = vec![0_u32; self.list.elements.len()];
+        let mut frame = Frame::default();
+
+        for line in lexer::lines(self.text) {
+            if line.text.contains(char::REPLACEMENT_CHARACTER) {
+                report.push(Finding::new(Code::ReplacementCharacter).line(line.number));
+            }
+            let Lexed::Element(raw) = lexer::lex(line.text) else {
+                continue;
+            };
+            if frame.element(raw, line.number, report) {
+                continue;
+            }
+            let position =
+                self.list.elements.iter().position(|o| o.def.name.eq_ignore_ascii_case(raw.name));
+            let found = position.and_then(|p| self.list.elements.get(p).zip(counts.get_mut(p)));
+            let Some((occurrence, count)) = found else {
+                report.push(Finding::new(Code::UnknownElement).line(line.number).value(raw.name));
+                report.lose(line.number, raw.name, None, line.text.trim());
+                continue;
+            };
+            *count += 1;
+            let def = occurrence.def;
+            if !raw.terminated {
+                report.push(
+                    Finding::new(Code::UnterminatedFieldList).line(line.number).element(def.name),
+                );
+            }
+            visit(SourceRow { line: line.number, def, text: line.text.trim(), raw }, report);
+        }
+
+        frame.finish(report);
+        super::writer::check_counts(self.list, &counts, report);
+    }
+}
+
+/// Listenart und Version.
+const FORMAT_FIELDS: usize = 2;
+
+/// `FORMAT` und `DATEIENDE` rahmen die Datei ein.
+#[derive(Default)]
+struct Frame {
+    elements: u32,
+    formats: u32,
+    ends: u32,
+    /// Zeile eines `DATEIENDE`, solange kein weiteres Element folgt.
+    open_end: Option<u32>,
+}
+
+impl Frame {
+    /// Zählt ein Element; `true`, wenn es zum Rahmen gehört.
+    fn element(&mut self, raw: RawElement<'_>, line: u32, report: &mut Report) -> bool {
+        let name = raw.name;
+        self.elements += 1;
+        if let Some(end) = self.open_end.take() {
+            report.push(Finding::new(Code::ElementOrderViolation).line(end).element("DATEIENDE"));
+        }
+        if name.eq_ignore_ascii_case("FORMAT") {
+            self.formats += 1;
+            let count = raw.fields().count();
+            if count != FORMAT_FIELDS {
+                report.push(
+                    Finding::new(Code::UnexpectedFieldCount)
+                        .line(line)
+                        .element("FORMAT")
+                        .value(count.to_string())
+                        .expected(FORMAT_FIELDS.to_string()),
+                );
+            }
+            if self.elements > 1 && self.formats == 1 {
+                report.push(Finding::new(Code::ElementOrderViolation).line(line).element("FORMAT"));
+            }
+            return true;
+        }
+        if name.eq_ignore_ascii_case("DATEIENDE") {
+            self.ends += 1;
+            self.open_end = Some(line);
+            return true;
+        }
+        false
+    }
+
+    fn finish(&self, report: &mut Report) {
+        if self.ends == 0 {
+            report.push(Finding::new(Code::MissingElement).element("DATEIENDE"));
+        }
+        for (name, count) in [("FORMAT", self.formats), ("DATEIENDE", self.ends)] {
+            if count > 1 {
+                report.push(
+                    Finding::new(Code::CardinalityViolation)
+                        .element(name)
+                        .value(count.to_string())
+                        .expected("1"),
+                );
+            }
+        }
+    }
+}
+
+/// Liest die Felder einer Zeile der Reihe nach und meldet jeden Mangel.
+pub(crate) struct CellReader<'a, 'r> {
+    line: u32,
+    def: &'static ElementDef,
+    fields: Fields<'a>,
+    defs: core::slice::Iter<'static, FieldDef>,
+    missing: u32,
+    report: &'r mut Report,
+}
+
+impl CellReader<'_, '_> {
+    fn finding(&self, code: Code, field: &'static str) -> Finding {
+        Finding::new(code).line(self.line).element(self.def.name).field(field)
+    }
+
+    fn lose(&mut self, field: &'static str, value: &str) {
+        self.report.lose(self.line, self.def.name, Some(field), value);
+    }
+
+    /// Meldet fehlende und überzählige Felder.
+    fn finish(mut self) {
+        let surplus: Vec<_> = self.fields.by_ref().collect();
+        if self.missing == 0 && surplus.is_empty() {
+            return;
+        }
+        let version = self.report.version;
+        let expected = self.def.fields.iter().filter(|f| f.exists_in(version)).count();
+        let found = expected + surplus.len() - self.missing as usize;
+        self.report.push(
+            Finding::new(Code::UnexpectedFieldCount)
+                .line(self.line)
+                .element(self.def.name)
+                .value(found.to_string())
+                .expected(expected.to_string()),
+        );
+        if surplus.iter().any(|value| !value.is_empty()) {
+            self.report.lose(self.line, self.def.name, None, &surplus.join(";"));
+        }
+    }
+}
+
+impl<'a> ReadCells<'a> for CellReader<'a, '_> {
+    fn read<T: FieldType>(&mut self) -> Cell<'a, T::Value<'a>> {
+        let Some(def) = self.defs.next() else {
+            return Cell::Empty;
+        };
+        let version = self.report.version;
+        if !def.exists_in(version) {
+            return Cell::Empty;
+        }
+        let raw = self.fields.next().unwrap_or_else(|| {
+            self.missing += 1;
+            ""
+        });
+
+        if raw.is_empty() {
+            if def.required {
+                self.report.push(self.finding(Code::MissingRequiredField, def.name));
+                // Sonst entstünde beim Schreiben aus dem leeren Feld die gültige
+                // Aussage „keine Angabe“.
+                if def.none.is_some() {
+                    self.lose(def.name, "");
+                }
+            }
+            return def.default.and_then(|text| T::decode(text, version)).into();
+        }
+        if def.is_none(raw) {
+            return Cell::Empty;
+        }
+
+        let value = T::decode(raw, version);
+        let listenart = self.report.listenart;
+        let problem = check_cell(def, raw, version, listenart, true);
+        let in_range = def.range.is_none() || problem.is_none();
+        match value {
+            Some(value) if in_range => {
+                if let Some(problem) = problem {
+                    let mut finding = self.finding(problem.code, def.name).value(raw);
+                    if let Some(severity) = problem.severity {
+                        finding = finding.severity(severity);
+                    }
+                    if !problem.expected.is_empty() {
+                        finding = finding.expected(problem.expected);
+                    }
+                    self.report.push(finding);
+                }
+                Cell::Value(value)
+            }
+            _ => {
+                let (code, expected) = match problem {
+                    Some(problem) => (problem.code, problem.expected),
+                    None => (Code::InvalidValue, def.kind.to_string()),
+                };
+                self.report.push(self.finding(code, def.name).value(raw).expected(expected));
+                self.lose(def.name, raw);
+                Cell::Invalid(raw)
+            }
+        }
+    }
+}
