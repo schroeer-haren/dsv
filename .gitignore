@@ -6,3 +6,11 @@ coverage/
 *.log
 .DS_Store
 .npmrc
+target/
+*.node
+*.wasm
+*.tgz
+npm/*/native/*.js
+npm/*/native/generated.d.ts
+.next/
+probes/next/dsv.tgz
