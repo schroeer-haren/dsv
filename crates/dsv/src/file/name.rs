@@ -171,8 +171,24 @@ const fn replacement(character: char) -> Option<&'static str> {
         'Ø' | 'Ǿ' => "O",
         'ł' => "l",
         'Ł' => "L",
-        'đ' => "d",
-        'Đ' => "D",
+        'đ' | 'ð' => "d",
+        'Đ' | 'Ð' => "D",
+        'ı' => "i",
+        'þ' => "th",
+        'Þ' => "Th",
+        'ħ' => "h",
+        'Ħ' => "H",
+        'ŧ' => "t",
+        'Ŧ' => "T",
+        'ŋ' => "n",
+        'Ŋ' => "N",
+        'ĳ' => "ij",
+        'Ĳ' => "IJ",
+        'ﬀ' => "ff",
+        'ﬁ' => "fi",
+        'ﬂ' => "fl",
+        'ﬃ' => "ffi",
+        'ﬄ' => "ffl",
         _ => return None,
     })
 }
@@ -224,6 +240,8 @@ mod tests {
         assert_eq!(shorten("Straße ẞ Łódź Đorđe", 99), "StrasseSSLodzDorde");
         assert_eq!(shorten("Ærø Œuvre Søren", 99), "AeroOeuvreSoren");
         assert_eq!(shorten("Ǽǣ Ǿø\u{301}æ\u{301}", 99), "AeaeOoae");
+        assert_eq!(shorten("Diyarbakır Þórður Ħamrun", 99), "DiyarbakirThordurHamrun");
+        assert_eq!(shorten("Ŧŋ ĳsselmeer ﬁt ﬂott", 99), "Tnijsselmeerfitflott");
         assert_eq!(shorten("Nu\u{308}\u{301} ǘ ü", 99), "Nuuue");
     }
 
