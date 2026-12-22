@@ -164,8 +164,8 @@ Wofür ein Meldegeld erhoben wird.
 | --------------------- | ---------------------------------------------------- | ---------------------- | -------- |
 | `Meldegeldpauschale`  | Pauschale je Verein                                  | `pauschale-je-verein`  | ab DSV8  |
 | `Meldegeldpauschale`  | Pauschale je Meldung                                 | `pauschale-je-meldung` | nur DSV7 |
-| `Einzelmeldegeld`     | je Einzelstart                                       | `einzelmeldegeld`      | immer    |
-| `Staffelmeldegeld`    | je Staffelstart                                      | `staffelmeldegeld`     | immer    |
+| `Einzelmeldegeld`     | je Einzelwettkampf                                   | `einzelmeldegeld`      | immer    |
+| `Staffelmeldegeld`    | je Staffelwettkampf                                  | `staffelmeldegeld`     | immer    |
 | `Wkmeldegeld`         | für einen bestimmten Wettkampf, geht den anderen vor | `wettkampfmeldegeld`   | immer    |
 | `Mannschaftmeldegeld` | für Mannschaftswettkämpfe                            | `mannschaftsmeldegeld` | immer    |
 | `Teilnehmermeldegeld` | je Person mit mindestens einer Einzelmeldung         | `teilnehmermeldegeld`  | ab DSV8  |

@@ -71,7 +71,7 @@ Vorkommen: mindestens einmal. Norm DSV8: S. 18.
 |   1 | `wettkampfnr`                | Zahl                                  | ja      | 0 bis 999                                                               | Nummer des Wettkampfes, maximal dreistellig.                 |
 |   2 | `wettkampfart`               | [Wettkampfart](codes.md#wettkampfart) | ja      | `V`, `Z` ¹, `F` ¹, `E`, `A` ¹, `N` ¹                                    | Art des Wettkampfes.                                         |
 |   3 | `abschnittsnr`               | Zahl                                  | ja      | 0 bis 99                                                                | Nummer des Abschnitts, in dem der Wettkampf stattfindet.     |
-|   4 | `anzahlStarter`              | Zahl                                  | –       |                                                                         | Anzahl der Starter; bei Staffeln die Zahl der Teilnehmenden. |
+|   4 | `anzahlStarter`              | Zahl                                  | –       | 0 bis 65535                                                             | Anzahl der Starter; bei Staffeln die Zahl der Teilnehmenden. |
 |   5 | `einzelstrecke`              | Zahl                                  | ja      | 0 bis 25000                                                             | Strecke in Metern, 1 bis 25000, oder 0 für sonstige.         |
 |   6 | `technik`                    | [Technik](codes.md#technik)           | ja      | `F`, `R`, `B`, `S`, `L`, `X`                                            | Schwimmart.                                                  |
 |   7 | `ausuebung`                  | [Ausuebung](codes.md#ausuebung)       | ja      | `GL`, `BE`, `AR`, `ST`, `WE`, `GB`, `KB` (ab DSV8), `KR` (ab DSV8), `X` | Art der Ausübung.                                            |
@@ -160,7 +160,7 @@ Vorkommen: beliebig oft. Norm DSV8: S. 22.
 |   3 | `veranstaltungsId` | Zahl                              | ja      |               | Kennung der Person innerhalb dieser Veranstaltung.         |
 |   4 | `geschlecht`       | [Geschlecht](codes.md#geschlecht) | ja      | `M`, `W`, `D` | Geschlecht der Person.                                     |
 |   5 | `jahrgang`         | Zahl                              | ja      | 1000 bis 9999 | Vierstelliger Jahrgang.                                    |
-|   6 | `altersklasse`     | Zahl                              | –       |               | Altersklasse; die Norm beschreibt das Feld nicht.          |
+|   6 | `altersklasse`     | Zahl                              | –       | 0 bis 65535   | Altersklasse; die Norm beschreibt das Feld nicht.          |
 |   7 | `nummerTrainer`    | Zahl                              | –       |               | Nummer der Trainerin oder des Trainers aus `TRAINER`.      |
 |   8 | `nationalitaet1`   | Text                              | –       |               | WA-Nationenkürzel; leer wenn unbekannt.                    |
 |   9 | `nationalitaet2`   | Text                              | –       |               | Zweite Staatsangehörigkeit.                                |
@@ -178,7 +178,7 @@ Vorkommen: beliebig oft. Norm DSV8: S. 22.
 |   2 | `dbsId`            | Text                                          | –       |                                                                                                               | Kennung beim Deutschen Behindertensportverband.                                   |
 |   3 | `ipcId`            | Text                                          | –       |                                                                                                               | Kennung beim Internationalen Paralympischen Komitee.                              |
 |   4 | `startklasse`      | [Startklasse](codes.md#startklasse)           | ja      | `AB`, `S1`, `S2`, `S3`, `S4`, `S5`, `S6`, `S7`, `S8`, `S9`, `S10`, `S11`, `S12`, `S13`, `S14`                 | Startklasse für Freistil, Rücken und Schmetterling.                               |
-|   5 | `startklasseBrust` | [StartklasseBrust](codes.md#startklassebrust) | ja      | `AB`, `SB1`, `SB2`, `SB3`, `SB4`, `SB5`, `SB6`, `SB7`, `SB8`, `SB9`, `SB10` ¹, `SB11`, `SB12`, `SB13`, `SB14` | Startklasse für Brust.                                                            |
+|   5 | `startklasseBrust` | [StartklasseBrust](codes.md#startklassebrust) | ja      | `AB`, `SB1`, `SB2`, `SB3`, `SB4`, `SB5`, `SB6`, `SB7`, `SB8`, `SB9`, `SB10` ², `SB11`, `SB12`, `SB13`, `SB14` | Startklasse für Brust.                                                            |
 |   6 | `startklasseLagen` | [StartklasseLagen](codes.md#startklasselagen) | ja      | `AB`, `SM1`, `SM2`, `SM3`, `SM4`, `SM5`, `SM6`, `SM7`, `SM8`, `SM9`, `SM10`, `SM11`, `SM12`, `SM13`, `SM14`   | Startklasse für Lagen.                                                            |
 |   7 | `exceptions`       | Text                                          | –       |                                                                                                               | Ausnahmen der Klassifizierung nach der Liste des DBS, getrennt durch Leerzeichen. |
 
@@ -232,4 +232,4 @@ Vorkommen: beliebig oft. Norm DSV8: S. 24.
 |   1 | `veranstaltungsIdStaffel` | Zahl     | ja      |           | Kennung der Staffel aus `STMELDUNG`. |
 |   2 | `wettkampfnummer`         | Zahl     | ja      | 0 bis 999 | Nummer des Wettkampfes.              |
 |   3 | `veranstaltungsId`        | Zahl     | ja      |           | Kennung der Person aus `PNMELDUNG`.  |
-|   4 | `startnummer`             | Zahl     | ja      |           | Startnummer innerhalb der Staffel.   |
+|   4 | `startnummer`             | Zahl     | ja      | 0 bis 255 | Startnummer innerhalb der Staffel.   |

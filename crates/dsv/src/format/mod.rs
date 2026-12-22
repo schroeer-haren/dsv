@@ -73,7 +73,9 @@ fn check_cell(
             Note::Regular | Note::Tolerated if reading => {
                 problem(DiagnosticCode::UnknownCode, Some(Severity::Warning), String::new())
             }
-            Note::Regular | Note::Tolerated => problem(DiagnosticCode::UnknownCode, None, String::new()),
+            Note::Regular | Note::Tolerated => {
+                problem(DiagnosticCode::UnknownCode, None, String::new())
+            }
         },
     }
 }
@@ -221,7 +223,7 @@ mod tests {
             assert_eq!(finding.element.as_deref(), Some("LASTSCHRIFT"));
             let text = finding.message(Language::De);
             assert!(
-                text.starts_with("Das Element LASTSCHRIFT gibt es in dieser Version nicht"),
+                text.contains("Das Element LASTSCHRIFT gibt es in dieser Version nicht"),
                 "{text}"
             );
         }

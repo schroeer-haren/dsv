@@ -113,7 +113,7 @@ Vorkommen: mindestens einmal. Norm DSV8: S. 12, 29, 42.
 |   1 | `wettkampfnr`                | Zahl                                  | ja      | 0 bis 999                                                               | Nummer des Wettkampfes, maximal dreistellig.                 |
 |   2 | `wettkampfart`               | [Wettkampfart](codes.md#wettkampfart) | ja      | `V`, `Z`, `F`, `E`, `A`, `N`                                            | Art des Wettkampfes.                                         |
 |   3 | `abschnittsnr`               | Zahl                                  | ja      | 0 bis 99                                                                | Nummer des Abschnitts.                                       |
-|   4 | `anzahlStarter`              | Zahl                                  | –       |                                                                         | Anzahl der Starter; bei Staffeln die Zahl der Teilnehmenden. |
+|   4 | `anzahlStarter`              | Zahl                                  | –       | 0 bis 65535                                                             | Anzahl der Starter; bei Staffeln die Zahl der Teilnehmenden. |
 |   5 | `einzelstrecke`              | Zahl                                  | ja      | 0 bis 25000                                                             | Strecke in Metern, 1 bis 25000, oder 0 für sonstige.         |
 |   6 | `technik`                    | [Technik](codes.md#technik)           | ja      | `F`, `R`, `B`, `S`, `L`, `X`                                            | Schwimmart.                                                  |
 |   7 | `ausuebung`                  | [Ausuebung](codes.md#ausuebung)       | ja      | `GL`, `BE`, `AR`, `ST`, `WE`, `GB`, `KB` (ab DSV8), `KR` (ab DSV8), `X` | Art der Ausübung.                                            |
@@ -170,7 +170,7 @@ Vorkommen: beliebig oft. Norm DSV8: S. 45.
 |   8 | `veranstaltungsId`                  | Zahl                                  | ja      |                              | Veranstaltungsweit eindeutige Kennung der Person.                                                  |
 |   9 | `geschlecht`                        | [Geschlecht](codes.md#geschlecht)     | ja      | `M`, `W`, `D`                | Geschlecht der Person.                                                                             |
 |  10 | `jahrgang`                          | Zahl                                  | ja      | 1000 bis 9999                | Vierstelliger Jahrgang.                                                                            |
-|  11 | `altersklasse`                      | Zahl                                  | –       |                              | Altersklasse; die Norm beschreibt das Feld nicht.                                                  |
+|  11 | `altersklasse`                      | Zahl                                  | –       | 0 bis 65535                  | Altersklasse; die Norm beschreibt das Feld nicht.                                                  |
 |  12 | `verein`                            | Text                                  | ja      |                              | Name des Vereins.                                                                                  |
 |  13 | `vereinskennzahl`                   | Zahl                                  | ja      | 0 bis 9999                   | Vereinskennzahl; 0 bei nicht dem DSV angehörenden Vereinen. Keine Angabe: `0`.                     |
 |  14 | `endzeit`                           | Zeit HH:MM:SS,hh                      | ja      |                              | Erreichte Endzeit; bei Nichtwertung 00:00:00,00. Keine Angabe: `00:00:00,00`.                      |
@@ -226,7 +226,7 @@ Vorkommen: beliebig oft. Norm DSV8: S. 47.
 |   8 | `verein`                            | Text                                  | ja      |                              | Name des Vereins.                                                                                  |
 |   9 | `vereinskennzahl`                   | Zahl                                  | ja      | 0 bis 9999                   | Vereinskennzahl; 0 bei nicht dem DSV angehörenden Vereinen. Keine Angabe: `0`.                     |
 |  10 | `endzeit`                           | Zeit HH:MM:SS,hh                      | ja      |                              | Erreichte Endzeit; bei Nichtwertung 00:00:00,00. Keine Angabe: `00:00:00,00`.                      |
-|  11 | `startnummerDisqualifiziert`        | Zahl                                  | –       |                              | Startnummer der disqualifizierten Person innerhalb der Staffel.                                    |
+|  11 | `startnummerDisqualifiziert`        | Zahl                                  | –       | 0 bis 255                    | Startnummer der disqualifizierten Person innerhalb der Staffel.                                    |
 |  12 | `disqualifikationsbemerkung`        | Text                                  | –       |                              | Erläuterung zur Disqualifikation.                                                                  |
 |  13 | `erhoehtesNachtraeglichesMeldegeld` | [Enm](codes.md#enm)                   | –       | `E`, `F`, `N`                | Kennzeichen zum erhöhten nachträglichen Meldegeld.                                                 |
 
@@ -243,10 +243,10 @@ Vorkommen: beliebig oft. Norm DSV8: S. 35, 48.
 |   3 | `wettkampfart`            | [Wettkampfart](codes.md#wettkampfart) | ja      | `V`, `Z`, `F`, `E`, `A`, `N` | Art des Wettkampfes.                                       |
 |   4 | `name`                    | Text                                  | ja      |                              | Name und Vorname.                                          |
 |   5 | `dsvId`                   | Zahl                                  | ja      |                              | Sechsstellige DSV-ID; 0 wenn unbekannt. Keine Angabe: `0`. |
-|   6 | `startnummer`             | Zahl                                  | ja      |                              | Startnummer innerhalb der Staffel.                         |
+|   6 | `startnummer`             | Zahl                                  | ja      | 0 bis 255                    | Startnummer innerhalb der Staffel.                         |
 |   7 | `geschlecht`              | [Geschlecht](codes.md#geschlecht)     | ja      | `M`, `W`, `D`                | Geschlecht der Person.                                     |
 |   8 | `jahrgang`                | Zahl                                  | ja      | 1000 bis 9999                | Vierstelliger Jahrgang.                                    |
-|   9 | `altersklasse`            | Zahl                                  | –       |                              | Altersklasse; die Norm beschreibt das Feld nicht.          |
+|   9 | `altersklasse`            | Zahl                                  | –       | 0 bis 65535                  | Altersklasse; die Norm beschreibt das Feld nicht.          |
 |  10 | `nationalitaet1`          | Text                                  | –       |                              | WA-Nationenkürzel.                                         |
 |  11 | `nationalitaet2`          | Text                                  | –       |                              | Zweite Staatsangehörigkeit.                                |
 |  12 | `nationalitaet3`          | Text                                  | –       |                              | Dritte Staatsangehörigkeit.                                |
@@ -262,7 +262,7 @@ Vorkommen: beliebig oft. Norm DSV8: S. 36, 49.
 |   1 | `veranstaltungsIdStaffel` | Zahl                                  | ja      |                              | Kennung der Staffel.               |
 |   2 | `wettkampfnr`             | Zahl                                  | ja      | 0 bis 999                    | Nummer des Wettkampfes.            |
 |   3 | `wettkampfart`            | [Wettkampfart](codes.md#wettkampfart) | ja      | `V`, `Z`, `F`, `E`, `A`, `N` | Art des Wettkampfes.               |
-|   4 | `startnummer`             | Zahl                                  | ja      |                              | Startnummer innerhalb der Staffel. |
+|   4 | `startnummer`             | Zahl                                  | ja      | 0 bis 255                    | Startnummer innerhalb der Staffel. |
 |   5 | `distanz`                 | Zahl                                  | ja      |                              | Zurückgelegte Strecke in Metern.   |
 |   6 | `zwischenzeit`            | Zeit HH:MM:SS,hh                      | ja      |                              | Zwischenzeit bei dieser Distanz.   |
 
@@ -277,6 +277,6 @@ Vorkommen: beliebig oft. Norm DSV8: S. 37, 49.
 |   1 | `veranstaltungsIdStaffel` | Zahl                                  | ja      |                              | Kennung der Staffel.                                               |
 |   2 | `wettkampfnr`             | Zahl                                  | ja      | 0 bis 999                    | Nummer des Wettkampfes.                                            |
 |   3 | `wettkampfart`            | [Wettkampfart](codes.md#wettkampfart) | ja      | `V`, `Z`, `F`, `E`, `A`, `N` | Art des Wettkampfes.                                               |
-|   4 | `startnummer`             | Zahl                                  | ja      |                              | Startnummer innerhalb der Staffel.                                 |
+|   4 | `startnummer`             | Zahl                                  | ja      | 0 bis 255                    | Startnummer innerhalb der Staffel.                                 |
 |   5 | `art`                     | Code                                  | –       | `-`, `+`                     | `-` für eine negative, `+` für eine positive Zeit. Leer heißt `+`. |
 |   6 | `reaktionszeit`           | Zeit HH:MM:SS,hh                      | ja      |                              | Gemessene Ablösezeit.                                              |

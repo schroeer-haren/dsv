@@ -33,7 +33,8 @@ impl<'r> RowWriter<'r> {
         if let Some((occurrence, count)) = elements.find(|(o, _)| o.def.name == R::DEF.name) {
             *count += 1;
             if !occurrence.exists_in(version) {
-                let finding = Finding::new(DiagnosticCode::NotInVersion).place(place).element(R::DEF.name);
+                let finding =
+                    Finding::new(DiagnosticCode::NotInVersion).place(place).element(R::DEF.name);
                 self.report.push(finding);
             }
         }

@@ -219,8 +219,8 @@ export type Meldegeldtyp =
 export const Meldegeldtyp: CodeTable<Meldegeldtyp> = codeTable([
   ['Meldegeldpauschale', 'pauschale-je-verein', 'Pauschale je Verein', 8],
   ['Meldegeldpauschale', 'pauschale-je-meldung', 'Pauschale je Meldung'],
-  ['Einzelmeldegeld', 'einzelmeldegeld', 'je Einzelstart'],
-  ['Staffelmeldegeld', 'staffelmeldegeld', 'je Staffelstart'],
+  ['Einzelmeldegeld', 'einzelmeldegeld', 'je Einzelwettkampf'],
+  ['Staffelmeldegeld', 'staffelmeldegeld', 'je Staffelwettkampf'],
   ['Wkmeldegeld', 'wettkampfmeldegeld', 'für einen bestimmten Wettkampf, geht den anderen vor'],
   ['Mannschaftmeldegeld', 'mannschaftsmeldegeld', 'für Mannschaftswettkämpfe'],
   ['Teilnehmermeldegeld', 'teilnehmermeldegeld', 'je Person mit mindestens einer Einzelmeldung', 8],
