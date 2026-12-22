@@ -125,6 +125,16 @@ pub(super) fn diagnostic(d: &Diagnostic, language: Language) -> String {
             format!("{element} hat {value} Felder"),
             format!("{element} has {value} fields")
         ),
+        Code::ElementAfterComment => text!(
+            language,
+            format!("{value} steht hinter einem Kommentar und wurde gelesen"),
+            format!("{value} follows a comment and was read")
+        ),
+        Code::MalformedComment => text!(
+            language,
+            "Der Kommentar ist nicht geschlossen, oder es folgt Text; die Zeile zählt nicht",
+            "the comment is not closed or is followed by text; the line was ignored"
+        ),
         Code::UnexpectedBom => text!(
             language,
             "Die Datei beginnt mit einer Bytereihenfolge-Marke",

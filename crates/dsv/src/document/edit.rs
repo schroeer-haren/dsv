@@ -157,7 +157,7 @@ fn push_line(text: &mut String, line: &str, fields: &[String]) {
         lexer::Lexed::Element(element) => {
             element.raw_fields().map(|f| f.len() + 1).sum::<usize>().saturating_sub(1)
         }
-        lexer::Lexed::Blank | lexer::Lexed::Comment => 0,
+        lexer::Lexed::Blank | lexer::Lexed::Comment { .. } => 0,
     };
     text.push_str(name);
     text.push(':');

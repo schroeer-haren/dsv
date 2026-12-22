@@ -164,6 +164,8 @@ export type DiagnosticCode =
   | 'element-order-violation'
   | 'unterminated-field-list'
   | 'unexpected-field-count'
+  | 'element-after-comment'
+  | 'malformed-comment'
   | 'unexpected-bom'
   | 'replacement-character'
   | 'too-many-diagnostics'

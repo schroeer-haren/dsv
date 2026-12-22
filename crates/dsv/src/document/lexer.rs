@@ -39,19 +39,28 @@ pub(crate) fn lines(text: &str) -> impl Iterator<Item = RawLine<'_>> {
 }
 
 /// Inhalt einer Zeile.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Lexed<'a> {
     Blank,
-    Comment,
+    /// `malformed`: Der Kommentar ist nicht geschlossen, oder dahinter steht etwas, das
+    /// nicht sicher ein Element ist.
+    Comment {
+        malformed: bool,
+    },
     Element(RawElement<'a>),
 }
 
-/// Eine Elementzeile: Name, Feldliste und Kommentar.
+/// Eine Elementzeile: Name, Feldliste und Kommentare.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct RawElement<'a> {
     pub(crate) name: &'a str,
     /// Text zwischen Doppelpunkt und letztem Semikolon; `None` ohne Doppelpunkt.
     list: Option<&'a str>,
+    /// Beginn der Feldliste in der Zeile, in Bytes.
+    list_start: usize,
+    /// Kommentare vor dem Element.
+    pub(crate) leading_comment: Option<&'a str>,
+    /// Kommentar hinter dem letzten Feld.
     pub(crate) comment: Option<&'a str>,
     /// Ob die Feldliste mit einem Semikolon endet.
     pub(crate) terminated: bool,
@@ -67,6 +76,12 @@ impl<'a> RawElement<'a> {
     pub(crate) fn raw_fields(self) -> impl Iterator<Item = &'a str> {
         self.list.into_iter().flat_map(|list| list.split(';'))
     }
+
+    /// Was in seiner Zeile vor und hinter der Feldliste steht.
+    pub(crate) fn around_list(self, line: &str) -> (&str, &str) {
+        let end = self.list_start + self.list.map_or(0, str::len);
+        (line.get(..self.list_start).unwrap_or(line), line.get(end..).unwrap_or_default())
+    }
 }
 
 /// Die Felder einer Zeile ohne umgebende Leerzeichen.
@@ -77,39 +92,135 @@ impl<'a> Iterator for Fields<'a> {
     type Item = &'a str;
 
     fn next(&mut self) -> Option<&'a str> {
-        self.0.as_mut()?.next().map(str::trim)
+        self.0.as_mut()?.next().map(trim)
     }
+}
+
+/// Leerraum wie in JavaScript, damit beide Sprachen dieselben Werte sehen. Anders als
+/// `char::is_whitespace` zählt U+FEFF dazu, etwa aus aneinandergehängten Dateien, und das
+/// Steuerzeichen U+0085 nicht.
+fn is_space(c: char) -> bool {
+    c == BOM || (c != '\u{85}' && c.is_whitespace())
+}
+
+/// Entfernt Leerraum an beiden Enden.
+pub(crate) fn trim(text: &str) -> &str {
+    text.trim_matches(is_space)
+}
+
+fn trim_start(text: &str) -> &str {
+    text.trim_start_matches(is_space)
+}
+
+fn trim_end(text: &str) -> &str {
+    text.trim_end_matches(is_space)
 }
 
 /// Deutet eine Zeile ohne Zeilenende.
 pub(crate) fn lex(line: &str) -> Lexed<'_> {
-    let line = line.strip_prefix(BOM).unwrap_or(line);
-    let trimmed = line.trim();
-    if trimmed.is_empty() {
-        return Lexed::Blank;
+    let content = trim_start(line);
+    if content.is_empty() {
+        Lexed::Blank
+    } else if content.starts_with("(*") {
+        lex_comment_line(line)
+    } else {
+        Lexed::Element(lex_element(line, 0))
     }
-    if trimmed.starts_with("(*") {
-        return Lexed::Comment;
+}
+
+/// Deutet eine Zeile, die mit einem Kommentar beginnt.
+///
+/// Dahinter kann ein Element stehen, etwa hinter einem Vermerk. Gelesen wird es nur, wenn
+/// es bekannt ist und eindeutig außerhalb des Kommentars steht. Bei verschachtelten oder
+/// überzähligen Klammern könnte die ganze Zeile gestrichen sein, und ein gestrichener Start
+/// darf nicht wieder zur Meldung werden: `(* (* Nachmeldung *) STARTPN:1;1;; *)`.
+fn lex_comment_line(line: &str) -> Lexed<'_> {
+    let mut rest = trim_start(line);
+    let mut nested = false;
+    while let Some(comment) = rest.strip_prefix("(*") {
+        let Some((inside, behind)) = comment.split_once("*)") else {
+            return Lexed::Comment { malformed: true };
+        };
+        nested |= inside.contains("(*");
+        rest = trim_start(behind);
     }
-    let Some((name, rest)) = line.split_once(':') else {
-        return Lexed::Element(RawElement {
-            name: trimmed,
+    if rest.is_empty() {
+        return Lexed::Comment { malformed: false };
+    }
+    if nested || has_stray_close(rest) || !looks_like_element(rest) {
+        return Lexed::Comment { malformed: true };
+    }
+    Lexed::Element(lex_element(line, line.len() - rest.len()))
+}
+
+/// Ob ein `*)` ohne `(*` davor vorkommt.
+fn has_stray_close(text: &str) -> bool {
+    let mut open = 0_usize;
+    let mut bytes = text.bytes().peekable();
+    while let Some(byte) = bytes.next() {
+        open = match (byte, bytes.peek()) {
+            (b'(', Some(b'*')) => open + 1,
+            (b'*', Some(b')')) => match open.checked_sub(1) {
+                Some(open) => open,
+                None => return true,
+            },
+            _ => continue,
+        };
+        bytes.next();
+    }
+    false
+}
+
+/// Ein bekannter Name mit Doppelpunkt und mindestens einem Semikolon, oder `DATEIENDE`.
+fn looks_like_element(text: &str) -> bool {
+    match text.split_once(':') {
+        Some((name, rest)) => rest.contains(';') && ELEMENT_NAMES.contains(&trim_end(name)),
+        None => trim_end(text) == "DATEIENDE",
+    }
+}
+
+/// Alle Elemente der Norm. Eine eigene Liste, weil diese Ebene auch Dateien liest, deren
+/// Listenart oder Version das Schema nicht kennt; ein Test vergleicht sie mit dem Schema.
+#[rustfmt::skip]
+const ELEMENT_NAMES: [&str; 41] = [
+    "FORMAT", "ERZEUGER", "VERANSTALTUNG", "VERANSTALTUNGSORT", "AUSSCHREIBUNGIMNETZ",
+    "VERANSTALTER", "AUSRICHTER", "MELDEADRESSE", "MELDESCHLUSS", "BANKVERBINDUNG",
+    "LASTSCHRIFT", "BESONDERES", "NACHWEIS", "ABSCHNITT", "WETTKAMPF", "WERTUNG",
+    "PFLICHTZEIT", "MELDEGELD", "DATEIENDE", "VEREIN", "ANSPRECHPARTNER", "KARIMELDUNG",
+    "KARIABSCHNITT", "TRAINER", "PNMELDUNG", "HANDICAP", "STARTPN", "STMELDUNG", "STARTST",
+    "STAFFELPERSON", "KAMPFGERICHT", "PNERGEBNIS", "PNZWISCHENZEIT", "PNREAKTION",
+    "STERGEBNIS", "STZWISCHENZEIT", "STABLOESE", "PERSON", "PERSONENERGEBNIS", "STAFFEL",
+    "STAFFELERGEBNIS",
+];
+
+/// Zerlegt die Elementzeile `line`, deren Element beim Byte `start` beginnt. Davor stehen
+/// höchstens Kommentare.
+fn lex_element(line: &str, start: usize) -> RawElement<'_> {
+    let (before, text) = line.split_at(start);
+    let leading_comment = Some(trim(before)).filter(|comment| !comment.is_empty());
+    let Some((name, rest)) = text.split_once(':') else {
+        return RawElement {
+            name: trim(text),
             list: None,
+            list_start: line.len(),
+            leading_comment,
             comment: None,
             terminated: true,
-        });
+        };
     };
     let (body, comment) = split_comment(rest);
     // Ein Semikolon schließt jedes Feld ab, auch das letzte. Fehlt es dort, zählt das
     // Feld trotzdem: Echte Dateien lassen es weg.
-    let body = body.trim_end();
+    let body = trim_end(body);
     let list = body.strip_suffix(';');
-    Lexed::Element(RawElement {
-        name: name.trim(),
+    RawElement {
+        name: trim(name),
         list: Some(list.unwrap_or(body)),
+        list_start: line.len() - rest.len(),
+        leading_comment,
         comment,
         terminated: list.is_some() || body.is_empty(),
-    })
+    }
 }
 
 /// Trennt einen Kommentar am Zeilenende ab.
@@ -118,14 +229,14 @@ pub(crate) fn lex(line: &str) -> Lexed<'_> {
 /// `(*` gewöhnlicher Text. Gesucht wird von hinten, damit eine Zeile aus lauter `;(*`
 /// keinen quadratischen Aufwand erzeugt.
 fn split_comment(rest: &str) -> (&str, Option<&str>) {
-    let Some(head) = rest.trim_end().strip_suffix("*)") else {
+    let Some(head) = trim_end(rest).strip_suffix("*)") else {
         return (rest, None);
     };
     let mut open = head.rfind("(*");
     while let Some(position) = open {
         let (before, comment) = rest.split_at(position);
-        if before.trim_end().ends_with(';') {
-            return (before, Some(comment.trim()));
+        if trim_end(before).ends_with(';') {
+            return (before, Some(trim(comment)));
         }
         open = before.rfind("(*");
     }
@@ -179,7 +290,9 @@ mod tests {
 
     #[test]
     fn erkennt_kommentar_und_leerzeile() {
-        assert!(matches!(lex("  (* x *)"), Lexed::Comment));
+        for line in ["(* x *)", "  (* x *)  ", "(* a *) (* b *)", "(* STARTPN:11;3;; *)"] {
+            assert_eq!(lex(line), Lexed::Comment { malformed: false }, "{line}");
+        }
         assert!(matches!(lex(" \t"), Lexed::Blank));
         assert_eq!(element("\u{feff}FORMAT:x;").name, "FORMAT");
     }
@@ -190,5 +303,69 @@ mod tests {
         let joined: Vec<_> = lines(text).flat_map(|l| [l.text, l.ending]).collect();
         assert_eq!(joined.concat(), text);
         assert_eq!(lines(text).last().map(|l| (l.number, l.ending)), Some((5, "")));
+    }
+
+    #[test]
+    fn liest_ein_element_hinter_einem_kommentar() {
+        let cases: [(&str, &str, &str, &[&str]); 4] = [
+            ("(* Nachmeldung *) STARTPN:11;3;;", "(* Nachmeldung *)", "STARTPN", &["11", "3", ""]),
+            ("\u{feff} (* a: b; *)STARTPN: 11;3", "(* a: b; *)", "STARTPN", &["11", "3"]),
+            ("(* a *) (* b *) STARTPN:11;", "(* a *) (* b *)", "STARTPN", &["11"]),
+            ("(* Ende *) DATEIENDE ", "(* Ende *)", "DATEIENDE", &[]),
+        ];
+        for (line, comment, name, expected) in cases {
+            let e = element(line);
+            assert_eq!((e.name, e.leading_comment), (name, Some(comment)), "{line}");
+            assert_eq!(fields(line), expected, "{line}");
+        }
+        let e = element("(* a *) STARTPN:11;3;; (* b *)");
+        assert_eq!((e.leading_comment, e.comment), (Some("(* a *)"), Some("(* b *)")));
+        assert_eq!(element("STARTPN:1;").leading_comment, None);
+    }
+
+    /// Ein gestrichener Start darf nicht wieder zur Meldung werden.
+    #[test]
+    fn raet_nicht_bei_unklaren_kommentaren() {
+        for line in [
+            "(* offen",
+            "(* STARTPN:11;3;;",
+            "(* a *) bitte beachten",
+            "(* a *) Hinweis: bitte; beachten",
+            "(* a (* b *) c *)",
+            "(* a *) ACHTUNG: bitte melden; danke;",
+            "(* a *) STARTPN",
+            "(* a *) startpn:1;",
+            "(* (* Nachmeldung *) STARTPN:1;1;; *)",
+            "(* (* Nachmeldung *) STARTPN:1;1;;",
+            "(* gestrichen *) STARTPN:1;1;; *)",
+            "(* (* a *) STARTPN:1;1;; (* b *) *)",
+            "(* a *) STARTPN:1;1;; (* b *) *)",
+            "(* a (* b *) (* c *) STARTPN:1;1;;",
+            "(* (* Ende *) DATEIENDE *)",
+            "(*)",
+        ] {
+            assert_eq!(lex(line), Lexed::Comment { malformed: true }, "{line}");
+        }
+    }
+
+    #[test]
+    fn leerraum_wie_in_javascript() {
+        assert_eq!(fields("A:\u{a0}1\u{feff};\u{85}2;"), ["1", "\u{85}2"]);
+        assert_eq!(lex("\u{feff} "), Lexed::Blank);
+    }
+
+    #[test]
+    fn kennt_jedes_element_des_schemas() {
+        use crate::schema::{Listenart, list_def};
+        for listenart in [
+            Listenart::Wettkampfdefinitionsliste,
+            Listenart::Vereinsmeldeliste,
+            Listenart::Wettkampfergebnisliste,
+            Listenart::Vereinsergebnisliste,
+        ] {
+            for occurrence in list_def(listenart).into_iter().flat_map(|list| list.elements) {
+                assert!(ELEMENT_NAMES.contains(&occurrence.def.name), "{}", occurrence.def.name);
+            }
+        }
     }
 }

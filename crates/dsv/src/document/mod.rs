@@ -74,7 +74,7 @@ impl Document {
             ending: line.ending,
             kind: match lexer::lex(line.text) {
                 lexer::Lexed::Blank => LineKind::Blank,
-                lexer::Lexed::Comment => LineKind::Comment,
+                lexer::Lexed::Comment { .. } => LineKind::Comment,
                 lexer::Lexed::Element(raw) => {
                     LineKind::Element(Element { line: line.number, raw, schema })
                 }

@@ -105,6 +105,10 @@ diagnostic_codes! {
     UnterminatedFieldList = "unterminated-field-list", read Warning, write Never;
     /// Die Zeile hat zu viele oder zu wenige Felder.
     UnexpectedFieldCount = "unexpected-field-count", read Warning, write Never;
+    /// Hinter einem Kommentar steht in derselben Zeile ein Element. Es wurde gelesen.
+    ElementAfterComment = "element-after-comment", read Info, write Never;
+    /// Ein Kommentar ist nicht geschlossen, oder es folgt Text. Die Zeile zählt nicht.
+    MalformedComment = "malformed-comment", read Warning, write Never;
     /// Die Datei beginnt mit einer Bytereihenfolge-Marke.
     UnexpectedBom = "unexpected-bom", read Warning, write Never;
     /// Die Datei enthält das Ersatzzeichen U+FFFD; Text ging schon vorher verloren.

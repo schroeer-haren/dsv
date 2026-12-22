@@ -89,9 +89,18 @@ impl<'a> RowSource<'a> {
             if line.text.contains(char::REPLACEMENT_CHARACTER) {
                 report.push(Finding::new(Code::ReplacementCharacter).line(line.number));
             }
-            let Lexed::Element(raw) = lexer::lex(line.text) else {
-                continue;
+            let raw = match lexer::lex(line.text) {
+                Lexed::Element(raw) => raw,
+                Lexed::Comment { malformed: true } => {
+                    report.push(Finding::new(Code::MalformedComment).line(line.number));
+                    continue;
+                }
+                Lexed::Comment { malformed: false } | Lexed::Blank => continue,
             };
+            if raw.leading_comment.is_some() {
+                let finding = Finding::new(Code::ElementAfterComment).line(line.number);
+                report.push(finding.value(raw.name));
+            }
             if frame.element(raw, line.number, report) {
                 continue;
             }
