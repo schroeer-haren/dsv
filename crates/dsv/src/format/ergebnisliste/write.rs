@@ -2,18 +2,20 @@ use alloc::string::String;
 
 use crate::diagnostic::{DiagnosticCode, Finding, Place};
 use crate::format::RowWriter;
+use crate::format::common::{
+    WettkampfKern, optional_text_cell, text_cell, write_ausrichter, write_erzeuger,
+    write_veranstalter, write_veranstaltung, write_wertungen,
+};
 use crate::model::ergebnisliste::{
     Disqualifiziert, Ergebnisart, Person, Platzierung, Staffel, Staffelstart, Start,
 };
-use crate::model::{Ausrichter, Ergebnisliste, Wertung};
-use crate::schema::codes::Geschlecht;
+use crate::model::Ergebnisliste;
 use crate::schema::ergebnisliste::{
-    AbschnittRow, AusrichterRow, ErzeugerRow, KampfgerichtRow, PersonRow, PersonenergebnisRow,
-    PnergebnisRow, PnreaktionRow, PnzwischenzeitRow, StabloeseRow, StaffelRow, StaffelergebnisRow,
-    StaffelpersonRow, StergebnisRow, StzwischenzeitRow, VeranstalterRow, VeranstaltungRow,
-    VereinRow, WertungRow, WettkampfRow,
+    AbschnittRow, KampfgerichtRow, PersonRow, PersonenergebnisRow, PnergebnisRow, PnreaktionRow,
+    PnzwischenzeitRow, StabloeseRow, StaffelRow, StaffelergebnisRow, StaffelpersonRow,
+    StergebnisRow, StzwischenzeitRow, VereinRow,
 };
-use crate::schema::{Cell, Version};
+use crate::schema::Cell;
 use crate::value::Wertungsklasse;
 
 /// Höchstens so viele Staatsangehörigkeiten passen in eine Zeile.
@@ -45,50 +47,12 @@ pub(crate) fn write(liste: &Ergebnisliste, w: &mut RowWriter<'_>) {
     }
 }
 
-fn text(value: &str) -> Cell<'_, &str> {
-    Cell::Value(value)
-}
-
-fn optional_text(value: Option<&String>) -> Cell<'_, &str> {
-    value.map(String::as_str).into()
-}
-
 fn head(liste: &Ergebnisliste, w: &mut RowWriter<'_>) {
-    let erzeuger = &liste.erzeuger;
-    w.row(
-        Place::ROOT.field("erzeuger"),
-        &ErzeugerRow {
-            software: text(&erzeuger.software),
-            version: text(&erzeuger.version),
-            kontakt: text(&erzeuger.kontakt),
-        },
-    );
-    let veranstaltung = &liste.veranstaltung;
-    w.row(
-        Place::ROOT.field("veranstaltung"),
-        &VeranstaltungRow {
-            veranstaltungsbezeichnung: text(&veranstaltung.bezeichnung),
-            veranstaltungsort: text(&veranstaltung.ort),
-            bahnlaenge: Cell::Value(veranstaltung.bahnlaenge.clone()),
-            zeitmessung: Cell::Value(veranstaltung.zeitmessung.clone()),
-        },
-    );
-    w.row(Place::ROOT, &VeranstalterRow { name_des_veranstalters: text(&liste.veranstalter) });
-    if let Some(Ausrichter { name, kontakt }) = &liste.ausrichter {
-        w.row(
-            Place::ROOT.field("ausrichter"),
-            &AusrichterRow {
-                name_des_ausrichters: text(name),
-                name: text(&kontakt.name),
-                strasse: optional_text(kontakt.strasse.as_ref()),
-                plz: optional_text(kontakt.plz.as_ref()),
-                ort: optional_text(kontakt.ort.as_ref()),
-                land: optional_text(kontakt.land.as_ref()),
-                telefon: optional_text(kontakt.telefon.as_ref()),
-                fax: optional_text(kontakt.fax.as_ref()),
-                email: text(&kontakt.email),
-            },
-        );
+    write_erzeuger(&liste.erzeuger, w);
+    write_veranstaltung(&liste.veranstaltung, w);
+    write_veranstalter(&liste.veranstalter, w);
+    if let Some(ausrichter) = &liste.ausrichter {
+        write_ausrichter(ausrichter, w);
     }
     for (index, abschnitt) in liste.abschnitte.iter().enumerate() {
         w.row(
@@ -107,8 +71,8 @@ fn head(liste: &Ergebnisliste, w: &mut RowWriter<'_>) {
             &KampfgerichtRow {
                 abschnittsnr: Cell::Value(kampfrichter.abschnitt),
                 position: Cell::Value(kampfrichter.position.clone()),
-                name_kampfrichter: text(&kampfrichter.name),
-                verein_des_kampfrichters: text(&kampfrichter.verein),
+                name_kampfrichter: text_cell(&kampfrichter.name),
+                verein_des_kampfrichters: text_cell(&kampfrichter.verein),
             },
         );
     }
@@ -117,10 +81,10 @@ fn head(liste: &Ergebnisliste, w: &mut RowWriter<'_>) {
         w.row(
             Place::ROOT.at("vereine", index),
             &VereinRow {
-                vereinsbezeichnung: text(&verein.name),
+                vereinsbezeichnung: text_cell(&verein.name),
                 vereinskennzahl: verein.kennzahl.into(),
                 landesschwimmverband: verein.landesverband.into(),
-                nationenkuerzel: text(&verein.nation),
+                nationenkuerzel: text_cell(&verein.nation),
             },
         );
     }
@@ -128,52 +92,19 @@ fn head(liste: &Ergebnisliste, w: &mut RowWriter<'_>) {
 
 fn wettkaempfe(liste: &Ergebnisliste, w: &mut RowWriter<'_>) {
     for (index, wettkampf) in liste.wettkaempfe.iter().enumerate() {
-        let qualifikation = wettkampf.qualifikation.as_ref();
-        w.row(
-            Place::ROOT.at("wettkaempfe", index),
-            &WettkampfRow {
-                wettkampfnr: Cell::Value(wettkampf.nummer),
-                wettkampfart: Cell::Value(wettkampf.art.clone()),
-                abschnittsnr: Cell::Value(wettkampf.abschnitt),
-                anzahl_starter: wettkampf.strecke.starter.into(),
-                einzelstrecke: Cell::Value(wettkampf.strecke.meter),
-                technik: Cell::Value(wettkampf.technik.clone()),
-                ausuebung: Cell::Value(wettkampf.ausuebung.clone()),
-                geschlecht: Cell::Value(wettkampf.geschlecht.clone()),
-                zuordnung_bestenliste: Cell::Value(wettkampf.bestenliste.clone()),
-                qualifikationswettkampfnr: qualifikation.map(|q| q.nummer).into(),
-                qualifikationswettkampfart: qualifikation.and_then(|q| q.art.clone()).into(),
-            },
-        );
+        let kern = WettkampfKern {
+            key: wettkampf.key(),
+            abschnitt: wettkampf.abschnitt,
+            strecke: wettkampf.strecke,
+            technik: wettkampf.technik.clone(),
+            ausuebung: wettkampf.ausuebung.clone(),
+            geschlecht: wettkampf.geschlecht.clone(),
+            qualifikation: wettkampf.qualifikation.clone(),
+        };
+        let row = kern.cells().join(wettkampf.bestenliste.clone());
+        w.row(Place::ROOT.at("wettkaempfe", index), &row);
     }
-    for (index, wettkampf) in liste.wettkaempfe.iter().enumerate() {
-        for (position, wertung) in wettkampf.wertungen.iter().enumerate() {
-            let Wertung { id, klasse, geschlecht, name } = wertung;
-            let (typ, von, bis) = klasse.to_fields();
-            // `divers` kennt eine Wertung erst ab DSV8, ein Wettkampf im Protokoll schon
-            // davor. Das leere Feld sagt dasselbe: Es gilt das Geschlecht des Wettkampfs.
-            let inherited = *geschlecht == Geschlecht::Divers
-                && *geschlecht == wettkampf.geschlecht
-                && w.report.version == Version::Dsv7;
-            w.row(
-                Place::ROOT.at("wettkaempfe", index).at("wertungen", position),
-                &WertungRow {
-                    wettkampfnr: Cell::Value(wettkampf.nummer),
-                    wettkampfart: Cell::Value(wettkampf.art.clone()),
-                    wertungs_id: Cell::Value(*id),
-                    wertungsklasse_typ: Cell::Value(typ),
-                    mindest_jg_ak: text(&von),
-                    maximal_jg_ak: text(&bis),
-                    geschlecht: if inherited {
-                        Cell::Empty
-                    } else {
-                        Cell::Value(geschlecht.clone())
-                    },
-                    wertungsname: text(name),
-                },
-            );
-        }
-    }
+    write_wertungen(&liste.wettkaempfe, w);
 }
 
 /// Meldet Staatsangehörigkeiten, für die kein Feld da ist.
@@ -190,7 +121,7 @@ fn check_nationen(nationen: &[String], place: Place, w: &mut RowWriter<'_>) {
 
 /// Verteilt die Staatsangehörigkeiten auf die drei Felder.
 fn nationen(nationen: &[String]) -> [Cell<'_, &str>; 3] {
-    let nation = |index: usize| optional_text(nationen.get(index));
+    let nation = |index: usize| optional_text_cell(nationen.get(index));
     [nation(0), nation(1), nation(2)]
 }
 
@@ -213,16 +144,16 @@ fn protokoll_person(person: &Person, place: Place, w: &mut RowWriter<'_>) {
                     wertungs_id: Cell::Value(*wertung),
                     platz: (*platz).into(),
                     grund_der_nichtwertung: start.nichtwertung.clone().into(),
-                    name: text(&person.name),
+                    name: text_cell(&person.name),
                     dsv_id: person.dsv_id.into(),
                     veranstaltungs_id: Cell::Value(person.id),
                     geschlecht: Cell::Value(person.geschlecht.clone()),
                     jahrgang: person.jahrgang.into(),
                     altersklasse: person.altersklasse.into(),
-                    verein: text(&person.verein.name),
+                    verein: text_cell(&person.verein.name),
                     vereinskennzahl: person.verein.kennzahl.into(),
                     endzeit: start.endzeit.into(),
-                    disqualifikationsbemerkung: optional_text(start.bemerkung.as_ref()),
+                    disqualifikationsbemerkung: optional_text_cell(start.bemerkung.as_ref()),
                     erhoehtes_nachtraegliches_meldegeld: start.enm.clone().into(),
                     nationalitaet_1,
                     nationalitaet_2,
@@ -240,7 +171,7 @@ fn verein_person(person: &Person, place: Place, w: &mut RowWriter<'_>) {
     w.row(
         place,
         &PersonRow {
-            name: text(&person.name),
+            name: text_cell(&person.name),
             dsv_id: person.dsv_id.into(),
             veranstaltungs_id: Cell::Value(person.id),
             geschlecht: Cell::Value(person.geschlecht.clone()),
@@ -265,7 +196,7 @@ fn verein_person(person: &Person, place: Place, w: &mut RowWriter<'_>) {
                     platz: (*platz).into(),
                     endzeit: start.endzeit.into(),
                     grund_der_nichtwertung: start.nichtwertung.clone().into(),
-                    disqualifikationsbemerkung: optional_text(start.bemerkung.as_ref()),
+                    disqualifikationsbemerkung: optional_text_cell(start.bemerkung.as_ref()),
                     erhoehtes_nachtraegliches_meldegeld: start.enm.clone().into(),
                 },
             );
@@ -328,11 +259,11 @@ fn protokoll_staffel(staffel: &Staffel, place: Place, w: &mut RowWriter<'_>) {
                     grund_der_nichtwertung: start.nichtwertung.clone().into(),
                     nummer_der_mannschaft: Cell::Value(staffel.mannschaft),
                     veranstaltungs_id: Cell::Value(staffel.id),
-                    verein: text(&staffel.verein.name),
+                    verein: text_cell(&staffel.verein.name),
                     vereinskennzahl: staffel.verein.kennzahl.into(),
                     endzeit: start.endzeit.into(),
                     startnummer_disqualifiziert: startnummer(start.disqualifiziert),
-                    disqualifikationsbemerkung: optional_text(start.bemerkung.as_ref()),
+                    disqualifikationsbemerkung: optional_text_cell(start.bemerkung.as_ref()),
                     erhoehtes_nachtraegliches_meldegeld: start.enm.clone().into(),
                 },
             );
@@ -354,8 +285,8 @@ fn verein_staffel(staffel: &Staffel, place: Place, w: &mut RowWriter<'_>) {
             nummer_der_mannschaft: Cell::Value(staffel.mannschaft),
             veranstaltungs_id_staffel: Cell::Value(staffel.id),
             wertungsklasse_typ: typ.into(),
-            mindest_jg_ak: optional_text(von.as_ref()),
-            maximal_jg_ak: optional_text(bis.as_ref()),
+            mindest_jg_ak: optional_text_cell(von.as_ref()),
+            maximal_jg_ak: optional_text_cell(bis.as_ref()),
         },
     );
     for (index, start) in staffel.starts.iter().enumerate() {
@@ -374,7 +305,7 @@ fn verein_staffel(staffel: &Staffel, place: Place, w: &mut RowWriter<'_>) {
                     endzeit: start.endzeit.into(),
                     grund_der_nichtwertung: start.nichtwertung.clone().into(),
                     startnummer_disqualifiziert: startnummer(start.disqualifiziert),
-                    disqualifikationsbemerkung: optional_text(start.bemerkung.as_ref()),
+                    disqualifikationsbemerkung: optional_text_cell(start.bemerkung.as_ref()),
                     erhoehtes_nachtraegliches_meldegeld: start.enm.clone().into(),
                 },
             );
@@ -403,7 +334,7 @@ fn besetzung(id: u32, start: &Staffelstart, place: Place, w: &mut RowWriter<'_>)
                 veranstaltungs_id_staffel: Cell::Value(id),
                 wettkampfnr: Cell::Value(start.wettkampf.nummer),
                 wettkampfart: Cell::Value(start.wettkampf.art.clone()),
-                name: text(&schwimmer.name),
+                name: text_cell(&schwimmer.name),
                 dsv_id: schwimmer.dsv_id.into(),
                 startnummer: Cell::Value(schwimmer.position),
                 geschlecht: Cell::Value(schwimmer.geschlecht.clone()),

@@ -6,6 +6,31 @@ mod write;
 pub(crate) use read::read;
 pub(crate) use write::write;
 
+use alloc::vec::Vec;
+
+use super::common::MitWertungen;
+use crate::model::ergebnisliste::Wettkampf;
+use crate::model::{Wertung, WettkampfKey};
+use crate::schema::codes::Geschlecht;
+
+impl MitWertungen for Wettkampf {
+    fn key(&self) -> WettkampfKey {
+        self.key()
+    }
+
+    fn geschlecht(&self) -> &Geschlecht {
+        &self.geschlecht
+    }
+
+    fn wertungen(&self) -> &[Wertung] {
+        &self.wertungen
+    }
+
+    fn wertungen_mut(&mut self) -> &mut Vec<Wertung> {
+        &mut self.wertungen
+    }
+}
+
 /// Die Elemente, die ein Ergebnis je Wertung wiederholen.
 macro_rules! result_rows {
     () => {
