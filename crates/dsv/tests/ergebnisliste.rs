@@ -258,6 +258,15 @@ fn klasse_mit_eigener_bedeutung_in_der_datei() {
 }
 
 #[test]
+fn dsv_id_bleibt_sechsstellig() {
+    let text = VEREIN.replace("PERSON:Muster, Mia;100010;", "PERSON:Muster, Mia;012345;");
+    let gelesen = read(&text);
+    assert_eq!(gelesen.liste.personen[0].dsv_id, Some(12_345));
+    let datei = dsv::write(&gelesen.liste, gelesen.version).unwrap();
+    assert!(datei.text().contains("PERSON:Muster, Mia;012345;"));
+}
+
+#[test]
 fn widerspruechliche_zeilen() {
     let text = VEREIN.replace(
         "STAFFELERGEBNIS:9001;4;E;8;1;00:04:30,84",

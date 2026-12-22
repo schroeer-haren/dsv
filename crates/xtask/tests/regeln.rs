@@ -133,7 +133,10 @@ fn formen_warnen_und_sperren_nur_die_meldeliste() {
         expect(MELDUNG, change, &[(Warning, code)], &[code]);
     }
     let code = "implausible-value PNMELDUNG.dsvId";
-    expect(MELDUNG, |t| set(t, "PNMELDUNG", 1, "12345"), &[(Warning, code)], &[code]);
+    // Geschrieben wird die Zahl sechsstellig und damit in der richtigen Form.
+    expect(MELDUNG, |t| set(t, "PNMELDUNG", 1, "12345"), &[(Warning, code)], &[]);
+    expect(MELDUNG, |t| set(t, "PNMELDUNG", 1, "012345"), &[], &[]);
+    expect(MELDUNG, |t| set(t, "PNMELDUNG", 1, "1234567"), &[(Warning, code)], &[code]);
     let code = "implausible-value PERSON.dsvId";
     expect(VEREIN, |t| set(t, "PERSON", 1, "12345"), &[(Warning, code)], &[]);
 }
