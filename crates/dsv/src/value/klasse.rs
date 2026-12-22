@@ -7,8 +7,17 @@ use core::str::FromStr;
 
 use super::ParseValueError;
 use crate::schema::codes::Klassentyp;
+use crate::schema::{FieldType, JgAk, Version};
 
 /// Wer in einer Wertung gewertet wird.
+///
+/// ```
+/// use dsv::Wertungsklasse;
+///
+/// let klasse = Wertungsklasse::jahrgang(2012, 2013);
+/// assert_eq!(klasse.umfasst(2012), Some(true));
+/// assert_eq!(klasse.to_string(), "Jahrgang 2012–2013");
+/// ```
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(tag = "typ", rename_all = "camelCase", deny_unknown_fields))]
@@ -17,7 +26,8 @@ use crate::schema::codes::Klassentyp;
 pub enum Wertungsklasse {
     /// Offene Klasse.
     Offen,
-    /// Jahrgänge vom ältesten bis zum jüngsten.
+    /// Jahrgänge vom ältesten bis zum jüngsten. Mindestens eine Grenze ist angegeben, und
+    /// für „ohne Grenze“ steht `None`, nie 0 oder 9999; sonst scheitert das Schreiben.
     Jahrgang {
         /// Ältester Jahrgang; fehlt bei „und älter“.
         #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
@@ -26,7 +36,7 @@ pub enum Wertungsklasse {
         #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
         bis: Option<u16>,
     },
-    /// Altersklassen von der ältesten bis zur jüngsten.
+    /// Altersklassen von der ältesten bis zur jüngsten, mit mindestens einer Grenze.
     Altersklasse {
         /// Älteste Altersklasse; fehlt bei „und älter“.
         #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
@@ -73,11 +83,13 @@ impl Wertungsklasse {
     }
 
     /// Deutet die drei Felder der Datei. Eine leere Obergrenze heißt „wie die untere“.
+    ///
+    /// Echte Dateien schreiben die offene Klasse als `0;9999`, `0;0` und `0;`, „und jünger“
+    /// als `2012;0` und als `2012;9999`. Vertauschte Grenzen bleiben, wie sie sind.
     pub(crate) fn from_fields(typ: Option<Klassentyp>, von: &str, bis: &str) -> Self {
-        const OPEN: [&str; 3] = ["0", "9999", ""];
         let upper = if bis.is_empty() { von } else { bis };
-        if von == "0"
-            && OPEN.contains(&bis)
+        if is_zero(von)
+            && is_unlimited(upper)
             && matches!(typ, Some(Klassentyp::Jahrgang | Klassentyp::Altersklasse))
         {
             return Self::Offen;
@@ -96,6 +108,23 @@ impl Wertungsklasse {
             von: von.to_owned(),
             bis: bis.to_owned(),
         })
+    }
+
+    /// Ob die Klasse in der Datei sich selbst bedeutet, also wieder als dieselbe gelesen wird.
+    ///
+    /// Für `0` und `9999` hat die Datei eine eigene Bedeutung, und eine Klasse ohne Grenzen
+    /// ist die offene. Wer solche Werte ins Modell schreibt, bekommt beim Schreiben einen
+    /// Fehler, statt dass still eine andere Klasse entsteht. Was schon wegen eines einzelnen
+    /// Felds auffällt, zählt hier nicht noch einmal.
+    pub(crate) fn is_faithful(&self) -> bool {
+        if let Self::Unbekannt { code, von, bis } = self {
+            let readable = |bound: &str| JgAk::decode(bound, Version::Dsv8).is_some();
+            return !matches!(code.as_str(), "JG" | "AK")
+                || !readable(von)
+                || !(bis.is_empty() || readable(bis));
+        }
+        let (typ, von, bis) = self.to_fields();
+        Self::from_fields(Some(typ), &von, &bis) == *self
     }
 
     /// Die drei Felder der Datei. „Und jünger“ und „und älter“ stehen dort als `0`.
@@ -123,14 +152,62 @@ impl Wertungsklasse {
     }
 }
 
+/// Zum Anzeigen: `offen`, `Jahrgang 2012–2013`, `Jahrgang 2012 und jünger`, `AK 25`.
+///
+/// Vertauschte Jahrgänge erscheinen in der üblichen Reihenfolge.
+impl fmt::Display for Wertungsklasse {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fn range<T: fmt::Display + PartialEq>(
+            f: &mut fmt::Formatter<'_>,
+            kind: &str,
+            von: Option<T>,
+            bis: Option<T>,
+        ) -> fmt::Result {
+            match (von, bis) {
+                (Some(von), Some(bis)) if von == bis => write!(f, "{kind} {von}"),
+                (Some(von), Some(bis)) => write!(f, "{kind} {von}–{bis}"),
+                (Some(von), None) => write!(f, "{kind} {von} und jünger"),
+                (None, Some(bis)) => write!(f, "{kind} {bis} und älter"),
+                (None, None) => f.write_str("offen"),
+            }
+        }
+        match self {
+            Self::Offen => f.write_str("offen"),
+            Self::Jahrgang { von: Some(a), bis: Some(b) } => {
+                range(f, "Jahrgang", Some(a.min(b)), Some(a.max(b)))
+            }
+            Self::Jahrgang { von, bis } => range(f, "Jahrgang", von.as_ref(), bis.as_ref()),
+            Self::Altersklasse { von, bis } => range(f, "AK", von.as_ref(), bis.as_ref()),
+            Self::Unbekannt { code, von, bis } => write!(f, "{code};{von};{bis}"),
+        }
+    }
+}
+
+/// Eine Null, auch als `0000`.
+fn is_zero(bound: &str) -> bool {
+    !bound.is_empty() && bound.bytes().all(|b| b == b'0')
+}
+
+/// Ob eine Obergrenze „und jünger“ heißt.
+fn is_unlimited(bound: &str) -> bool {
+    bound == "9999" || is_zero(bound)
+}
+
 /// Beide Grenzen einer Klasse; `None`, wenn eine nicht lesbar ist.
 fn bounds<T: FromStr>(von: &str, bis: &str) -> Option<(Option<T>, Option<T>)> {
-    let lower = if von == "0" { None } else { Some(von.parse().ok()?) };
-    let upper = if matches!(bis, "0" | "9999") { None } else { Some(bis.parse().ok()?) };
+    let lower = if is_zero(von) { None } else { Some(von.parse().ok()?) };
+    let upper = if is_unlimited(bis) { None } else { Some(bis.parse().ok()?) };
     Some((lower, upper))
 }
 
 /// Altersklasse der Norm.
+///
+/// ```
+/// use dsv::Altersklasse;
+///
+/// assert_eq!("100+".parse(), Ok(Altersklasse::MastersStaffel(100)));
+/// assert_eq!(Altersklasse::Masters(25).to_string(), "25");
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "tooling", derive(ts_rs::TS))]
 #[cfg_attr(
@@ -182,6 +259,8 @@ impl FromStr for Altersklasse {
                 .all(|b| b.is_ascii_digit())
                 .then(|| digits.parse().ok())
                 .flatten()
+                // 0 und 9999 heißen in der Datei „ohne Grenze“.
+                .filter(|age| !matches!(age, 0 | 9999))
                 .ok_or(ParseValueError { expected: "an age class such as A, 25 or 100+" })
         };
         match text {
@@ -228,6 +307,27 @@ mod tests {
         assert_eq!(jahrgang("2012", ""), Wertungsklasse::jahrgang(2012, 2012));
         assert_eq!(jahrgang("2012", "0"), Wertungsklasse::Jahrgang { von: Some(2012), bis: None });
         assert!(matches!(jahrgang("A", "B"), Wertungsklasse::Unbekannt { .. }));
+    }
+
+    #[test]
+    fn kennt_nur_einen_weg_zum_selben_text() {
+        let ak = |von, bis| Wertungsklasse::Altersklasse { von, bis };
+        for klasse in [
+            Wertungsklasse::Jahrgang { von: None, bis: None },
+            Wertungsklasse::Jahrgang { von: Some(0), bis: Some(2012) },
+            Wertungsklasse::Jahrgang { von: Some(2012), bis: Some(9999) },
+            ak(None, None),
+            ak(Some(Altersklasse::Masters(0)), Some(Altersklasse::A)),
+            ak(Some(Altersklasse::A), Some(Altersklasse::Masters(9999))),
+            Wertungsklasse::Unbekannt { code: "JG".into(), von: "2012".into(), bis: "".into() },
+            Wertungsklasse::Unbekannt { code: "JG".into(), von: "A".into(), bis: "B".into() },
+        ] {
+            assert!(!klasse.is_faithful(), "{klasse:?}");
+        }
+        for klasse in [Wertungsklasse::Offen, jahrgang("2013", "2012"), jahrgang("0", "2012")] {
+            assert!(klasse.is_faithful(), "{klasse:?}");
+        }
+        assert!("0".parse::<Altersklasse>().is_err());
     }
 
     #[test]

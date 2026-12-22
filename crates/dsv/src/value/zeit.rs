@@ -3,6 +3,7 @@ use core::fmt::{self, Write};
 use core::str::FromStr;
 
 use super::{ParseValueError, two_digits};
+use crate::document::trim;
 use crate::schema::{FieldType, Version};
 
 /// Schwimmzeit, auf die Hundertstelsekunde genau.
@@ -73,7 +74,7 @@ impl FromStr for Zeit {
             valid.then(|| part.parse().ok()).flatten()
         };
         let parse = || {
-            let (clock, hundredths) = text.trim().split_once([',', '.'])?;
+            let (clock, hundredths) = trim(text).split_once([',', '.'])?;
             let hundredths = (hundredths.len() == 2).then(|| number(hundredths)).flatten()?;
             let mut parts = clock.rsplit(':');
             let seconds = number(parts.next()?)?;
@@ -130,7 +131,22 @@ impl FieldType for Zeit {
 mod tests {
     use std::string::ToString;
 
+    use proptest::prelude::*;
+
     use super::*;
+
+    proptest! {
+        /// Was sich lesen lässt, steht nach dem Schreiben genauso da, kurz wie nach Norm.
+        #[test]
+        fn hin_und_zurueck(hundredths in 0..=Zeit::MAX) {
+            let zeit = Zeit(hundredths);
+            let mut out = String::new();
+            Zeit::encode(&zeit, &mut out);
+            prop_assert_eq!(<Zeit as FieldType>::decode(&out, Version::Dsv7), Some(zeit));
+            prop_assert_eq!(out.parse(), Ok(zeit));
+            prop_assert_eq!(zeit.to_string().parse(), Ok(zeit));
+        }
+    }
 
     #[test]
     fn liest_schreibweisen_von_menschen() {

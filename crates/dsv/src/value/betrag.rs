@@ -76,7 +76,18 @@ impl FieldType for Betrag {
 
 #[cfg(test)]
 mod tests {
+    use std::string::ToString;
+
+    use proptest::prelude::*;
+
     use super::*;
+
+    proptest! {
+        #[test]
+        fn hin_und_zurueck(cents in any::<u32>()) {
+            prop_assert_eq!(Betrag(cents).to_string().parse(), Ok(Betrag(cents)));
+        }
+    }
 
     #[test]
     fn liest_nur_die_schreibweise_der_norm() {

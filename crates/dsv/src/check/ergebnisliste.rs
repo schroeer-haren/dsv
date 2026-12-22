@@ -10,6 +10,7 @@ use crate::model::{Ergebnisliste, WettkampfKey};
 use crate::schema::codes::{
     Ausuebung, Bestenliste, Geschlecht, Nichtwertung, Technik, Wettkampfart,
 };
+use crate::value::Wertungsklasse;
 
 /// Prüft eine Ergebnisliste auf Bezüge und Bedingungen.
 pub(crate) fn check(liste: &Ergebnisliste, report: &mut Report) {
@@ -18,6 +19,7 @@ pub(crate) fn check(liste: &Ergebnisliste, report: &mut Report) {
     for (index, wettkampf) in liste.wettkaempfe.iter().enumerate() {
         check_wettkampf(wettkampf, Place::ROOT.at("wettkaempfe", index), &known, report);
     }
+    klassen(liste, report);
     kennungen(liste, report);
     personen(liste, &known, report);
     staffeln(liste, &known, report);
@@ -147,6 +149,32 @@ fn check_wettkampf(wettkampf: &Wettkampf, place: Place, known: &Known<'_>, repor
             report.push(finding(Code::ConditionalFieldRequired, "qualifikationswettkampfnr"));
         }
         None => {}
+    }
+}
+
+/// Klassen, die in der Datei etwas anderes hießen als im Modell.
+fn klassen(liste: &Ergebnisliste, report: &mut Report) {
+    let mut check = |klasse: &Wertungsklasse, place, element| {
+        if !klasse.is_faithful() {
+            report.push(
+                Finding::new(Code::InvalidValue)
+                    .place(place)
+                    .element(element)
+                    .field("mindestJgAk")
+                    .value(klasse.to_string()),
+            );
+        }
+    };
+    for (index, wettkampf) in liste.wettkaempfe.iter().enumerate() {
+        let place = Place::ROOT.at("wettkaempfe", index);
+        for (index, wertung) in wettkampf.wertungen.iter().enumerate() {
+            check(&wertung.klasse, place.at("wertungen", index), "WERTUNG");
+        }
+    }
+    for (index, staffel) in liste.staffeln.iter().enumerate() {
+        if let Some(klasse) = &staffel.klasse {
+            check(klasse, Place::ROOT.at("staffeln", index), "STAFFEL");
+        }
     }
 }
 

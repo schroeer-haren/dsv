@@ -219,6 +219,18 @@ fn leeres_pflichtfeld_wird_kein_unterlassungswert() {
     assert!(gelesen.is_complete());
 }
 
+/// Eine Klasse, die in der Datei etwas anderes hieße, wird abgelehnt statt umgedeutet.
+#[test]
+fn klasse_mit_eigener_bedeutung_in_der_datei() {
+    let mut liste = read(VEREIN).liste;
+    liste.wettkaempfe[0].wertungen[0].klasse =
+        Wertungsklasse::Jahrgang { von: Some(0), bis: Some(2012) };
+    let fehler = dsv::write(&liste, Version::Dsv8).unwrap_err();
+    let befund = fehler.diagnostics().iter().find(|d| d.severity == Severity::Error).unwrap();
+    assert_eq!(befund.code, Code::InvalidValue);
+    assert_eq!(befund.path.as_deref(), Some("wettkaempfe[0].wertungen[0].klasse.von"));
+}
+
 #[test]
 fn widerspruechliche_zeilen() {
     let text = VEREIN.replace(
