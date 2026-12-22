@@ -1,0 +1,10 @@
+{
+  "name": "probe",
+  "private": true,
+  "dependencies": {
+    "@schroeer-haren/dsv": "file:./dsv.tgz",
+    "next": "16.5.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  }
+}
