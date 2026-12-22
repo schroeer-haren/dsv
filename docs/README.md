@@ -13,6 +13,7 @@ hinausgeht.
 | [`public-api-surface.md`](public-api-surface.md) | „Woraus besteht dieser Typ?" — jedes Feld jedes exportierten Typs.                                |
 | [`architecture.md`](architecture.md)             | „Warum ist das so gebaut?" — Schichten, Entscheidungen und ihre Begründungen.                     |
 | [`benchmark.md`](benchmark.md)                   | „Wie schnell ist das, und wie viel Speicher braucht es?"                                          |
+| [`design/version-2.md`](design/version-2.md)     | „Wohin geht es mit 2.0?" — Entwurf zu #15, **noch nicht umgesetzt**.                              |
 | [`history/`](history/README.md)                  | „Wie ist das entstanden, und was wurde verworfen?" — **kein gültiger Ist-Stand.**                 |
 
 ## Was generiert ist und nicht von Hand geändert werden darf
