@@ -207,10 +207,10 @@ source        → (nichts)
 lexer         → (nichts)
 schema        → (nichts)
 values        → diagnostics, write
-validate      → diagnostics, values, schema, document
+validate      → diagnostics, values, schema, parse, document
 parse         → diagnostics, lexer, source, schema, validate, document
 document      → diagnostics, schema, values, source, parse
-write         → diagnostics, schema, parse, validate, document
+write         → diagnostics, schema, values, parse, validate, document
 ```
 
 Drei Dinge daran sind erklärungsbedürftig und wurden früher falsch
