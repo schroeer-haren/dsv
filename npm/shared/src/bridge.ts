@@ -1,0 +1,55 @@
+import { DsvError, isDsvError } from './errors.js';
+import type { Diagnostic, DsvErrorCode } from './errors.js';
+
+/** Was beide Hüllen aus Rust bereitstellen: Bytes und JSON-Text hinein, JSON-Text heraus. */
+export interface Bridge {
+  read(data: Uint8Array, options: string): string;
+  check(liste: string, options: string): string;
+  write(liste: string, options: string): string;
+  document(data: Uint8Array): string;
+  documentSetFields(data: Uint8Array, edits: string): string;
+}
+
+let bridge: Bridge | undefined;
+
+/** Verbindet das Paket mit seiner Hülle. */
+export function connect(implementation: Bridge): void {
+  bridge = implementation;
+}
+
+export function isConnected(): boolean {
+  return bridge !== undefined;
+}
+
+type Response = { ok: unknown } | { error: Failure };
+
+interface Failure {
+  code: DsvErrorCode;
+  message: string;
+  diagnostics: Diagnostic[];
+}
+
+/** Ruft die Hülle auf und macht aus einem Fehler einen `DsvError`. */
+export function call<T>(use: (bridge: Bridge) => string): T {
+  if (bridge === undefined) {
+    throw new DsvError('not-initialized', 'Call init() and wait for it before using the library.');
+  }
+  let response: Response;
+  try {
+    response = JSON.parse(use(bridge)) as Response;
+  } catch (cause) {
+    if (isDsvError(cause)) throw cause;
+    throw new DsvError('internal', 'The DSV library failed unexpectedly.', [], { cause });
+  }
+  if ('error' in response) {
+    const { code, message, diagnostics } = response.error;
+    throw new DsvError(code, message, diagnostics);
+  }
+  return response.ok as T;
+}
+
+const encoder = new TextEncoder();
+
+export function toBytes(data: Uint8Array | string): Uint8Array {
+  return typeof data === 'string' ? encoder.encode(data) : data;
+}

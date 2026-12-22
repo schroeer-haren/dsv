@@ -1,0 +1,75 @@
+import type { DiagnosticCode as RustDiagnosticCode } from '../generated/types.js';
+
+/** Stabile Kennung eines Befunds. */
+export type DiagnosticCode = RustDiagnosticCode | 'invalid-input';
+
+/** Ein Befund beim Lesen, Prüfen oder Schreiben. */
+export interface Diagnostic {
+  /** Stabile Kennung, etwa `missing-required-field`. */
+  code: DiagnosticCode;
+  /** Schwere. Ein `error` verhindert beim Schreiben die Datei. */
+  severity: 'error' | 'warning' | 'info';
+  /** Ob die Angabe im Modell fehlt und deshalb unter `losses` steht. */
+  dataLost: boolean;
+  /** Der Befund als Satz. Der Wortlaut darf sich jederzeit ändern. */
+  message: string;
+  /** Zeile der gelesenen Datei, ab 1. */
+  line?: number;
+  /** Stelle im Modell, etwa `personen[3].starts[0].endzeit`. */
+  path?: string;
+  /** Element der Norm, etwa `PNERGEBNIS`. */
+  element?: string;
+  /** Feld des Elements, etwa `endzeit`. */
+  field?: string;
+  /** Der beanstandete Wert. */
+  value?: string;
+  /** Was erwartet war. */
+  expected?: string;
+}
+
+/** Stabile Kennung eines Fehlers. */
+export type DsvErrorCode =
+  | 'empty'
+  | 'not-dsv'
+  | 'invalid-encoding'
+  | 'unsupported-version'
+  | 'unknown-listenart'
+  | 'not-yet-supported'
+  | 'wrong-listenart'
+  | 'invalid-list'
+  | 'invalid-input'
+  | 'no-element'
+  | 'unknown-field'
+  | 'forbidden-character'
+  | 'not-initialized'
+  | 'internal';
+
+// Über Paketgrenzen hinweg gleich, damit ein Fehler aus dem einen Paket im anderen zählt.
+const MARK = Symbol.for('@schroeer-haren/dsv/error');
+
+/** Der einzige Fehler, den die Bibliothek wirft. */
+export class DsvError extends Error {
+  override readonly name = 'DsvError';
+  /** Stabile Kennung. */
+  readonly code: DsvErrorCode;
+  /** Alle Befunde; beim Schreiben und bei falscher Eingabe gefüllt. */
+  readonly diagnostics: Diagnostic[];
+  /** @internal */
+  readonly [MARK] = true;
+
+  constructor(
+    code: DsvErrorCode,
+    message: string,
+    diagnostics: Diagnostic[] = [],
+    options?: ErrorOptions,
+  ) {
+    super(message, options);
+    this.code = code;
+    this.diagnostics = diagnostics;
+  }
+}
+
+/** Ob ein gefangener Wert ein Fehler dieser Bibliothek ist. */
+export function isDsvError(error: unknown): error is DsvError {
+  return typeof error === 'object' && error !== null && MARK in error;
+}
