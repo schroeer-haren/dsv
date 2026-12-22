@@ -1,0 +1,373 @@
+//! JSON hinein, JSON heraus: die gemeinsame Grundlage beider Hüllen.
+//!
+//! Jede Funktion gibt einen JSON-Text zurück, entweder `{"ok": …}` oder
+//! `{"error": {"code", "message", "diagnostics"}}`. Fachlogik gibt es hier keine. Aus den
+//! Antworten macht der gemeinsame TypeScript-Code in `npm/shared` Objekte und Ausnahmen.
+
+#![forbid(unsafe_code)]
+
+mod json_path;
+
+use dsv::{
+    Diagnostic, Document, EditError, Ergebnisliste, FieldEdit, Language, LineKind, Model,
+    ReadError, Reading, Version, WriteError, WriteOptions,
+};
+use serde::{Deserialize, Serialize};
+
+/// Liest eine Datei. `options`: `{ expect?, language? }`.
+#[must_use]
+pub fn read(data: &[u8], options: &str) -> String {
+    respond(|| {
+        let ReadInput { expect, language } = parse("options", options)?;
+        let language = language.into();
+        match expect {
+            None => reading(dsv::read(data), language),
+            Some(Expect::Ergebnisliste) => reading(dsv::read_as::<Ergebnisliste>(data), language),
+        }
+    })
+}
+
+/// Prüft ein Modell. `options`: `{ version, language? }`.
+#[must_use]
+pub fn check(liste: &str, options: &str) -> String {
+    respond(|| {
+        let options: WriteInput = parse("options", options)?;
+        let liste: Ergebnisliste = parse("liste", liste)?;
+        let diagnostics = dsv::check(&liste, options.version()?);
+        Ok(ok(&Entry::list(&diagnostics, options.language.into())))
+    })
+}
+
+/// Prüft ein Modell und schreibt es. `options`: `{ version, language?, sequenceNumber? }`.
+#[must_use]
+pub fn write(liste: &str, options: &str) -> String {
+    respond(|| {
+        let input: WriteInput = parse("options", options)?;
+        let language = input.language.into();
+        let mut options = WriteOptions::new(input.version()?);
+        if let Some(number) = input.sequence_number {
+            options = options.sequence_number(number);
+        }
+        let liste: Ergebnisliste = parse("liste", liste)?;
+        let file = options.write(&liste).map_err(|error| Failure::write(&error, language))?;
+        Ok(ok(&FileOutput {
+            name: file.name(),
+            text: file.text(),
+            diagnostics: Entry::list(file.diagnostics(), language),
+        }))
+    })
+}
+
+/// Zerlegt eine Datei in Zeilen, ohne sie zu deuten.
+#[must_use]
+pub fn document(data: &[u8]) -> String {
+    respond(|| {
+        let document = Document::parse(data).map_err(|e| Failure::read(&e, Language::En))?;
+        Ok(ok(&DocumentOutput::new(&document)))
+    })
+}
+
+/// Ändert Felder einer Datei. `edits`: `[{ line, field, value }]`.
+#[must_use]
+pub fn document_set_fields(data: &[u8], edits: &str) -> String {
+    respond(|| {
+        let edits: Vec<EditInput> = parse("edits", edits)?;
+        let mut document = Document::parse(data).map_err(|e| Failure::read(&e, Language::En))?;
+        document
+            .set_fields(edits.into_iter().map(|e| FieldEdit::new(e.line, e.field, e.value)))
+            .map_err(|error| Failure::edit(&error))?;
+        Ok(ok(&DocumentOutput::new(&document)))
+    })
+}
+
+fn reading<L: Model + Serialize>(
+    result: Result<Reading<L>, ReadError>,
+    language: Language,
+) -> Result<String, Failure> {
+    let reading = result.map_err(|error| Failure::read(&error, language))?;
+    Ok(ok(&ReadOutput {
+        version: reading.version.number(),
+        has_errors: reading.has_errors(),
+        complete: reading.is_complete(),
+        diagnostics: Entry::list(&reading.diagnostics, language),
+        liste: reading.liste,
+    }))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ReadInput {
+    expect: Option<Expect>,
+    #[serde(default)]
+    language: LanguageInput,
+}
+
+#[derive(Deserialize)]
+enum Expect {
+    Ergebnisliste,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct WriteInput {
+    version: u8,
+    #[serde(default)]
+    language: LanguageInput,
+    sequence_number: Option<u32>,
+}
+
+impl WriteInput {
+    fn version(&self) -> Result<Version, Failure> {
+        Version::from_number(self.version)
+            .ok_or_else(|| Failure::input("options.version", "expected 7 or 8"))
+    }
+}
+
+#[derive(Deserialize)]
+struct EditInput {
+    line: u32,
+    field: String,
+    value: String,
+}
+
+#[derive(Clone, Copy, Default, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum LanguageInput {
+    De,
+    #[default]
+    En,
+}
+
+impl From<LanguageInput> for Language {
+    fn from(language: LanguageInput) -> Self {
+        match language {
+            LanguageInput::De => Self::De,
+            LanguageInput::En => Self::En,
+        }
+    }
+}
+
+#[derive(Serialize)]
+struct Success<'a, T> {
+    ok: &'a T,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ReadOutput<L> {
+    version: u8,
+    liste: L,
+    diagnostics: Vec<Entry>,
+    has_errors: bool,
+    complete: bool,
+}
+
+#[derive(Serialize)]
+struct FileOutput<'a> {
+    name: &'a str,
+    text: &'a str,
+    diagnostics: Vec<Entry>,
+}
+
+/// Ein Befund mit seinem Text in der gewünschten Sprache.
+#[derive(Serialize)]
+struct Entry {
+    #[serde(flatten)]
+    diagnostic: Diagnostic,
+    message: String,
+}
+
+impl Entry {
+    fn list(diagnostics: &[Diagnostic], language: Language) -> Vec<Self> {
+        diagnostics
+            .iter()
+            .map(|diagnostic| Self {
+                diagnostic: diagnostic.clone(),
+                message: diagnostic.message(language),
+            })
+            .collect()
+    }
+}
+
+#[derive(Serialize)]
+struct DocumentOutput<'a> {
+    text: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    listenart: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    version: Option<&'a str>,
+    lines: Vec<LineOutput<'a>>,
+}
+
+#[derive(Serialize)]
+struct LineOutput<'a> {
+    number: u32,
+    text: &'a str,
+    ending: &'a str,
+    kind: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    element: Option<ElementOutput<'a>>,
+}
+
+#[derive(Serialize)]
+struct ElementOutput<'a> {
+    name: &'a str,
+    fields: Vec<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    comment: Option<&'a str>,
+}
+
+impl<'a> DocumentOutput<'a> {
+    fn new(document: &'a Document) -> Self {
+        let lines = document.lines().map(|line| {
+            let (kind, element) = match line.kind {
+                LineKind::Element(element) => (
+                    "element",
+                    Some(ElementOutput {
+                        name: element.name(),
+                        fields: element.fields().collect(),
+                        comment: element.comment(),
+                    }),
+                ),
+                LineKind::Comment => ("comment", None),
+                LineKind::Blank => ("blank", None),
+            };
+            LineOutput { number: line.number, text: line.text, ending: line.ending, kind, element }
+        });
+        Self {
+            text: document.as_str(),
+            listenart: document.listenart(),
+            version: document.version(),
+            lines: lines.collect(),
+        }
+    }
+}
+
+/// Warum ein Aufruf scheiterte; wird im gemeinsamen TypeScript-Code zum `DsvError`.
+#[derive(Serialize)]
+struct Failure {
+    code: &'static str,
+    message: String,
+    diagnostics: Vec<Problem>,
+}
+
+#[derive(Serialize)]
+#[serde(untagged)]
+enum Problem {
+    Finding(Entry),
+    /// Die Eingabe hat nicht die Form des Modells.
+    Input {
+        code: &'static str,
+        severity: &'static str,
+        path: String,
+        message: String,
+    },
+}
+
+#[derive(Serialize)]
+struct Failed<'a> {
+    error: &'a Failure,
+}
+
+impl Failure {
+    fn read(error: &ReadError, language: Language) -> Self {
+        Self { code: error.code(), message: error.message(language), diagnostics: Vec::new() }
+    }
+
+    fn edit(error: &EditError) -> Self {
+        Self { code: error.code(), message: error.to_string(), diagnostics: Vec::new() }
+    }
+
+    fn write(error: &WriteError, language: Language) -> Self {
+        let entries = Entry::list(error.diagnostics(), language);
+        Self {
+            code: error.code(),
+            message: error.message(language),
+            diagnostics: entries.into_iter().map(Problem::Finding).collect(),
+        }
+    }
+
+    fn input(path: &str, message: &str) -> Self {
+        Self {
+            code: "invalid-input",
+            message: format!("{path}: {message}"),
+            diagnostics: vec![Problem::Input {
+                code: "invalid-input",
+                severity: "error",
+                path: path.to_owned(),
+                message: message.to_owned(),
+            }],
+        }
+    }
+}
+
+/// Liest eine Eingabe; ein Fehler nennt die Stelle, etwa `personen[3].jahrgang`.
+fn parse<'de, T: Deserialize<'de>>(name: &str, json: &'de str) -> Result<T, Failure> {
+    serde_json::from_str(json).map_err(|error| {
+        let path = json_path::path_of(json, &error);
+        let path = if path.is_empty() { name } else { &path };
+        // Zeile und Spalte des JSON-Texts sagen dem Nutzer nichts.
+        let message = error.to_string();
+        let message = message.split(" at line ").next().unwrap_or_default();
+        Failure::input(path, message)
+    })
+}
+
+fn ok<T: Serialize>(value: &T) -> String {
+    encode(&Success { ok: value })
+}
+
+fn respond(call: impl FnOnce() -> Result<String, Failure>) -> String {
+    call().unwrap_or_else(|error| encode(&Failed { error: &error }))
+}
+
+/// Die Typen hier haben nur Text als Schlüssel, deshalb kann das nicht scheitern.
+fn encode<T: Serialize>(value: &T) -> String {
+    serde_json::to_string(value).unwrap_or_else(|_| {
+        r#"{"error":{"code":"internal","message":"serialization failed","diagnostics":[]}}"#.into()
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const DATEI: &[u8] = include_bytes!("../../../test/fixtures/synth/vereinsergebnis.dsv8");
+
+    fn json(text: &str) -> serde_json::Value {
+        serde_json::from_str(text).unwrap()
+    }
+
+    #[test]
+    fn lesen_und_schreiben() {
+        let gelesen = json(&read(DATEI, r#"{"expect":"Ergebnisliste"}"#));
+        assert_eq!(gelesen["ok"]["version"], 8);
+        assert_eq!(gelesen["ok"]["complete"], true);
+        let liste = gelesen["ok"]["liste"].to_string();
+        let geschrieben = json(&write(&liste, r#"{"version":8}"#));
+        assert_eq!(geschrieben["ok"]["name"], "2026-03-16-Musterst-SVMusterstadt-Pr.DSV8");
+        let wieder = json(&read(geschrieben["ok"]["text"].as_str().unwrap().as_bytes(), "{}"));
+        assert_eq!(wieder["ok"]["liste"], gelesen["ok"]["liste"]);
+    }
+
+    #[test]
+    fn fehler_nennen_die_stelle() {
+        let mut gelesen = json(&read(DATEI, "{}"));
+        gelesen["ok"]["liste"]["personen"][1]["jahrgang"] = "2012".into();
+        let antwort = json(&write(&gelesen["ok"]["liste"].to_string(), r#"{"version":8}"#));
+        assert_eq!(antwort["error"]["code"], "invalid-input");
+        assert_eq!(antwort["error"]["diagnostics"][0]["path"], "personen[1].jahrgang");
+
+        let antwort = json(&read(b"", r#"{"language":"de"}"#));
+        assert_eq!(antwort["error"]["message"], "Die Datei ist leer.");
+        assert_eq!(json(&write("{}", r#"{"version":6}"#))["error"]["code"], "invalid-input");
+    }
+
+    #[test]
+    fn dokument_aendern() {
+        let edits = r#"[{"line":2,"field":"software","value":"x"}]"#;
+        let antwort = json(&document_set_fields(DATEI, edits));
+        assert_eq!(antwort["ok"]["lines"][1]["element"]["fields"][0], "x");
+        assert_eq!(antwort["ok"]["listenart"], "Vereinsergebnisliste");
+    }
+}
