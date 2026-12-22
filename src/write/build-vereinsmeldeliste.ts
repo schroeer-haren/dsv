@@ -1,3 +1,4 @@
+import { createDiagnostic } from '../diagnostics/create.js';
 import type { Diagnostic } from '../diagnostics/types.js';
 import type { TypedRecord } from '../parse/parse-typed-list.js';
 import type {
@@ -167,6 +168,193 @@ export interface VereinsmeldungInput {
   readonly staffeln?: readonly MeldungStaffelInput[];
 }
 
+/**
+ * Die Feldnamen eines Eingabetyps. `Record<keyof T, true>` erzwingt, dass ein
+ * neues Feld auch hier steht — vergessen führte dazu, dass es abgewiesen wird.
+ */
+type Keys<T> = Readonly<Record<keyof T, true>>;
+type Element<T> = NonNullable<T> extends readonly (infer E)[] ? E : never;
+
+const MELDUNG_KEYS: Keys<VereinsmeldungInput> = {
+  erzeuger: true,
+  veranstaltung: true,
+  abschnitte: true,
+  wettkaempfe: true,
+  verein: true,
+  ansprechpartner: true,
+  kampfrichter: true,
+  trainer: true,
+  personen: true,
+  staffeln: true,
+};
+const ERZEUGER_KEYS: Keys<VereinsmeldungInput['erzeuger']> = {
+  software: true,
+  version: true,
+  kontakt: true,
+};
+const VERANSTALTUNG_KEYS: Keys<VereinsmeldungInput['veranstaltung']> = {
+  bezeichnung: true,
+  ort: true,
+  bahnlaenge: true,
+  zeitmessung: true,
+};
+const ABSCHNITT_KEYS: Keys<MeldungAbschnittInput> = {
+  nummer: true,
+  datum: true,
+  anfangszeit: true,
+  relativeAngabe: true,
+};
+const DATUM_KEYS: Keys<Datum> = { day: true, month: true, year: true };
+const WETTKAMPF_KEYS: Keys<MeldungWettkampfInput> = {
+  nummer: true,
+  art: true,
+  abschnittsnr: true,
+  anzahlStarter: true,
+  einzelstrecke: true,
+  technik: true,
+  ausuebung: true,
+  geschlecht: true,
+  qualifikationAus: true,
+};
+const QUALIFIKATION_KEYS: Keys<NonNullable<MeldungWettkampfInput['qualifikationAus']>> = {
+  nummer: true,
+  art: true,
+};
+const VEREIN_KEYS: Keys<MeldungVereinInput> = {
+  bezeichnung: true,
+  kennzahl: true,
+  landesschwimmverband: true,
+  nationenkuerzel: true,
+  lastschrift: true,
+};
+const ANSPRECHPARTNER_KEYS: Keys<MeldungAnsprechpartnerInput> = {
+  name: true,
+  strasse: true,
+  plz: true,
+  ort: true,
+  land: true,
+  telefon: true,
+  fax: true,
+  email: true,
+};
+const KAMPFRICHTER_KEYS: Keys<MeldungKampfrichterInput> = {
+  nummer: true,
+  name: true,
+  kampfrichtergruppe: true,
+  geschlecht: true,
+  einsaetze: true,
+};
+const EINSATZ_KEYS: Keys<Element<MeldungKampfrichterInput['einsaetze']>> = {
+  abschnittsnummer: true,
+  einsatzwunsch: true,
+};
+const TRAINER_KEYS: Keys<MeldungTrainerInput> = { nummer: true, name: true, geschlecht: true };
+const PERSON_KEYS: Keys<MeldungPersonInput> = {
+  veranstaltungsId: true,
+  name: true,
+  dsvId: true,
+  geschlecht: true,
+  jahrgang: true,
+  altersklasse: true,
+  nummerTrainer: true,
+  nationalitaeten: true,
+  handicap: true,
+  starts: true,
+};
+const HANDICAP_KEYS: Keys<NonNullable<MeldungPersonInput['handicap']>> = {
+  dbsId: true,
+  ipcId: true,
+  startklasse: true,
+  startklasseBrust: true,
+  startklasseLagen: true,
+  exceptions: true,
+};
+const START_KEYS: Keys<MeldungStartInput> = { wettkampfnr: true, meldezeit: true };
+const STAFFEL_KEYS: Keys<MeldungStaffelInput> = {
+  veranstaltungsId: true,
+  nummerDerMannschaft: true,
+  wertungsklasseTyp: true,
+  mindestJgAk: true,
+  maximalJgAk: true,
+  name: true,
+  starts: true,
+};
+const STAFFELSTART_KEYS: Keys<MeldungStaffelStartInput> = { ...START_KEYS, personen: true };
+const STAFFELPERSON_KEYS: Keys<Element<MeldungStaffelStartInput['personen']>> = {
+  veranstaltungsId: true,
+  startnummer: true,
+};
+
+/**
+ * Sucht Felder, die es in der Eingabe nicht gibt.
+ *
+ * TypeScript meldet ein überzähliges Feld nur im Objektliteral, nicht in einem
+ * Objekt aus `map` oder einer Variablen. Ein optionales Feld fällt dabei
+ * unbemerkt aus: `meldzeit` ergäbe eine Meldung ohne Zeit, `start` statt
+ * `starts` gar keine. Ein nicht gesetztes Feld (`undefined`) gilt als fehlend.
+ *
+ * Läuft vor allem anderen und verträgt deshalb auch eine Eingabe, der Listen
+ * oder Objekte fehlen.
+ */
+function findUnknownFields(meldung: VereinsmeldungInput): Diagnostic[] {
+  const found: Diagnostic[] = [];
+
+  function check(value: object | null | undefined, path: string, keys: object): void {
+    for (const [field, content] of Object.entries(value ?? {})) {
+      if (content === undefined || Object.hasOwn(keys, field)) continue;
+      found.push(
+        createDiagnostic(
+          'unknown-field',
+          'error',
+          `Unknown field ${field} in ${path === '' ? 'the input' : path}`,
+          { line: 1, data: { field, path: path === '' ? field : `${path}.${field}` } },
+        ),
+      );
+    }
+  }
+
+  /** Prüft jeden Eintrag einer Liste und steigt mit `visit` zu seinen Teilen ab. */
+  function each<T extends object>(
+    list: readonly T[] | undefined,
+    path: string,
+    keys: Keys<T>,
+    visit: (entry: T, path: string) => void = () => {},
+  ): void {
+    for (const [i, entry] of (list ?? []).entries()) {
+      const entryPath = `${path}[${String(i)}]`;
+      check(entry, entryPath, keys);
+      visit(entry, entryPath);
+    }
+  }
+
+  check(meldung, '', MELDUNG_KEYS);
+  check(meldung.erzeuger, 'erzeuger', ERZEUGER_KEYS);
+  check(meldung.veranstaltung, 'veranstaltung', VERANSTALTUNG_KEYS);
+  each(meldung.abschnitte, 'abschnitte', ABSCHNITT_KEYS, (abschnitt, path) => {
+    check(abschnitt.datum, `${path}.datum`, DATUM_KEYS);
+  });
+  each(meldung.wettkaempfe, 'wettkaempfe', WETTKAMPF_KEYS, (wettkampf, path) => {
+    check(wettkampf.qualifikationAus, `${path}.qualifikationAus`, QUALIFIKATION_KEYS);
+  });
+  check(meldung.verein, 'verein', VEREIN_KEYS);
+  check(meldung.ansprechpartner, 'ansprechpartner', ANSPRECHPARTNER_KEYS);
+  each(meldung.kampfrichter, 'kampfrichter', KAMPFRICHTER_KEYS, (kampfrichter, path) => {
+    each(kampfrichter.einsaetze, `${path}.einsaetze`, EINSATZ_KEYS);
+  });
+  each(meldung.trainer, 'trainer', TRAINER_KEYS);
+  each(meldung.personen, 'personen', PERSON_KEYS, (person, path) => {
+    check(person.handicap, `${path}.handicap`, HANDICAP_KEYS);
+    each(person.starts, `${path}.starts`, START_KEYS);
+  });
+  each(meldung.staffeln, 'staffeln', STAFFEL_KEYS, (staffel, path) => {
+    each(staffel.starts, `${path}.starts`, STAFFELSTART_KEYS, (start, startPath) => {
+      each(start.personen, `${startPath}.personen`, STAFFELPERSON_KEYS);
+    });
+  });
+
+  return found;
+}
+
 export interface BuildOptions {
   /** Pflicht: Die Übergangsfrist für DSV7 endet, still vorgeben hiesse raten. */
   readonly version: FormatVersion;
@@ -189,7 +377,10 @@ const zahl = (value: number | string | null | undefined): string => String(value
  * Funktion. Die Reihenfolge ist die des Beispiels der Spezifikation: Auf jede
  * Person folgen ihre Starts, auf jede Staffel ihr Start und ihre Aufstellung.
  *
- * Geprüft wird wie bei `writeVereinsmeldeliste`, einschliesslich
+ * Ein Feld, das die Eingabe nicht kennt, ergibt `unknown-field` — auch dort, wo
+ * TypeScript es nicht bemerkt.
+ *
+ * Geprüft wird im Übrigen wie bei `writeVereinsmeldeliste`, einschliesslich
  * `checkVereinsmeldeliste`. Zusätzlich nennt jeder Befund, der zu einem Objekt
  * der Eingabe gehört, dessen Stelle in `data.path`, etwa
  * `personen[3].starts[0]`.
@@ -200,6 +391,11 @@ export function buildVereinsmeldeliste(
   meldung: VereinsmeldungInput,
   options: BuildOptions,
 ): string {
+  // Zuerst und für sich: Fehlt durch einen Tippfehler eine ganze Liste, käme der
+  // Aufbau darunter gar nicht so weit, die Ursache zu nennen.
+  const unknown = findUnknownFields(meldung);
+  if (unknown.length > 0) throw new DsvWriteError(unknown);
+
   const records: TypedRecord[] = [];
   /** Je Record das Objekt der Eingabe, aus dem er entstanden ist. */
   const paths: string[] = [];

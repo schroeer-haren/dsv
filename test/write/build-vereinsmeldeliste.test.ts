@@ -198,6 +198,108 @@ describe('buildVereinsmeldeliste', () => {
     expect(errors[0]?.data).toMatchObject({ field: 'nameDerStaffel', path: 'staffeln[0]' });
   });
 
+  /** Eingabe mit Feldern, die der Typ nicht kennt — wie aus einem `map`. */
+  const untyped = (over: object): VereinsmeldungInput => ({ ...MELDUNG, ...over });
+  const relay = MELDUNG.staffeln![0]!;
+  const extra = { zuviel: 1 };
+
+  it.each<[string, VereinsmeldungInput, string]>([
+    [
+      'meldzeit statt meldezeit',
+      untyped({ personen: [{ ...mia, starts: [{ wettkampfnr: 1, meldzeit: 6102 }] }] }),
+      'personen[0].starts[0].meldzeit',
+    ],
+    [
+      'start statt starts bei der Person',
+      untyped({ personen: [{ ...ben, start: [{ wettkampfnr: 1 }] }] }),
+      'personen[0].start',
+    ],
+    [
+      'start statt starts bei der Staffel, die Pflichtliste fehlt',
+      untyped({ staffeln: [{ ...relay, starts: undefined, start: relay.starts }] }),
+      'staffeln[0].start',
+    ],
+    [
+      'wettkampf statt wettkaempfe, die Pflichtliste fehlt',
+      untyped({ wettkaempfe: undefined, wettkampf: MELDUNG.wettkaempfe }),
+      'wettkampf',
+    ],
+    ['Erzeuger', untyped({ erzeuger: { ...MELDUNG.erzeuger, ...extra } }), 'erzeuger.zuviel'],
+    [
+      'Veranstaltung',
+      untyped({ veranstaltung: { ...MELDUNG.veranstaltung, ...extra } }),
+      'veranstaltung.zuviel',
+    ],
+    [
+      'Abschnitt',
+      untyped({ abschnitte: [{ ...MELDUNG.abschnitte[0], ...extra }] }),
+      'abschnitte[0].zuviel',
+    ],
+    [
+      'Datum',
+      untyped({ abschnitte: [{ nummer: 1, datum: { day: 1, month: 1, year: 2027, ...extra } }] }),
+      'abschnitte[0].datum.zuviel',
+    ],
+    [
+      'Wettkampf',
+      untyped({ wettkaempfe: [{ ...MELDUNG.wettkaempfe[0], ...extra }] }),
+      'wettkaempfe[0].zuviel',
+    ],
+    [
+      'Qualifikation',
+      untyped({ wettkaempfe: [{ qualifikationAus: { nummer: 1, art: 'V', ...extra } }] }),
+      'wettkaempfe[0].qualifikationAus.zuviel',
+    ],
+    ['Verein', untyped({ verein: { ...MELDUNG.verein, ...extra } }), 'verein.zuviel'],
+    [
+      'Ansprechpartner',
+      untyped({ ansprechpartner: { ...MELDUNG.ansprechpartner, ...extra } }),
+      'ansprechpartner.zuviel',
+    ],
+    [
+      'Kampfrichter',
+      untyped({ kampfrichter: [{ ...MELDUNG.kampfrichter![0], ...extra }] }),
+      'kampfrichter[0].zuviel',
+    ],
+    [
+      'Einsatz',
+      untyped({ kampfrichter: [{ einsaetze: [{ abschnittsnummer: 1, ...extra }] }] }),
+      'kampfrichter[0].einsaetze[0].zuviel',
+    ],
+    ['Trainer', untyped({ trainer: [{ ...MELDUNG.trainer![0], ...extra }] }), 'trainer[0].zuviel'],
+    [
+      'Handicap',
+      untyped({ personen: [{ ...mia, handicap: { ...mia.handicap, ...extra } }] }),
+      'personen[0].handicap.zuviel',
+    ],
+    [
+      'Staffelstart',
+      untyped({ staffeln: [{ ...relay, starts: [{ wettkampfnr: 2, ...extra }] }] }),
+      'staffeln[0].starts[0].zuviel',
+    ],
+    [
+      'Staffelperson',
+      untyped({
+        staffeln: [
+          {
+            ...relay,
+            starts: [{ wettkampfnr: 2, personen: [{ veranstaltungsId: 11, platz: 1 }] }],
+          },
+        ],
+      }),
+      'staffeln[0].starts[0].personen[0].platz',
+    ],
+  ])('weist ein unbekanntes Feld ab: %s', (_name, meldung, path) => {
+    const errors = errorsOf(meldung);
+    expect(errors.map((d) => [d.code, d.data?.['path']])).toEqual([['unknown-field', path]]);
+    expect(path.endsWith(String(errors[0]?.data?.['field']))).toBe(true);
+  });
+
+  it('stört sich nicht an einem unbekannten Feld ohne Wert', () => {
+    const meldung = untyped({ zuviel: undefined });
+    expect(buildVereinsmeldeliste(meldung, { version: 8 })).toBe(`${EXPECTED.join('\r\n')}\r\n`);
+  });
+
   it('sammelt alle Werte, die sich nicht darstellen lassen', () => {
     const errors = errorsOf({
       ...MELDUNG,
