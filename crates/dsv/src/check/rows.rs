@@ -11,33 +11,43 @@
 use alloc::{collections::BTreeSet, string::String, vec::Vec};
 
 use crate::diagnostic::{DiagnosticCode, Finding, Place, Report, Severity};
-use crate::document::lexer::Fields;
+use crate::document::trim;
 use crate::schema::codes::Klassentyp;
 use crate::schema::{ElementDef, FieldDef, FieldType, ListDef, Listenart, Version};
 use crate::value::Wertungsklasse;
 
-/// Eine Zeile als Text.
-pub(crate) struct RowText<'t> {
-    pub(crate) def: &'static ElementDef,
-    pub(crate) fields: Fields<'t>,
+/// So viele Felder hat höchstens ein Element; ein Test vergleicht das mit dem Schema.
+const MAX_FIELDS: usize = 20;
+
+/// Woher eine Zeile kommt.
+#[derive(Clone, Copy)]
+pub(crate) enum Origin {
     /// Beim Lesen: die Zeile der Datei.
-    pub(crate) line: Option<u32>,
+    Line(u32),
     /// Beim Schreiben: die Stelle im Modell.
-    pub(crate) place: Option<Place>,
+    Place(Place),
+}
+
+/// Eine Zeile, in ihre Felder zerlegt. Das geschieht einmal und ohne Speicher anzufordern:
+/// Die Regeln laufen für jede Zeile einer Datei.
+struct RowText<'t> {
+    def: &'static ElementDef,
+    /// Mit umgebendem Leerraum.
+    fields: [&'t str; MAX_FIELDS],
+    origin: Origin,
 }
 
 impl<'t> RowText<'t> {
     /// Das Feld an dieser Stelle; fehlt es in der Zeile, ist es leer.
     fn at(&self, position: usize) -> &'t str {
-        self.fields.clone().nth(position).unwrap_or_default()
+        self.fields.get(position).copied().map(trim).unwrap_or_default()
     }
 
     fn finding(&self, code: DiagnosticCode, field: &'static str) -> Finding {
         let finding = Finding::new(code).element(self.def.name).field(field);
-        match (self.line, self.place) {
-            (Some(line), _) => finding.line(line),
-            (None, Some(place)) => finding.place(place),
-            (None, None) => finding,
+        match self.origin {
+            Origin::Line(line) => finding.line(line),
+            Origin::Place(place) => finding.place(place),
         }
     }
 }
@@ -257,37 +267,35 @@ fn klasse(values: &[&str], row: &RowText<'_>, report: &mut Report) {
     }
 }
 
-/// Stellen von Feldern in einem Element.
-type Positions = Vec<usize>;
+/// Felder eines Elements mit ihrer Stelle in der Zeile.
+type Positions = Vec<Position>;
+type Position = (usize, &'static FieldDef);
 
-/// Ein Schlüssel aus mehreren Feldern.
-struct Key {
-    /// Vergleichsform: `04` und `4` meinen dieselbe Nummer.
-    normal: String,
-    /// Wie er in der Zeile steht.
-    shown: String,
-}
+/// So viele Felder hat höchstens ein Schlüssel oder eine Regel.
+const MAX_PARTS: usize = 3;
+
+/// Ein Schlüssel aus bis zu drei Feldern, siehe [`part_of`].
+type Key = [u64; MAX_PARTS];
 
 /// Was für ein Element der Liste zu prüfen ist, mit aufgelösten Stellen der Felder.
 #[derive(Default)]
 struct ElementRules {
     within: Vec<(&'static Within, Positions)>,
     /// Regel, Stellen, Stelle des freiwilligen Felds, Index in `seen`.
-    unique: Vec<(&'static Unique, Positions, Option<usize>, usize)>,
+    unique: Vec<(&'static Unique, Positions, Option<Position>, usize)>,
     /// Als Ziel: Stellen und Index in `targets`.
     target: Vec<(Positions, usize)>,
     /// Verweis, Stellen, Stelle des Felds aus `without`, Index in `targets`.
-    references: Vec<(&'static Reference, Positions, Option<usize>, usize)>,
+    references: Vec<(&'static Reference, Positions, Option<Position>, usize)>,
     exclusive: Option<usize>,
+    /// So viele Felder vom Anfang der Zeile brauchen die Regeln.
+    needed: usize,
 }
 
 impl ElementRules {
-    fn is_empty(&self) -> bool {
-        self.within.is_empty()
-            && self.unique.is_empty()
-            && self.target.is_empty()
-            && self.references.is_empty()
-            && self.exclusive.is_none()
+    fn needs(&mut self, at: &Positions) {
+        let last = at.iter().map(|&(position, _)| position + 1).max().unwrap_or_default();
+        self.needed = self.needed.max(last);
     }
 }
 
@@ -295,20 +303,19 @@ impl ElementRules {
 struct Open {
     reference: &'static Reference,
     target: usize,
-    key: String,
-    line: Option<u32>,
+    key: Key,
+    origin: Origin,
     finding: Finding,
 }
 
 /// Prüft die Zeilen einer Datei der Reihe nach.
 pub(crate) struct RowRules {
-    version: Version,
     /// Je Element der Liste, in der Reihenfolge der [`ListDef`].
     elements: Vec<ElementRules>,
     /// Je Eintrag in [`UNIQUE`], der die Liste betrifft: schon vorgekommene Schlüssel.
-    seen: Vec<BTreeSet<String>>,
+    seen: Vec<BTreeSet<Key>>,
     /// Ziele von Verweisen: Element, Felder und vorgekommene Schlüssel.
-    targets: Vec<(&'static str, &'static [&'static str], BTreeSet<String>)>,
+    targets: Vec<(&'static str, &'static [&'static str], BTreeSet<Key>)>,
     open: Vec<Open>,
     /// Zeile und Stelle der Elemente aus [`EXCLUSIVE`].
     exclusive: [Option<Finding>; 2],
@@ -317,7 +324,6 @@ pub(crate) struct RowRules {
 impl RowRules {
     pub(crate) fn new(list: &'static ListDef, version: Version) -> Self {
         let mut rules = Self {
-            version,
             elements: list.elements.iter().map(|_| ElementRules::default()).collect(),
             seen: Vec::new(),
             targets: Vec::new(),
@@ -338,6 +344,8 @@ impl RowRules {
             rules.seen.push(BTreeSet::new());
             for (element, def) in rules.elements.iter_mut().zip(defs()) {
                 if def.name == unique.element {
+                    element.needs(&at);
+                    element.needs(&optional.into_iter().collect());
                     element.unique.push((unique, at.clone(), optional, index));
                 }
             }
@@ -355,6 +363,8 @@ impl RowRules {
             let target = rules.target(reference.target, reference.target_fields, &to, list);
             for (element, def) in rules.elements.iter_mut().zip(defs()) {
                 if def.name == reference.element {
+                    element.needs(&from);
+                    element.needs(&without.into_iter().collect());
                     element.references.push((reference, from.clone(), without, target));
                 }
             }
@@ -365,6 +375,13 @@ impl RowRules {
                 .iter()
                 .filter_map(|rule| Some((rule, positions(def, rule.fields, version)?)))
                 .collect();
+            for (_, at) in &element.within {
+                let last = at.iter().map(|&(position, _)| position + 1).max();
+                element.needed = element.needed.max(last.unwrap_or_default());
+            }
+            if element.exclusive.is_some() {
+                element.needed = element.needed.max(1);
+            }
         }
         rules
     }
@@ -383,6 +400,7 @@ impl RowRules {
             self.targets.push((element, fields, BTreeSet::new()));
             for (rules, occurrence) in self.elements.iter_mut().zip(list.elements) {
                 if occurrence.def.name == element {
+                    rules.needs(at);
                     rules.target.push((at.clone(), index));
                 }
             }
@@ -390,54 +408,68 @@ impl RowRules {
         })
     }
 
-    /// Prüft eine Zeile. `position` ist die Stelle ihres Elements in der [`ListDef`].
-    pub(crate) fn row(&mut self, position: usize, row: &RowText<'_>, report: &mut Report) {
-        let Some(rules) = self.elements.get(position).filter(|rules| !rules.is_empty()) else {
+    /// Prüft eine Zeile. `position` ist die Stelle ihres Elements in der [`ListDef`], `list`
+    /// ihre Feldliste.
+    pub(crate) fn row(
+        &mut self,
+        position: usize,
+        def: &'static ElementDef,
+        list: &str,
+        origin: Origin,
+        report: &mut Report,
+    ) {
+        let Some(rules) = self.elements.get(position).filter(|rules| rules.needed > 0) else {
             return;
         };
+        let mut row = RowText { def, fields: [""; MAX_FIELDS], origin };
+        for (slot, field) in row.fields.iter_mut().zip(list.split(';')).take(rules.needed) {
+            *slot = field;
+        }
+        let row = &row;
+
         for (rule, at) in &rules.within {
-            let values: Vec<_> = at.iter().map(|&position| row.at(position)).collect();
-            (rule.check)(&values, row, report);
+            let mut values = [""; MAX_PARTS];
+            for (value, &(position, _)) in values.iter_mut().zip(at) {
+                *value = row.at(position);
+            }
+            (rule.check)(values.get(..at.len()).unwrap_or_default(), row, report);
         }
         for (rule, at, optional, seen) in &rules.unique {
-            let (Some(key), Some(field)) = (key_of(row, at, self.version), rule.fields.first())
-            else {
+            let (Some(mut key), Some(field)) = (key_of(row, at), rule.fields.first()) else {
                 continue;
             };
-            let mut normal = key.normal;
-            if let Some(optional) = optional {
-                normal.push(';');
-                normal.push_str(row.at(*optional));
+            if let (Some(optional), Some(slot)) = (optional, key.get_mut(at.len())) {
+                let Some(part) = part_of(row.at(optional.0)) else { continue };
+                *slot = part;
             }
-            if self.seen.get_mut(*seen).is_some_and(|seen| !seen.insert(normal)) {
-                report.push(row.finding(rule.code, field).value(key.shown));
+            if self.seen.get_mut(*seen).is_some_and(|seen| !seen.insert(key)) {
+                report.push(row.finding(rule.code, field).value(shown(row, at)));
             }
         }
         for (at, target) in &rules.target {
             if let (Some(key), Some((_, _, keys))) =
-                (key_of(row, at, self.version), self.targets.get_mut(*target))
+                (key_of(row, at), self.targets.get_mut(*target))
             {
-                keys.insert(key.normal);
+                keys.insert(key);
             }
         }
         for (reference, at, without, target) in &rules.references {
-            if without.is_some_and(|position| !row.at(position).is_empty()) {
+            if without.is_some_and(|(position, _)| !row.at(position).is_empty()) {
                 continue;
             }
-            let (Some(key), Some(field)) =
-                (key_of(row, at, self.version), reference.fields.first())
-            else {
+            let (Some(key), Some(field)) = (key_of(row, at), reference.fields.first()) else {
                 continue;
             };
-            if self.targets.get(*target).is_some_and(|(_, _, keys)| keys.contains(&key.normal)) {
+            if self.targets.get(*target).is_some_and(|(_, _, keys)| keys.contains(&key)) {
                 continue;
             }
+            let finding = row.finding(DiagnosticCode::DanglingReference, field);
             self.open.push(Open {
                 reference,
                 target: *target,
-                key: key.normal,
-                line: row.line,
-                finding: row.finding(DiagnosticCode::DanglingReference, field).value(key.shown),
+                key,
+                origin,
+                finding: finding.value(shown(row, at)),
             });
         }
         if let Some(slot) = rules.exclusive.and_then(|index| self.exclusive.get_mut(index)) {
@@ -453,9 +485,9 @@ impl RowRules {
         for open in self.open {
             let exists =
                 self.targets.get(open.target).is_some_and(|(_, _, keys)| keys.contains(&open.key));
-            match open.line {
+            match open.origin {
                 _ if !exists => report.push(open.finding),
-                Some(line) if !open.reference.any_order => {
+                Origin::Line(line) if !open.reference.any_order => {
                     report.note_early(line, open.reference.element, open.reference.target);
                 }
                 _ => {}
@@ -468,35 +500,75 @@ impl RowRules {
 }
 
 /// Die Stellen der Felder; `None`, wenn das Element in dieser Version eins nicht hat.
-fn positions(def: &ElementDef, fields: &[&str], version: Version) -> Option<Positions> {
+fn positions(def: &'static ElementDef, fields: &[&str], version: Version) -> Option<Positions> {
     let position = |name: &&str| {
-        def.fields.iter().filter(|field| field.exists_in(version)).position(|f| f.name == *name)
+        let fields = def.fields.iter().filter(|field| field.exists_in(version));
+        fields.enumerate().find(|(_, field)| field.name == *name)
     };
     fields.iter().map(position).collect()
 }
 
 /// Der Schlüssel einer Zeile; `None`, sobald ein Teil fehlt, unlesbar ist oder „keine Angabe“
 /// heißt. Das meldet schon die Prüfung des Felds.
-fn key_of(row: &RowText<'_>, at: &Positions, version: Version) -> Option<Key> {
-    let mut key = Key { normal: String::new(), shown: String::new() };
-    for &position in at {
+fn key_of(row: &RowText<'_>, at: &Positions) -> Option<Key> {
+    let mut key = Key::default();
+    for (slot, &(position, def)) in key.iter_mut().zip(at) {
         let value = row.at(position);
-        let mut defs = row.def.fields.iter().filter(|field| field.exists_in(version));
-        let def: &FieldDef = defs.nth(position)?;
         if value.is_empty() || def.is_none(value) {
             return None;
         }
-        let digits = value.bytes().all(|b| b.is_ascii_digit());
-        if !digits && def.codes.is_empty() {
-            return None;
-        }
-        let normal = if digits { value.trim_start_matches('0') } else { value };
-        key.normal.push_str(normal);
-        key.normal.push(';');
-        if !key.shown.is_empty() {
-            key.shown.push(' ');
-        }
-        key.shown.push_str(value);
+        *slot = part_of(value).filter(|part| *part < CODE || !def.codes.is_empty())?;
     }
     Some(key)
+}
+
+/// Ab hier sind Teile eines Schlüssels Codes und keine Zahlen.
+const CODE: u64 = 1 << 63;
+
+/// Ein Feld als Zahl: `04` und `4` sind gleich, ein Code steht mit seinen Bytes für sich.
+/// `None`, wenn der Wert länger ist als jeder Code und jede Zahl der Norm.
+fn part_of(value: &str) -> Option<u64> {
+    if !value.is_empty() && value.bytes().all(|b| b.is_ascii_digit()) {
+        return value.parse().ok().filter(|number| *number < CODE);
+    }
+    let bytes = value.bytes().fold(0, |sum: u64, byte| (sum << 8) | u64::from(byte));
+    (value.len() < 8).then_some(CODE | bytes)
+}
+
+/// Ein Schlüssel, wie er in der Zeile steht.
+fn shown(row: &RowText<'_>, at: &Positions) -> String {
+    let parts: Vec<_> = at.iter().map(|&(position, _)| row.at(position)).collect();
+    parts.join(" ")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::schema::list_def;
+
+    #[test]
+    fn die_groessen_reichen() {
+        for listenart in Listenart::ALL {
+            for occurrence in list_def(listenart).map_or(&[][..], |list| list.elements) {
+                let def = occurrence.def;
+                assert!(def.fields.len() <= MAX_FIELDS, "{}", def.name);
+            }
+        }
+        let parts = UNIQUE
+            .iter()
+            .map(|u| u.fields.len() + usize::from(u.optional.is_some()))
+            .chain(REFERENCES.iter().map(|r| r.fields.len()))
+            .chain(WITHIN.iter().map(|w| w.fields.len()));
+        assert_eq!(parts.max(), Some(MAX_PARTS));
+    }
+
+    #[test]
+    fn schluessel_vergleichen_den_wert() {
+        assert_eq!(part_of("04"), part_of("4"));
+        assert_ne!(part_of("V"), part_of("E"));
+        assert_ne!(part_of(""), part_of("0"));
+        assert_ne!(part_of("0"), None);
+        assert_eq!(part_of("99999999999999999999"), None);
+        assert_eq!(part_of("langerCode"), None);
+    }
 }
