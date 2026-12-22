@@ -2167,6 +2167,10 @@ Objekt vom Typ `Input<Vereinsmeldeliste>`. Beide nennen zu jedem Fehler den Pfad
 `buildVereinsmeldeliste` in beiden Versionen, dieselben Zeilen für alle 34 echten Meldelisten, und
 bei 8.000 zufällig veränderten Dateien nimmt Version 2 nichts an, was 1.2.0 ablehnt.
 
+**Gemessen** (`messen.yml`): `init()` lädt im Browser jetzt 298 KB, die Grenze liegt bei 300 KB.
+Paket 6 wird sie überschreiten; vorher ist zu entscheiden, ob die Grenze steigt oder etwas
+entfällt. `read()` braucht bei der größten Datei 0,55 der Zeit von 1.2.0.
+
 **Gepackte Dateien** erkennt `read` am Inhalt. Entpackt werden höchstens 16 MiB, gezählt nach der
 Angabe und nach der tatsächlichen Menge. Pfade, mehrere Dateien, Verschlüsselung und falsche
 Prüfsummen sind ein `ReadError`. Gelesen wird auch eine gepackte DSV7-Datei, geschrieben nicht: Die

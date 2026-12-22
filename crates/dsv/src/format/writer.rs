@@ -128,7 +128,9 @@ impl WriteCells for CellWriter<'_> {
         let value = self.text.get(start..).unwrap_or_default();
 
         if !def.exists_in(version) {
-            if !value.is_empty() {
+            // Auch `Unbekannt("")` und bloßer Leerraum sind Angaben, die hier verschwänden.
+            let empty_code = matches!(cell, Cell::Value(_)) && !T::CODES.is_empty();
+            if empty_code || self.text.len() > start || forbidden.is_some() {
                 let finding = self.finding(DiagnosticCode::NotInVersion, def.name).value(value);
                 self.report.push(finding);
                 self.text.truncate(start);
