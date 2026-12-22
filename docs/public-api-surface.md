@@ -334,7 +334,7 @@ readonly severity: Severity
 ### DiagnosticCode
 
 ```ts
-= 'missing-format-element' | 'missing-dateiende-element' | 'format-not-first-element' | 'element-order-violation' | 'unknown-encoding-replacement-character' | 'unexpected-bom' | 'unterminated-field-list' | 'unexpected-field-count' | 'unknown-element' | 'unknown-field' | 'missing-required-field' | 'invalid-value' | 'invalid-enum-value' | 'cardinality-violation' | 'mutually-exclusive-elements' | 'conditional-field-required' | 'unsupported-format-version' | 'wrong-list-type' | 'dangling-reference' | 'ambiguous-reference' | 'incomplete-relay' | 'duplicate-entry' | 'start-type-mismatch' | 'empty-input'
+= 'missing-format-element' | 'missing-dateiende-element' | 'format-not-first-element' | 'element-order-violation' | 'unknown-encoding-replacement-character' | 'unexpected-bom' | 'unterminated-field-list' | 'unexpected-field-count' | 'unknown-element' | 'unknown-field' | 'element-after-comment' | 'malformed-comment' | 'missing-required-field' | 'invalid-value' | 'invalid-enum-value' | 'cardinality-violation' | 'mutually-exclusive-elements' | 'conditional-field-required' | 'unsupported-format-version' | 'wrong-list-type' | 'dangling-reference' | 'ambiguous-reference' | 'incomplete-relay' | 'duplicate-entry' | 'start-type-mismatch' | 'empty-input'
 ```
 
 ### DsvBlank
@@ -397,6 +397,7 @@ readonly element: string
 readonly eol: LineEnding
 readonly fields: ReadonlyArray<string>
 readonly kind: 'element'
+readonly leadingComment?: string | undefined
 readonly line: number
 readonly raw: string
 readonly rawFields: ReadonlyArray<string>
@@ -1663,8 +1664,8 @@ readonly technik: string
 
 ```ts
 readonly abschnittsnr: number
-readonly anzahlStarter?: number | undefined
-readonly art: 'V' | 'Z' | 'F' | 'E' | 'A' | 'N'
+readonly anzahlStarter: number
+readonly art: 'V' | 'E'
 readonly ausuebung: 'X' | 'GL' | 'BE' | 'AR' | 'ST' | 'WE' | 'GB' | 'KB' | 'KR'
 readonly einzelstrecke: number
 readonly geschlecht: 'M' | 'W' | 'D' | 'X'
