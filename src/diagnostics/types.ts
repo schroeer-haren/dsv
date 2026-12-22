@@ -14,6 +14,7 @@ export type DiagnosticCode =
   | 'unterminated-field-list'
   | 'unexpected-field-count'
   | 'unknown-element'
+  | 'unknown-field'
   | 'missing-required-field'
   | 'invalid-value'
   | 'invalid-enum-value'

@@ -1,4 +1,5 @@
 import type { Diagnostic, DiagnosticCode } from '../diagnostics/types.js';
+import { checkCells } from './check-cells.js';
 import { DsvWriteError } from './write-error.js';
 import type { TypedRecord } from '../parse/parse-typed-list.js';
 import { parseTypedList } from '../parse/parse-typed-list.js';
@@ -151,6 +152,7 @@ const WARNUNG_IN_EIGENER_AUSGABE_ERLAUBT: Record<DiagnosticCode, Schreiberlaubni
   'unterminated-field-list': 'never',
   'unexpected-field-count': 'never',
   'unknown-element': 'never',
+  'unknown-field': 'never',
   'missing-required-field': 'preexisting-defect',
   'invalid-value': 'always',
   'invalid-enum-value': 'preexisting-defect-when-tolerated',
@@ -220,7 +222,10 @@ function resolveVersion(
   return isSupportedVersion(declared) ? declared : null;
 }
 
-/** Erzeugt den kanonischen Text, ohne zu prüfen. */
+/**
+ * Erzeugt den kanonischen Text, ohne zu prüfen. Vorausgesetzt ist, dass
+ * `checkCells` die Werte bereits angenommen hat.
+ */
 function serialize(
   records: readonly TypedRecord[],
   schema: ListSchema,
@@ -268,8 +273,12 @@ function serialize(
  * Kommentare, Leerzeilen und Abweichungen der Quelle gehen dabei verloren — wer
  * Byte-Identität braucht, nimmt `writeDsv` auf dem schema-freien Dokument.
  *
- * Geprüft wird streng, und zwar am erzeugten Text statt an den Records: Ein
- * Wert, den der eigene Leser nicht wieder als gültig annimmt, darf die
+ * Vor dem Zusammensetzen prüft `checkCells` jeden einzelnen Wert auf Zeichen,
+ * die den Aufbau der Datei verändern, und weist unbekannte Feldnamen zurück —
+ * am fertigen Text wäre beides nicht mehr zu erkennen.
+ *
+ * Geprüft wird im Übrigen streng, und zwar am erzeugten Text statt an den
+ * Records: Ein Wert, den der eigene Leser nicht wieder als gültig annimmt, darf die
  * Bibliothek nicht ausliefern. Diese Reihenfolge prüft beides in einem Durchgang
  * — den Inhalt der Records und die Serialisierung selbst — und kann nicht von
  * der Leseseite abweichen, weil sie dieselbe Prüfung benutzt.
@@ -359,6 +368,11 @@ function write(
     ]);
   }
 
+  const cells = checkCells(records, schema);
+  const cellDefects = cells.filter((c) => preserve && !c.structural).map((c) => c.diagnostic);
+  const cellErrors = cells.filter((c) => !preserve || c.structural).map((c) => c.diagnostic);
+  if (cellErrors.length > 0) throw new DsvWriteError(cellErrors);
+
   const { text, unknown } = serialize(records, schema, version, options.eol ?? '\r\n');
 
   if (unknown.length > 0) {
@@ -376,10 +390,10 @@ function write(
   const check = parseTypedList(text, schema);
   const problems = check.diagnostics.filter(istSchreibfehler);
 
-  const preservedDefects = preserve ? problems.filter(istVorbestehenderMangel) : [];
-  const blocking = problems.filter((d) => !preservedDefects.includes(d));
+  const passed = preserve ? problems.filter(istVorbestehenderMangel) : [];
+  const blocking = problems.filter((d) => !passed.includes(d));
 
   if (blocking.length > 0) throw new DsvWriteError(blocking);
 
-  return { text, preservedDefects };
+  return { text, preservedDefects: [...cellDefects, ...passed] };
 }
