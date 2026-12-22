@@ -300,6 +300,16 @@ describe('Wettkampfart', () => {
     expect(writeVereinsmeldeliste(records)).toBe(toText(lines));
   });
 
+  it('verlangt den Vorlauf vor der Meldung, nicht irgendeinen Wettkampf der Nummer', () => {
+    const lines = withEvents(append('STARTPN:1;7;;', wettkampf(7, 'V')), wettkampf(7, 'F'));
+    const records = recordsOf(lines);
+
+    expect(checkVereinsmeldeliste(records)).toMatchObject([
+      { code: 'element-order-violation', data: { element: 'STARTPN', target: 'WETTKAMPF' } },
+    ]);
+    expect(() => writeVereinsmeldeliste(records)).toThrow(DsvWriteError);
+  });
+
   it('beurteilt die Startart am Vorlauf und nicht am Finale', () => {
     // Das Finale ist hier eine Staffel, der Vorlauf nicht.
     const staffel = 'WETTKAMPF:7;F;1;4;50;F;GL;W;;;';
@@ -491,6 +501,7 @@ describe('Plausibilität', () => {
   it.each([
     ['ausländischer Verein', VEREIN.replace('1234;10;GER', '0;0;NED')],
     ['deutscher Verein ausserhalb des DSV', VEREIN.replace('1234', '0')],
+    ['deutscher Verein ausserhalb des DSV ohne Verband', VEREIN.replace('1234;10', '0;0')],
     ['Auswahl mit eigener Kennzahl', VEREIN.replace('1234;10', '0100;99')],
     ['Auswahl mit der Nummer ihres Verbands', VEREIN.replace('1234;10', '1800;18')],
     ['Auswahl ohne eigene Kennzahl', VEREIN.replace('1234;10', '0;99')],

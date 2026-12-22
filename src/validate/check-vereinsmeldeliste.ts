@@ -222,11 +222,17 @@ export function checkVereinsmeldeliste(records: readonly TypedRecord[]): Diagnos
   }
   const of = (element: string): readonly Entry[] => byElement.get(element) ?? [];
 
-  /** Je Zielelement: Nummer → Stelle der ersten Definition. */
+  /** Je Zielelement: Nummer → Stelle der massgeblichen Definition. */
   const targets = new Map<Target, Map<string, number>>();
   for (const [target, field] of Object.entries(IDENTIFYING_FIELD) as [Target, string][]) {
     const positions = new Map<string, number>();
-    for (const entry of of(target)) {
+    // Eine Meldung meint den Vorlauf, auch wenn ein Finale mit derselben Nummer
+    // davor steht — also muss der Vorlauf vor ihr stehen, nicht irgendeiner.
+    const entries =
+      target === 'WETTKAMPF'
+        ? [...of(target)].sort((a, b) => Number(isEnterable(b)) - Number(isEnterable(a)))
+        : of(target);
+    for (const entry of entries) {
       const id = normalize(valueOf(entry, field));
       if (id !== '' && !positions.has(id)) positions.set(id, entry.index);
     }
@@ -409,8 +415,10 @@ function checkRelayMembers(
   return diagnostics;
 }
 
-/** Wettkampfarten, zu denen gemeldet werden kann (dsv8.md:1729). */
-const ENTERABLE_ARTEN = new Set(['V', 'E']);
+/** Ob zu einem WETTKAMPF gemeldet werden kann: Vorlauf oder Entscheidung (dsv8.md:1729). */
+function isEnterable(wettkampf: Entry): boolean {
+  return ['V', 'E'].includes(valueOf(wettkampf, 'wettkampfart'));
+}
 
 /**
  * Je Wettkampfnummer die Angaben zu `anzahlStarter` der Vorläufe und
@@ -423,7 +431,7 @@ const ENTERABLE_ARTEN = new Set(['V', 'E']);
 function startersByNumber(of: Lookup): Map<string, number[]> {
   const starters = new Map<string, number[]>();
   for (const entry of of('WETTKAMPF')) {
-    if (!ENTERABLE_ARTEN.has(valueOf(entry, 'wettkampfart'))) continue;
+    if (!isEnterable(entry)) continue;
 
     const nummer = normalize(valueOf(entry, 'wettkampfnr'));
     const raw = valueOf(entry, 'anzahlStarter') || '1';
@@ -655,11 +663,13 @@ function checkPlausibility(of: Lookup): Diagnostic[] {
 
 /**
  * Kennzahl und Landesverband passend zur Nation (dsv8.md:1840-1857): Vereine
- * ausserhalb des DSV führen beide mit 0, deutsche nie den Landesverband 0.
+ * im Ausland führen beide mit 0. Ein deutscher Verein mit Kennzahl gehört dem DSV
+ * an und damit einem Landesverband.
  *
  * Auswahlmannschaften bleiben unberührt — Landesverband 99 oder die Nummer des
- * Verbands, dazu dessen Kennzahl wie `0100` oder 0. Ein deutscher Verein mit
- * Kennzahl 0 ist zulässig: Er muss dem DSV nicht angehören.
+ * Verbands, dazu dessen Kennzahl wie `0100` oder 0. Ebenso deutsche Vereine
+ * ausserhalb des DSV: Echte Dateien führen etwa Gliederungen der DLRG mit
+ * Kennzahl 0 und Landesverband 0.
  */
 function checkClubAffiliation(of: Lookup): Diagnostic[] {
   const diagnostics: Diagnostic[] = [];
@@ -683,7 +693,12 @@ function checkClubAffiliation(of: Lookup): Diagnostic[] {
     };
 
     if (nation === 'GER') {
-      check('landesschwimmverband', (value) => value === 0, '1 to 18, or 99 for selections');
+      const ohneKennzahl = /^0+$/.test(valueOf(entry, 'vereinskennzahl'));
+      check(
+        'landesschwimmverband',
+        (value) => value === 0 && !ohneKennzahl,
+        '1 to 18, or 99 for selections',
+      );
     } else {
       check('landesschwimmverband', (value) => value !== 0, '0');
       check('vereinskennzahl', (value) => value !== 0, '0');

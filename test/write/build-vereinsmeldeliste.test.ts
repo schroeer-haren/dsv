@@ -299,7 +299,17 @@ describe('buildVereinsmeldeliste', () => {
     ]);
   });
 
-  it.each([undefined, null, ''])('verlangt anzahlStarter, auch zur Laufzeit: %j', (anzahl) => {
+  it.each([
+    [undefined, 'missing-required-field'],
+    [null, 'missing-required-field'],
+    ['', 'invalid-value'],
+    [' ', 'invalid-value'],
+    ['4', 'invalid-value'],
+    [0, 'invalid-value'],
+    [-1, 'invalid-value'],
+    [1.5, 'invalid-value'],
+    [Number.NaN, 'invalid-value'],
+  ])('verlangt anzahlStarter als ganze Zahl ab 1: %j', (anzahl, code) => {
     const errors = errorsOf(
       untyped({
         wettkaempfe: MELDUNG.wettkaempfe.map((w, i) =>
@@ -308,7 +318,7 @@ describe('buildVereinsmeldeliste', () => {
       }),
     );
     expect(errors.map((d) => [d.code, d.data?.['path']])).toEqual([
-      ['missing-required-field', 'wettkaempfe[0].anzahlStarter'],
+      [code, 'wettkaempfe[0].anzahlStarter'],
     ]);
   });
 

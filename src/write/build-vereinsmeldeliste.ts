@@ -486,11 +486,22 @@ export function buildVereinsmeldeliste(
       );
     }
     const anzahlStarter: unknown = wettkampf.anzahlStarter;
-    if (anzahlStarter === undefined || anzahlStarter === null || anzahlStarter === '') {
+    if (anzahlStarter === undefined || anzahlStarter === null) {
       reject(
         'missing-required-field',
         `WETTKAMPF ${zahl(wettkampf.nummer)} needs anzahlStarter: 1, or the size of the relay`,
         { element: 'WETTKAMPF', field: 'anzahlStarter', path: `${path}.anzahlStarter` },
+      );
+    } else if (!Number.isInteger(anzahlStarter) || Number(anzahlStarter) < 1) {
+      reject(
+        'invalid-value',
+        `WETTKAMPF ${zahl(wettkampf.nummer)}: anzahlStarter must be an integer of at least 1`,
+        {
+          element: 'WETTKAMPF',
+          field: 'anzahlStarter',
+          value: anzahlStarter,
+          path: `${path}.anzahlStarter`,
+        },
       );
     }
 
