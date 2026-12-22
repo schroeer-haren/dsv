@@ -1,0 +1,163 @@
+//! Werkzeuge des Repositorys.
+//!
+//! - `cargo xtask generate` schreibt die TypeScript-Typen aus Modell und Schema. Umbrochen
+//!   werden sie von Prettier (`npm run generate` in `npm/`).
+//! - `cargo xtask adapter` beantwortet Anfragen eines Prüfprogramms, siehe [`adapter`].
+
+mod adapter;
+
+use std::error::Error;
+use std::fmt::Write as _;
+use std::path::Path;
+
+use dsv::ergebnisliste as erg;
+use dsv::tooling::{Codes, code_types};
+use ts_rs::{Config, TS};
+
+const HEADER: &str = "\
+// Erzeugt von `cargo xtask generate`. Nicht von Hand ändern.
+/* oxlint-disable typescript/no-namespace */
+";
+
+fn main() -> Result<(), Box<dyn Error>> {
+    let mut args = std::env::args().skip(1);
+    match args.next().as_deref() {
+        Some("generate") => generate(),
+        Some("adapter") => adapter::run(std::io::stdin().lock(), std::io::stdout().lock()),
+        _ => Err("Aufruf: cargo xtask generate|adapter".into()),
+    }
+}
+
+fn generate() -> Result<(), Box<dyn Error>> {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../npm/shared/generated");
+    std::fs::create_dir_all(&folder)?;
+    std::fs::write(folder.join("types.ts"), types())?;
+    std::fs::write(folder.join("codes.ts"), codes())?;
+    Ok(())
+}
+
+/// Modelltypen. Gemeinsame Bausteine liegen oben, die Typen einer Liste in ihrem Namensraum.
+fn types() -> String {
+    let mut out = String::from(HEADER);
+    let union: Vec<_> = code_types().into_iter().map(|c| c.name).collect();
+    let _ = writeln!(out, "import type {{ {} }} from './codes.js';\n", union.join(", "));
+
+    declare::<dsv::Datum>(&mut out);
+    declare::<dsv::Uhrzeit>(&mut out);
+    declare::<dsv::Zeit>(&mut out);
+    declare::<dsv::Betrag>(&mut out);
+    declare::<dsv::Strecke>(&mut out);
+    declare::<dsv::Altersklasse>(&mut out);
+    declare::<dsv::Wertungsklasse>(&mut out);
+
+    declare::<dsv::Erzeuger>(&mut out);
+    declare::<dsv::Veranstaltung>(&mut out);
+    declare::<dsv::Kontakt>(&mut out);
+    declare::<dsv::Ausrichter>(&mut out);
+    declare::<dsv::Qualifikation>(&mut out);
+    declare::<dsv::Wertung>(&mut out);
+    declare::<dsv::WettkampfKey>(&mut out);
+
+    declare::<dsv::Code>(&mut out);
+    declare::<dsv::Loss>(&mut out);
+
+    declare::<erg::Ergebnisart>(&mut out);
+    declare::<dsv::Ergebnisliste>(&mut out);
+    out.push_str("export namespace Ergebnisliste {\n");
+    declare::<erg::Abschnitt>(&mut out);
+    declare::<erg::Kampfrichter>(&mut out);
+    declare::<erg::Wettkampf>(&mut out);
+    declare::<erg::Verein>(&mut out);
+    declare::<erg::Vereinsbezug>(&mut out);
+    declare::<erg::Person>(&mut out);
+    declare::<erg::Start>(&mut out);
+    declare::<erg::Platzierung>(&mut out);
+    declare::<erg::Zwischenzeit>(&mut out);
+    declare::<erg::Reaktion>(&mut out);
+    declare::<erg::Staffel>(&mut out);
+    declare::<erg::Staffelstart>(&mut out);
+    declare::<erg::Staffelschwimmer>(&mut out);
+    declare::<erg::Staffelzwischenzeit>(&mut out);
+    declare::<erg::Abloese>(&mut out);
+    declare::<erg::Disqualifiziert>(&mut out);
+    out.push_str("}\n");
+    tidy_docs(&out)
+}
+
+/// Schreibt einen Typ mit seinem Doku-Kommentar. Strukturen werden zum `interface`, weil
+/// Editoren dessen Namen und Doku zeigen statt der ausgeschriebenen Felder.
+fn declare<T: TS>(out: &mut String) {
+    let config = Config::new();
+    let name = T::name(&config);
+    // `Ergebnisliste.Person` heißt innerhalb seines Namensraums nur `Person`.
+    let name = name.rsplit('.').next().unwrap_or(&name);
+    let body = T::inline(&config);
+    out.push_str(&T::docs().unwrap_or_default());
+    let is_struct = body.starts_with('{') && !T::IS_ENUM;
+    let _ = if is_struct {
+        writeln!(out, "export interface {name} {body}\n")
+    } else {
+        writeln!(out, "export type {name} = {body};\n")
+    };
+}
+
+/// Code-Typen mit ihren Tabellen für `code`, `label` und `fromCode`.
+fn codes() -> String {
+    let mut out = String::from(HEADER);
+    out.push_str("import { codeTable, type CodeTable } from '../src/code-table.js';\n\n");
+    for Codes { name, docs, union, rows, aliases } in code_types() {
+        let _ = writeln!(out, "{docs}export type {name} = {union};");
+        let _ = writeln!(out, "{docs}export const {name}: CodeTable<{name}> = codeTable([");
+        for (code, json, label) in rows {
+            let _ = writeln!(out, "  ['{code}', '{json}', '{label}'],");
+        }
+        out.push(']');
+        if !aliases.is_empty() {
+            let aliases: Vec<_> =
+                aliases.iter().map(|(alias, code)| format!("{alias}: '{code}'")).collect();
+            let _ = write!(out, ", {{ {} }}", aliases.join(", "));
+        }
+        out.push_str(");\n\n");
+    }
+    tidy_docs(&out)
+}
+
+/// Kürzt Doku-Kommentare: Rust-Beispiele entfallen, ein einzelner Satz braucht nur eine Zeile.
+fn tidy_docs(source: &str) -> String {
+    let mut out = String::new();
+    let mut lines = source.lines();
+    while let Some(line) = lines.next() {
+        if line.trim() != "/**" {
+            out.push_str(line);
+            out.push('\n');
+            continue;
+        }
+        let mut docs = Vec::new();
+        let mut in_code = false;
+        for line in lines.by_ref() {
+            if line.trim() == "*/" {
+                break;
+            }
+            let text = line.trim().trim_start_matches('*').trim();
+            if text.starts_with("```") {
+                in_code = !in_code;
+            } else if !in_code {
+                docs.push(text);
+            }
+        }
+        while docs.last().is_some_and(|text| text.is_empty()) {
+            docs.pop();
+        }
+        if let [text] = docs.as_slice() {
+            let _ = writeln!(out, "/** {text} */");
+            continue;
+        }
+        out.push_str("/**\n");
+        for text in docs {
+            out.push_str(format!(" * {text}").trim_end());
+            out.push('\n');
+        }
+        out.push_str(" */\n");
+    }
+    out
+}
