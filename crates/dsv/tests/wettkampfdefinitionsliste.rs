@@ -165,7 +165,8 @@ fn kein_feld_geht_still_verloren() {
                     let geschrieben = dsv::write(&gelesen.liste, gelesen.version);
                     let Ok(datei) = geschrieben else {
                         // „§§§“ als Ort ergibt erst beim Schreiben keinen Dateinamen.
-                        assert!(name == "VERANSTALTUNG" || gelesen.has_errors(), "{changed}");
+                        let befund = !gelesen.diagnostics.is_empty();
+                        assert!(name == "VERANSTALTUNG" || befund, "{changed}");
                         continue;
                     };
                     if value.is_empty() {

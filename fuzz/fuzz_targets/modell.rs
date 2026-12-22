@@ -412,7 +412,7 @@ fuzz_target!(|eingabe: Eingabe| {
     };
     let gelesen = dsv::read(datei.text()).unwrap();
     assert!(!gelesen.has_errors(), "{:?}\n{}", gelesen.diagnostics, datei.text());
-    assert!(gelesen.is_complete(), "{:?}\n{}", gelesen.liste.losses, datei.text());
+    assert!(gelesen.is_complete(), "{:?}\n{}", gelesen.diagnostics, datei.text());
 
     let mut wieder = gelesen.liste;
     if let Some(unterschied) = unterschied("", &bedeutung(&mut liste), &bedeutung(&mut wieder)) {

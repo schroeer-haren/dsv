@@ -374,8 +374,9 @@ impl<'a> WettkampfCells<'a> {
                     let field = "qualifikationswettkampfart";
                     report.lose(source.line, source.def.name, Some(field), art.code());
                     // Bei Zwischenlauf und Finale meldet das schon `check::rows`.
-                    let reported = matches!(key.art, Wettkampfart::Zwischenlauf | Wettkampfart::Finale)
-                        && report.listenart != Listenart::Vereinsmeldeliste;
+                    let reported =
+                        matches!(key.art, Wettkampfart::Zwischenlauf | Wettkampfart::Finale)
+                            && report.listenart != Listenart::Vereinsmeldeliste;
                     if !reported {
                         report.push(
                             Finding::new(DiagnosticCode::ConditionalFieldRequired)
