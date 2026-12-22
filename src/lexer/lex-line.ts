@@ -90,12 +90,70 @@ function splitTrailingComment(rest: string): { body: string; comment: string | n
 }
 
 /**
- * Sieht so aus, als stünde hinter einem Kommentar ein Element: ein Name in
- * Grossbuchstaben mit Doppelpunkt und mindestens einem Trennzeichen, oder
- * `DATEIENDE`. Enger als bei einer gewöhnlichen Zeile, weil hinter einem
- * Kommentar auch blosser Text stehen kann.
+ * Alle Elementnamen der vier Listenarten.
+ *
+ * Eigene Liste statt eines Imports, damit die schema-freie Ebene die Schemata
+ * nicht mitzieht; `test/lexer/lex-line.test.ts` hält sie deckungsgleich.
  */
-const ELEMENT_AFTER_COMMENT = /^(?:[A-ZÄÖÜ]+\s*:.*;|DATEIENDE\s*$)/;
+export const ELEMENT_NAMES: ReadonlySet<string> = new Set([
+  'FORMAT',
+  'ERZEUGER',
+  'VERANSTALTUNG',
+  'VERANSTALTUNGSORT',
+  'AUSSCHREIBUNGIMNETZ',
+  'VERANSTALTER',
+  'AUSRICHTER',
+  'MELDEADRESSE',
+  'MELDESCHLUSS',
+  'BANKVERBINDUNG',
+  'LASTSCHRIFT',
+  'BESONDERES',
+  'NACHWEIS',
+  'ABSCHNITT',
+  'WETTKAMPF',
+  'WERTUNG',
+  'PFLICHTZEIT',
+  'MELDEGELD',
+  'DATEIENDE',
+  'VEREIN',
+  'ANSPRECHPARTNER',
+  'KARIMELDUNG',
+  'KARIABSCHNITT',
+  'TRAINER',
+  'PNMELDUNG',
+  'HANDICAP',
+  'STARTPN',
+  'STMELDUNG',
+  'STARTST',
+  'STAFFELPERSON',
+  'KAMPFGERICHT',
+  'PNERGEBNIS',
+  'PNZWISCHENZEIT',
+  'PNREAKTION',
+  'STERGEBNIS',
+  'STZWISCHENZEIT',
+  'STABLOESE',
+  'PERSON',
+  'PERSONENERGEBNIS',
+  'STAFFEL',
+  'STAFFELERGEBNIS',
+]);
+
+/** Ein bekannter Elementname mit mindestens einem Trennzeichen, oder DATEIENDE. */
+function looksLikeElement(text: string): boolean {
+  const name = /^([A-ZÄÖÜ]+)\s*:.*;/.exec(text)?.[1];
+  return name === undefined ? /^DATEIENDE\s*$/.test(text) : ELEMENT_NAMES.has(name);
+}
+
+/** Ob irgendwo ein `*)` steht, zu dem kein `(*` davor gehört. */
+function hasStrayClose(text: string): boolean {
+  let open = 0;
+  for (const [token] of text.matchAll(/\(\*|\*\)/g)) {
+    open += token === '(*' ? 1 : -1;
+    if (open < 0) return true;
+  }
+  return false;
+}
 
 /**
  * Zerlegt eine Zeile, die mit `(*` beginnt.
@@ -104,16 +162,23 @@ const ELEMENT_AFTER_COMMENT = /^(?:[A-ZÄÖÜ]+\s*:.*;|DATEIENDE\s*$)/;
  * Was dahinter in derselben Zeile steht, regelt die Spezifikation nicht. Früher
  * galt die ganze Zeile als Kommentar; eine Meldung hinter einem Vermerk ging
  * damit spurlos verloren.
+ *
+ * Gelesen wird ein Element nur, wenn es eindeutig ausserhalb des Kommentars
+ * steht. Bei verschachtelten oder überzähligen Klammern könnte jemand die ganze
+ * Zeile auskommentiert haben — `(* (* Nachmeldung *) STARTPN:1;1;; *)` —, und ein
+ * gestrichener Start darf nicht wieder zur Meldung werden.
  */
 function lexCommentLine(raw: string, line: number): LexedComment | LexedElement {
+  const malformed = { kind: 'comment', raw, line, malformed: true } as const;
   let start = raw.indexOf('(*');
+  let nested = false;
 
   for (;;) {
     const close = raw.indexOf('*)', start + 2);
-    if (close === -1) return { kind: 'comment', raw, line, malformed: true };
+    if (close === -1) return malformed;
+    nested ||= raw.slice(start + 2, close).includes('(*');
 
-    const rest = raw.slice(close + 2);
-    const text = rest.trimStart();
+    const text = raw.slice(close + 2).trimStart();
     if (text === '') return { kind: 'comment', raw, line };
 
     const next = raw.length - text.length;
@@ -121,7 +186,7 @@ function lexCommentLine(raw: string, line: number): LexedComment | LexedElement 
       start = next;
       continue;
     }
-    if (!ELEMENT_AFTER_COMMENT.test(text)) return { kind: 'comment', raw, line, malformed: true };
+    if (nested || hasStrayClose(text) || !looksLikeElement(text)) return malformed;
 
     return { ...lexElement(text, raw, line), leadingComment: raw.slice(0, next) };
   }

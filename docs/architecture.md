@@ -465,11 +465,12 @@ Die Spec verlangt UTF-8 ohne BOM (dsv8.md:140).
   anbieten, was die Spec untersagt.
 - Zeilenenden werden **pro Item** mitgeführt. Ohne das ist der Round-Trip auf
   realen Dateien sofort rot.
-- Beginnt eine Zeile mit einem Kommentar und folgt darauf erkennbar ein Element —
-  Name in Großbuchstaben, Doppelpunkt, Trennzeichen —, wird es gelesen und mit
-  `element-after-comment` gemeldet. Anderer Text dahinter und ein nicht
-  geschlossener Kommentar ergeben `malformed-comment`. Keine echte Datei tut das
-  eine oder das andere.
+- Beginnt eine Zeile mit einem Kommentar und steht dahinter ein bekanntes Element,
+  wird es gelesen und mit `element-after-comment` gemeldet. Anderer Text dahinter,
+  ein nicht geschlossener Kommentar und verschachtelte oder überzählige Klammern
+  ergeben `malformed-comment`; die Zeile bleibt dann Kommentar, damit ein
+  auskommentierter Start nicht wieder zur Meldung wird. In den echten Dateien
+  kommt nichts davon vor.
 - Bei U+FFFD im Input wird `unknown-encoding-replacement-character` gemeldet —
   sonst parst die Bibliothek stillschweigend Müll.
 
