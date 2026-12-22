@@ -12,11 +12,6 @@ use dsv::{
     Listenart, Meldegeldtyp, Reading, Severity, Version, Wertungsklasse, WettkampfKey,
     Wettkampfart, Wettkampfdefinitionsliste, Zeit,
 };
-use dsv::{
-    Altersklasse, Betrag, ChangeKind, Datum, DiagnosticCode, Geschlecht, Listenart, Meldegeldtyp,
-    Reading, Severity, Version, Wertungsklasse, WettkampfKey, Wettkampfart,
-    Wettkampfdefinitionsliste, Zeit,
-};
 use proptest::prelude::*;
 
 const VOLL: &str = include_str!("../../../test/fixtures/synth/ausschreibung.dsv8");

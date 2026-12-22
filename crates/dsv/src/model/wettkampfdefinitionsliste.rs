@@ -448,9 +448,8 @@ impl Wettkampfdefinitionsliste {
                 relativ: abschnitt.relativ,
             })
             .collect();
-        let gemeldet = |art: &Wettkampfart| {
-            matches!(art, Wettkampfart::Vorlauf | Wettkampfart::Entscheidung)
-        };
+        let gemeldet =
+            |art: &Wettkampfart| matches!(art, Wettkampfart::Vorlauf | Wettkampfart::Entscheidung);
         meldung.wettkaempfe = self
             .wettkaempfe
             .iter()
@@ -470,7 +469,8 @@ impl Wettkampfdefinitionsliste {
                     .filter(|lauf| lauf.art.as_ref().is_none_or(gemeldet)),
             })
             .collect();
-        meldung.losses = self.losses.iter().filter(|loss| betrifft_meldung(loss)).cloned().collect();
+        meldung.losses =
+            self.losses.iter().filter(|loss| betrifft_meldung(loss)).cloned().collect();
         for loss in &mut meldung.losses {
             // Weil Finals fehlen, zählen die Wettkämpfe hier anders.
             loss.path = loss.path.take().filter(|path| !path.starts_with("wettkaempfe"));

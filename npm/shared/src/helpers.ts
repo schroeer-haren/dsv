@@ -179,8 +179,6 @@ function meldungIndex(liste: Vereinsmeldeliste): MeldungIndex {
 }
 
 function ergebnisIndex(liste: Ergebnisliste): ErgebnisIndex {
-
-function ergebnisIndex(liste: Ergebnisliste): ErgebnisIndex {
   const wettkaempfe = new Map<string, Ergebnisliste.Wettkampf>();
   const wertungen = new Map<number, Wertung>();
   const personen = new Map<number, Ergebnisliste.Person>();
