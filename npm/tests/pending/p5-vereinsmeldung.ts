@@ -10,7 +10,7 @@ const { liste: ausschreibung } = read(await readFile('ausschreibung.dsv8'), {
 const meldung = {
   ...neueMeldung(ausschreibung, {
     erzeuger: { software: 'Vereinsverwaltung', version: '3.2', kontakt: 'info@example.org' },
-    verein: { name: 'SV Musterstadt', kennzahl: 1234, landesverband: 9, nation: 'GER' },
+    verein: { name: 'SV Musterstadt', kennzahl: '1234', landesverband: 9, nation: 'GER' },
     ansprechpartner: { name: 'Meier, Anna', email: 'anna@example.org' },
   }),
   personen: [

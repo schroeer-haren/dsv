@@ -26,7 +26,7 @@ await test('9.6 Ergebnisse lesen, Bestzeiten entnehmen', async () => {
   const nachschlag = index(liste);
   const zeilen: string[] = [];
 
-  for (const person of liste.personen.filter((p) => p.verein.kennzahl === 1234)) {
+  for (const person of liste.personen.filter((p) => p.verein.kennzahl === '1234')) {
     const bestzeiten = new Map<string, Zeit>();
 
     for (const start of person.starts) {

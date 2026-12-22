@@ -26,7 +26,7 @@ const pflicht = {
   id: 1,
   name: 'Schmidt, Lea',
   geschlecht: 'weiblich',
-  verein: { name: 'SV Musterstadt', kennzahl: 1234 },
+  verein: { name: 'SV Musterstadt', kennzahl: '1234' },
 } as const;
 
 // Leere Listen dürfen fehlen, freiwillige Angaben auch `null` sein.
