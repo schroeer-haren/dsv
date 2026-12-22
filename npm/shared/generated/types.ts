@@ -707,7 +707,7 @@ export namespace Vereinsmeldeliste {
     nation: string;
     /**
      * Ob der Verein dem Einzug per Lastschrift zustimmt. Gibt es ab DSV8; ohne Angabe heißt es
-     * dort nein.
+     * nein. In DSV7 lässt sich deshalb nur `true` nicht schreiben.
      */
     lastschrift?: boolean;
   }

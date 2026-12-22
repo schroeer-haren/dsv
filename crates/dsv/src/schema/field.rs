@@ -279,6 +279,12 @@ impl FieldDef {
         known.map_or(raw, |allowed| allowed.code)
     }
 
+    /// Ob der Wert dasselbe sagt wie ein fehlendes Feld: leer oder der Unterlassungswert. Kennt
+    /// eine Version das Feld nicht, geht mit ihm nichts verloren.
+    pub(crate) fn is_same_as_missing(&self, value: &str) -> bool {
+        value.is_empty() || self.default == Some(value)
+    }
+
     /// Ob es das Feld in dieser Version gibt.
     pub(crate) fn exists_in(&self, version: Version) -> bool {
         self.since.is_none_or(|since| since <= version)

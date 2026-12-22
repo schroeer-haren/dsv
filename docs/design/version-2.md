@@ -41,7 +41,7 @@ Dateien) und aus [`architecture.md`](../architecture.md).
 | Schreiben        | `write` prüft vollständig und liefert Dateiname, Text und auf Wunsch das ZIP                                              |
 | DSV7 und DSV8    | `convert` wandelt um und nennt jede Änderung; `write` ändert nie still eine Bedeutung                                     |
 | Übergabe nach JS | Ein JSON-Text je Aufruf, reine Funktionen, keine nativen Klassen                                                          |
-| Node.js          | `@schroeer-haren/dsv` mit allen acht Binärdateien, höchstens 5 MB gepackt und 12 MB entpackt; sonst Plattformpakete       |
+| Node.js          | `@schroeer-haren/dsv` mit allen acht Binärdateien, höchstens 8 MB gepackt und 16 MB entpackt                              |
 | Browser          | `@schroeer-haren/dsv-web`: WebAssembly **ohne Threads** (`wasm32-unknown-unknown`), gleiche Schnittstelle, Teil von 2.0.0 |
 | Rust-Nutzer      | Git-Abhängigkeit mit Tag; crates.io vorerst nicht, der Crate ist aber dafür vorbereitet                                   |
 | Mindestversionen | Rust 1.88, Node.js 22.12                                                                                                  |
@@ -520,7 +520,8 @@ Mängel durchlässt, gibt es nicht mehr.
    `wettkampfnr`, `person.id` statt `veranstaltungsId`.
 6. **Felder, die eine Version nicht kennt, sind optional.** Ist eines gesetzt und
    wird als DSV7 geschrieben, ist das ein Fehler (`not-in-version`), kein stiller
-   Verlust. `convert` hilft beim Wechsel.
+   Verlust. Ausgenommen ist der Unterlassungswert: Er sagt dasselbe wie das fehlende Feld.
+   `convert` hilft beim Wechsel.
 7. **Fachbegriffe sind deutsch, alles Übrige englisch**: `wettkaempfe`,
    `gueltige_zeit`, aber `read`, `losses`, `path`, `language`.
 
@@ -797,7 +798,7 @@ scheitert mit `not-in-version`; niemand verlangt versehentlich etwas anderes.
 | 7 → 8    | Meldegeldpauschale                                                               | `MeaningChanged`: wird zur Pauschale je Verein, der Betrag bleibt |
 | 7 → 8    | Bankverbindung ohne Kontoinhaber                                                 | `InputNeeded`                                                     |
 | 8 → 7    | Meldegeldpauschale                                                               | `MeaningChanged`                                                  |
-| 8 → 7    | Kontoinhaber, Lastschrift, Geschlecht von Kampfrichter und Trainer               | `Dropped`                                                         |
+| 8 → 7    | Kontoinhaber, erteilte Lastschrift, Geschlecht von Kampfrichter und Trainer      | `Dropped`                                                         |
 | 8 → 7    | Kicks, Wettkampf oder Wertung `divers`, Teilnehmermeldegeld, Abschnittspauschale | `InputNeeded`: bleibt stehen, `write` verweigert                  |
 
 `convert` errät nichts. Was offen ist, bleibt offen, und `write` besteht darauf. Was
@@ -1791,7 +1792,7 @@ export function init(source?: string | URL | Response | BufferSource): Promise<v
 Sie liegt dafür unter `@schroeer-haren/dsv-web/dsv.wasm` bei.
 
 **Größe.** Mit den beiden Ergebnislisten lädt `init()` 213 KB. Die zwei übrigen Listenarten kommen
-hinzu; **geschätzt** werden es 270 bis 330 KB. Grenze: **300 KB (gzip)** für alles, was `init()` lädt, und 20 KB für den
+hinzu; mit der Meldeliste sind es 303 KB. Grenze: **350 KB (gzip)** für alles, was `init()` lädt, und 20 KB für den
 Teil davor. Die CI bricht darüber ab. Übersetzt wird mit `opt-level = "z"`. `wasm-opt`
 entfällt: Es verkleinert die Datei, vergrößert aber, was gepackt übertragen wird.
 
@@ -1867,14 +1868,12 @@ Diese Bibliothek ist ein kleiner Parser für Server und Kommandozeile; wenige
 Megabyte wiegen acht zusätzliche Pakete nicht auf. Die Forderung aus #15, dass
 niemand eine Version ohne ihre Binärdatei installiert, ist so von selbst erfüllt.
 
-**Grenze:** 5 MB gepackt und 12 MB entpackt, für alle acht zusammen. Mit zwei von vier
-Listenarten ist sie eingehalten, aber nicht
-sicher: Für alle vier sind **geschätzt** 12 bis 14 MB entpackt und 5 bis 6 MB gepackt zu
-erwarten, weil gut die Hälfte des Codes an den Listen hängt. Entschieden wird nach Paket 6 mit dem
-gemessenen Wert, vor der ersten Vorversion; bis dahin entsteht nichts, was daran hängt.
-Danach prüft jeder Release-Lauf. Darüber wird aufgeteilt. Der Wechsel ist auch später
-möglich, ohne dass Nutzer etwas ändern: Der von napi-rs erzeugte Lader sucht erst die
-Datei neben sich, dann das Plattformpaket.
+**Grenze:** 8 MB gepackt und 16 MB entpackt, für alle acht zusammen; `messen.yml` prüft sie. Zuerst
+galten 5 und 12 MB, mit drei von vier Listenarten sind es 5,4 und 12,4. Entschieden ist: Die
+Grenze steigt, es bleibt bei **einem** Paket. Acht Plattformpakete müsste der Inhaber einzeln
+bei npm einrichten, und ein paar Megabyte mehr stören eine Serveranwendung nicht. Ein späterer
+Wechsel bliebe möglich, ohne dass Nutzer etwas ändern: Der von napi-rs erzeugte Lader sucht erst
+die Datei neben sich, dann das Plattformpaket.
 
 ### 11.4 Was einmalig von Hand nötig ist
 
@@ -2151,8 +2150,9 @@ Objekt vom Typ `Input<Vereinsmeldeliste>`. Beide nennen zu jedem Fehler den Pfad
 
 **Bewusst anders als 1.2.0:**
 
-- Angaben, die es erst ab DSV8 gibt, sind in DSV7 ein Fehler (`not-in-version`). 1.2.0 ließ
-  Lastschrift und Geschlecht still weg.
+- Eine Angabe, die es erst ab DSV8 gibt, ist in DSV7 ein Fehler (`not-in-version`), wenn sie
+  verloren ginge: das Geschlecht von Kampfrichtern und Trainern und eine erteilte Lastschrift.
+  1.2.0 ließ sie still weg. `lastschrift: false` ist zulässig, denn ohne das Feld gilt dasselbe.
 - Zwischenlauf und Finale dürfen im Modell stehen, denn echte Meldelisten führen sie. 1.2.0
   lehnte sie beim Bauen ab. Eine Meldung darauf lehnt auch Version 2 ab.
 - Fehlt einem Kampfrichter die Nummer, vergibt der Schreiber die nächste freie.
@@ -2167,9 +2167,13 @@ Objekt vom Typ `Input<Vereinsmeldeliste>`. Beide nennen zu jedem Fehler den Pfad
 `buildVereinsmeldeliste` in beiden Versionen, dieselben Zeilen für alle 34 echten Meldelisten, und
 bei 8.000 zufällig veränderten Dateien nimmt Version 2 nichts an, was 1.2.0 ablehnt.
 
-**Gemessen** (`messen.yml`): `init()` lädt im Browser jetzt 298 KB, die Grenze liegt bei 300 KB.
-Paket 6 wird sie überschreiten; vorher ist zu entscheiden, ob die Grenze steigt oder etwas
-entfällt. `read()` braucht bei der größten Datei 0,55 der Zeit von 1.2.0.
+**Gemessen** (`messen.yml`): Mit drei von vier Listenarten lädt `init()` im Browser 303 KB, die acht
+nativen Dateien haben 12,4 MB, gepackt 5,4 MB. Damit waren die ersten Grenzen überschritten; sie
+sind jetzt 350 KB (Abschnitt 10.2), 16 und 8 MB (Abschnitt 11.3). Paket 8 sucht nach Einsparungen
+für den Browser. `read()` braucht 0,40 bis 0,48 der Zeit von 1.2.0, `write()` 0,74.
+
+**Prüfprogramm:** Bei der Meldeliste bestehen in DSV8 277 von 280 Regeln, in DSV7 266 von 269. 1.2.0
+bestand 275 und 264.
 
 **Gepackte Dateien** erkennt `read` am Inhalt. Entpackt werden höchstens 16 MiB, gezählt nach der
 Angabe und nach der tatsächlichen Menge. Pfade, mehrere Dateien, Verschlüsselung und falsche

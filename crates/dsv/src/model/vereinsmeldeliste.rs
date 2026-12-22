@@ -236,7 +236,7 @@ pub struct Verein {
     /// Nationenkürzel, etwa `GER`.
     pub nation: String,
     /// Ob der Verein dem Einzug per Lastschrift zustimmt. Gibt es ab DSV8; ohne Angabe heißt es
-    /// dort nein.
+    /// nein. In DSV7 lässt sich deshalb nur `true` nicht schreiben.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub lastschrift: Option<bool>,
 }
@@ -268,7 +268,7 @@ impl Verein {
         self
     }
 
-    /// Ob der Verein dem Einzug per Lastschrift zustimmt; nur DSV8.
+    /// Ob der Verein dem Einzug per Lastschrift zustimmt; `true` nur in DSV8.
     #[must_use]
     pub fn lastschrift(mut self, lastschrift: bool) -> Self {
         self.lastschrift = Some(lastschrift);

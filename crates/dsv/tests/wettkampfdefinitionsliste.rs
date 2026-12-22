@@ -371,6 +371,13 @@ fn nach_dsv7() {
     );
     assert_eq!(neu.liste.lastschrift, None);
     assert!(dsv::write(&neu.liste, Version::Dsv7).is_ok());
+
+    // „Nein“ gilt in DSV7 auch ohne Angabe; es geht also nichts verloren.
+    let nein = read(&LASTSCHRIFT.replace("LASTSCHRIFT:J;", "LASTSCHRIFT:N;")).liste;
+    assert_eq!(nein.lastschrift, Some(false));
+    let neu = dsv::convert(nein, Version::Dsv7);
+    assert!(neu.changes.iter().all(|c| c.path != "lastschrift"), "{:?}", neu.changes);
+    assert!(dsv::write(&neu.liste, Version::Dsv7).is_ok());
 }
 
 /// Was `convert` als offen nennt, sind genau die Stellen, an denen `write` die Version
