@@ -104,8 +104,18 @@ const fn changes_umlaut(umlaut: char, mark: char) -> bool {
         'ö' | 'Ö' => matches!(mark, '\u{304}' | '\u{31b}' | '\u{323}' | '\u{328}'),
         'ü' | 'Ü' => matches!(
             mark,
-            '\u{300}' | '\u{301}' | '\u{304}' | '\u{30c}' | '\u{31b}' | '\u{323}' | '\u{324}'
-                | '\u{328}' | '\u{32d}' | '\u{330}' | '\u{340}' | '\u{341}'
+            '\u{300}'
+                | '\u{301}'
+                | '\u{304}'
+                | '\u{30c}'
+                | '\u{31b}'
+                | '\u{323}'
+                | '\u{324}'
+                | '\u{328}'
+                | '\u{32d}'
+                | '\u{330}'
+                | '\u{340}'
+                | '\u{341}'
         ),
         _ => false,
     }
@@ -179,9 +189,8 @@ mod tests {
         for character in name.nfc() {
             match replacement(character) {
                 Some(text) => out.push_str(text),
-                None => out.extend(
-                    core::iter::once(character).nfd().filter(char::is_ascii_alphanumeric),
-                ),
+                None => out
+                    .extend(core::iter::once(character).nfd().filter(char::is_ascii_alphanumeric)),
             }
         }
         out
