@@ -2,6 +2,14 @@
   "name": "@schroeer-haren/dsv-web",
   "version": "2.0.0-alpha.0",
   "description": "DSV-Dateien des Deutschen Schwimm-Verbands im Browser lesen, prüfen und schreiben",
+  "keywords": [
+    "dsv",
+    "dsv7",
+    "dsv8",
+    "schwimmen",
+    "swimming",
+    "webassembly"
+  ],
   "license": "MIT",
   "repository": {
     "type": "git",

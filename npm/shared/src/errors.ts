@@ -43,6 +43,8 @@ export type DsvErrorCode =
   | 'forbidden-character'
   | 'not-representable'
   | 'not-initialized'
+  | 'wasm-blocked'
+  | 'load-failed'
   | 'internal';
 
 // Über Paketgrenzen hinweg gleich, damit ein Fehler aus dem einen Paket im anderen zählt.

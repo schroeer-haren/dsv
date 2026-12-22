@@ -4,7 +4,7 @@
 // `wasm-opt` fehlt mit Absicht: Es verkleinert die Datei, aber nicht das, was gepackt
 // übertragen wird.
 import { execFileSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 
@@ -16,8 +16,21 @@ const run = (command, args) => execFileSync(command, args, { cwd: root, stdio: '
 run('cargo', ['build', '--profile', 'wasm', '--package', 'dsv-wasm', '--target', target]);
 run('wasm-bindgen', [
   ...['--target', 'web', '--no-typescript', '--out-name', 'dsv', '--out-dir', out],
+  // `init()` übergibt immer ein fertiges Modul. Mit dem üblichen Verweis auf die Datei kopierten
+  // Bundler sie zusätzlich in jede Anwendung.
+  '--omit-default-module-path',
+  // Nach einem Absturz ist die Instanz unbrauchbar; damit entsteht sofort eine neue.
+  '--experimental-reset-state-function',
   `target/${target}/wasm/dsv_wasm.wasm`,
 ]);
+
+// Wer `dsv.wasm` selbst ausliefert, vergisst sie leicht beim Aktualisieren. Die Version steht
+// deshalb in der Datei, als eigener Abschnitt, und `init()` vergleicht sie.
+const [, version] = /^version = "(.+)"$/m.exec(readFileSync(`${root}Cargo.toml`, 'utf8'));
+appendFileSync(`${out}/dsv.js`, `\nexport const VERSION = '${version}';\n`);
+const text = (value) => [Buffer.byteLength(value), ...Buffer.from(value)];
+const section = [...text('dsv-version'), ...Buffer.from(version)];
+appendFileSync(`${out}/dsv_bg.wasm`, Uint8Array.of(0, section.length, ...section));
 
 const packed = gzipSync(readFileSync(`${out}/dsv_bg.wasm`), { level: 9 });
 writeFileSync(`${out}/dsv-base64.js`, `export default '${packed.toString('base64')}';\n`);

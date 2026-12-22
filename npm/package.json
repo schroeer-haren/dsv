@@ -13,7 +13,8 @@
     "wasm": "node scripts/wasm.mjs",
     "build": "tsdown",
     "typecheck": "tsc --noEmit --incremental false",
-    "test": "node --test tests/*.ts"
+    "test": "node --test tests/*.ts",
+    "test:web": "node --import ./dsv-web/tests/ersatz.mjs --test tests/beispiele.ts tests/document.ts tests/werte.ts tests/vergleich.ts"
   },
   "devDependencies": {
     "@napi-rs/cli": "3.13.0",
