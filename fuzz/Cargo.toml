@@ -8,6 +8,7 @@ edition = "2024"
 cargo-fuzz = true
 
 [dependencies]
+arbitrary = "1.5"
 dsv = { path = "../crates/dsv", package = "dsv-schwimmen" }
 libfuzzer-sys = "0.4.13"
 
@@ -28,6 +29,13 @@ bench = false
 [[bin]]
 name = "write"
 path = "fuzz_targets/write.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "modell"
+path = "fuzz_targets/modell.rs"
 test = false
 doc = false
 bench = false
