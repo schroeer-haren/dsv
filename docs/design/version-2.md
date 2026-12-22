@@ -972,7 +972,8 @@ impl Document {
 }
 pub struct FieldEdit { pub line: u32, pub field: String, pub value: String }   // FieldEdit::new(line, field, value)
 pub struct Line<'a> { pub number: u32, pub text: &'a str, pub ending: &'a str, pub kind: LineKind<'a> }
-pub enum LineKind<'a> { Element(Element<'a>), Comment, Blank }
+#[non_exhaustive]
+pub enum LineKind<'a> { Element(Element<'a>), Comment, MalformedComment, Blank }
 impl<'a> Element<'a> {
     pub fn line(&self) -> u32;
     pub fn name(&self) -> &'a str;
@@ -1228,9 +1229,9 @@ Sie gilt für beide Pakete, `@schroeer-haren/dsv` und `@schroeer-haren/dsv-web`.
 Browser kommt allein `init` hinzu (Abschnitt 9.8).
 
 ```ts
-export function read(data: Uint8Array | string, options?: ReadOptions): Reading;
+export function read(data: Uint8Array | ArrayBuffer | string, options?: ReadOptions): Reading;
 export function read<M extends keyof Modelle>(
-  data: Uint8Array | string,
+  data: Uint8Array | ArrayBuffer | string,
   options: ReadOptions & { expect: M },
 ): Reading<Modelle[M]>;
 
@@ -1290,7 +1291,7 @@ export interface DsvFile {
 }
 
 export class DsvDocument {
-  static parse(data: Uint8Array | string): DsvDocument;
+  static parse(data: Uint8Array | ArrayBuffer | string): DsvDocument;
   readonly text: string;
   readonly listenart: string | undefined;
   readonly version: string | undefined;
@@ -2067,7 +2068,16 @@ dazu sind alle 1.204 echten lesbar. Drei Abweichungen sind gewollt, jede andere 
 `crates/dsv/tests/werte.json`, die Rust, TypeScript und der Vergleich mit 1.2.0 lesen.
 
 **Speicher:** `DsvDocument` schickt den Text nicht mehr zurück und zählt Zeilen ohne Element
-nicht auf. 10 MB Leerzeilen brauchen 31 MB; vorher scheiterten sie.
+nicht auf. 10 MB Leerzeilen scheiterten vorher. Jetzt wächst der Speicher des Prozesses
+(`rss`, Node.js 26, Linux) durch `parse`, `elements()` und `text` um rund 31 MB, gemessen in
+`npm/tests/document.ts`. `lines()` ist darin nicht enthalten: Es legt je Zeile ein Objekt an,
+bei zehn Millionen Zeilen zusammen gut 500 MB.
+
+**Für 2.0 festgelegt:** Ein `DsvElement` ist eine Kopie, deren Angaben `structuredClone` und
+`postMessage` überstehen; `field(name)` steht am Prototyp und bleibt dabei zurück. Seine
+`fieldNames` sind eingefroren. Eingaben sind `Uint8Array`, `ArrayBuffer` und Text; alles andere
+ergibt `invalid-input`. Zeilen, die mit `(*` beginnen und nicht eindeutig sind, heißen
+`LineKind::MalformedComment` und `'malformed-comment'`.
 
 ## 14. Risiken
 

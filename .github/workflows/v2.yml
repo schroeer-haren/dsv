@@ -40,6 +40,7 @@ jobs:
         run: |
           cargo fmt --all || true
           cargo fmt --manifest-path fuzz/Cargo.toml || true
+          cargo metadata --manifest-path fuzz/Cargo.toml --format-version 1 > /dev/null || touch gescheitert # ergänzt fuzz/Cargo.lock
           npm --prefix npm run generate || touch gescheitert
           git add --all --intent-to-add -- . ':!gescheitert'
           git diff -- . ':!gescheitert' > korrektur.patch
@@ -66,7 +67,7 @@ jobs:
         if: '!cancelled()'
       - run: cargo test --workspace --features dsv-schwimmen/serde --no-fail-fast -- --nocapture
         if: '!cancelled()'
-      - run: cargo check --manifest-path fuzz/Cargo.toml
+      - run: cargo clippy --manifest-path fuzz/Cargo.toml -- -D warnings
         if: '!cancelled()'
       - run: cargo doc -p dsv-schwimmen --no-deps
         if: '!cancelled()'

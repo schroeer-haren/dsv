@@ -13,8 +13,13 @@ import { DsvError } from './errors.js';
 
 const pad = (value: number): string => String(value).padStart(2, '0');
 
-function unreadable(text: string, expected: string): DsvError {
-  return new DsvError('invalid-input', `"${text}" is not ${expected}`);
+/** Wie `pattern.exec`, aber ohne aus `undefined` oder einer Liste erst einen Text zu machen. */
+function match(text: string, pattern: RegExp, expected: string): RegExpExecArray {
+  const found = typeof text === 'string' ? pattern.exec(text) : null;
+  if (found === null) {
+    throw new DsvError('invalid-input', `"${String(text)}" is not ${expected}`);
+  }
+  return found;
 }
 
 function wholeNumber(value: number, max: number): number {
@@ -30,15 +35,14 @@ export type Zeit = ZeitWert;
 
 /** `99:59:59,99`: Das Format hat zwei Stellen für die Stunden. */
 const MAX_ZEIT = 35_999_999;
-const ZEIT = /^(?:(?:(\d{1,2}):)?([0-5]?\d):)?([0-5]?\d)[,.](\d{2})$/;
+const ZEIT = /^\s*(?:(?:(\d{1,2}):)?([0-5]?\d):)?([0-5]?\d)[,.](\d{2})\s*$/;
 
 /** Schwimmzeiten lesen und anzeigen. Ungültiges ergibt einen `DsvError`. */
 export const Zeit = {
   /** Liest `1:02,45`, `32,10` oder `00:01:02,45`. */
   parse(text: string): Zeit {
-    const match = ZEIT.exec(text.trim());
-    if (match === null) throw unreadable(text, 'a time such as 1:02,45');
-    const [, hours = '0', minutes = '0', seconds = '0', hundredths = '0'] = match;
+    const found = match(text, ZEIT, 'a time such as 1:02,45');
+    const [, hours = '0', minutes = '0', seconds = '0', hundredths = '0'] = found;
     const total = (Number(hours) * 60 + Number(minutes)) * 60 + Number(seconds);
     return Zeit.fromHundredths(total * 100 + Number(hundredths));
   },
@@ -74,9 +78,8 @@ const MAX_BETRAG = 4_294_967_295;
 export const Betrag = {
   /** Liest die Schreibweise der Norm: `7,50`. */
   parse(text: string): Betrag {
-    const match = /^(\d+),(\d{2})$/.exec(text);
-    if (match === null) throw unreadable(text, 'an amount such as 7,50');
-    return Betrag.fromCents(Number(match[1]) * 100 + Number(match[2]));
+    const [, euros, cents] = match(text, /^(\d+),(\d{2})$/, 'an amount such as 7,50');
+    return Betrag.fromCents(Number(euros) * 100 + Number(cents));
   },
   /** Macht aus einer Zahl einen Betrag. */
   fromCents(value: number): Betrag {
@@ -97,10 +100,11 @@ export type Datum = DatumWert;
 export const Datum = {
   /** Nimmt einen Tag der Form `2027-01-10` an. Gibt es ihn nicht, folgt ein `DsvError`. */
   parse(text: string): Datum {
-    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
-    const [year = 0, month = 0, day = 0] = (match ?? []).slice(1).map(Number);
-    if (match === null || day < 1 || day > daysIn(month, year)) {
-      throw unreadable(text, 'a date such as 2027-01-10');
+    const expected = 'a date such as 2027-01-10';
+    const found = match(text, /^(\d{4})-(\d{2})-(\d{2})$/, expected);
+    const [year = 0, month = 0, day = 0] = found.slice(1).map(Number);
+    if (day < 1 || day > daysIn(month, year)) {
+      throw new DsvError('invalid-input', `"${text}" is not ${expected}`);
     }
     return text as Datum;
   },
@@ -118,9 +122,7 @@ export type Uhrzeit = UhrzeitWert;
 export const Uhrzeit = {
   /** Nimmt eine Uhrzeit von `00:00` bis `23:59` an. Sonst folgt ein `DsvError`. */
   parse(text: string): Uhrzeit {
-    if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(text)) {
-      throw unreadable(text, 'a time of day such as 09:00');
-    }
+    match(text, /^(?:[01]\d|2[0-3]):[0-5]\d$/, 'a time of day such as 09:00');
     return text as Uhrzeit;
   },
 };
@@ -139,7 +141,7 @@ export const Strecke = {
 /** Wer in einer Wertung gewertet wird. */
 export type Wertungsklasse = WertungsklasseWert;
 
-/** Wertungsklassen anzeigen. Ob ein Jahrgang hineinfällt, sagt `umfasst`. */
+/** Wertungsklassen anzeigen. Der Wortlaut darf sich jederzeit ändern. Ob ein Jahrgang hineinfällt, sagt `umfasst`. */
 export const Wertungsklasse = {
   /** `offen`, `Jahrgang 2012–2013`, `Jahrgang 2012 und jünger` oder `AK 25`. */
   format(klasse: Wertungsklasse): string {

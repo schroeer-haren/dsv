@@ -62,6 +62,12 @@ await test('Was kein Wert ist, wird abgelehnt', () => {
     assert.throws(() => Betrag.fromCents(value), invalid);
     assert.throws(() => Betrag.format(value as Betrag), invalid);
   }
+  for (const { parse } of [Zeit, Betrag, Datum, Uhrzeit]) {
+    for (const value of [undefined, null, 3210, ['09:00']]) {
+      assert.throws(() => parse(value as never), invalid);
+    }
+  }
+  assert.throws(() => Technik.code(undefined as never), invalid);
   assert.throws(() => Technik.code('rueken' as Technik), invalid);
   assert.throws(() => Technik.label('rueken' as Technik), invalid);
 });

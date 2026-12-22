@@ -1,15 +1,19 @@
 // `DsvDocument` über die Hülle. Die Regeln selbst prüft `crates/dsv/tests/document.rs`.
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 
-import { DsvDocument, type FieldEdit, isDsvError } from '@schroeer-haren/dsv';
+import { DsvDocument, type FieldEdit, isDsvError, read, write } from '@schroeer-haren/dsv';
+
+const datei = new URL('../../test/fixtures/synth/vereinsergebnis.dsv8', import.meta.url);
 
 const text =
   '\uFEFF(* Erzeuger *)\r\nFORMAT:Vereinsergebnisliste;8;\n' +
   '(* neu *) ABSCHNITT: 1 ;15.03.2026;09:00;N; (* früh *)\r\nconstructor:1;\nABSCHNITT:2;\r(* offen';
 
 await test('Zeilen und Elemente', () => {
-  for (const input of [text, new TextEncoder().encode(text)]) {
+  const bytes = new TextEncoder().encode(text);
+  for (const input of [text, bytes, bytes.slice().buffer, Buffer.from(bytes)]) {
     const document = DsvDocument.parse(input);
     assert.equal(document.text, text);
     assert.equal(document.listenart, 'Vereinsergebnisliste');
@@ -18,7 +22,7 @@ await test('Zeilen und Elemente', () => {
     assert.equal(lines.map((line) => line.text + line.ending).join(''), text);
     assert.deepEqual(
       lines.map(({ kind }) => kind),
-      ['comment', 'element', 'element', 'element', 'element', 'comment'],
+      ['comment', 'element', 'element', 'element', 'element', 'malformed-comment'],
     );
     assert.deepEqual(lines[4], { number: 5, text: 'ABSCHNITT:2;', ending: '\r', kind: 'element' });
   }
@@ -57,6 +61,45 @@ await test('Felder ändern, alle oder keins', () => {
   assert.equal(document.elements()[1]?.field('abschnittsdatum'), '16.03.2026');
   document.setField(3, 'abschnittsdatum', '15.03.2026');
   assert.equal(document.text, text);
+});
+
+await test('Ein Element lässt sich verschicken und gehört nicht zum Dokument', () => {
+  const document = DsvDocument.parse(text);
+  const [, element] = document.elements();
+  assert.ok(element !== undefined);
+  const { line, name, fields, fieldNames, comment, leadingComment } = element;
+  const data = { line, name, fields, fieldNames, comment, leadingComment };
+  assert.deepEqual({ ...structuredClone(element) }, data);
+  assert.deepEqual(JSON.parse(JSON.stringify(element)), data);
+  assert.ok(!('comment' in (document.elements()[0] ?? {})));
+
+  element.fields[1] = 'x';
+  assert.throws(() => (element.fieldNames as string[]).push('x'), TypeError);
+  assert.equal(document.elements()[1]?.field('abschnittsdatum'), '15.03.2026');
+});
+
+await test('Andere Eingaben werden mit Grund abgelehnt', async () => {
+  const invalid = (error: unknown): boolean => isDsvError(error) && error.code === 'invalid-input';
+  for (const input of [undefined, null, 1, {}, [70], new Uint16Array(2), new Blob(['FORMAT'])]) {
+    assert.throws(() => read(input as never), invalid);
+    assert.throws(() => DsvDocument.parse(input as never), invalid);
+  }
+  assert.throws(() => read(text, null as never), invalid);
+  assert.throws(() => write(undefined as never, { version: 8 }), invalid);
+  assert.throws(() => DsvDocument.parse(text).setFields(undefined as never), invalid);
+
+  const file = new Blob([await readFile(datei)]);
+  assert.equal(read(await file.arrayBuffer()).complete, true);
+});
+
+await test('Version umstellen und ein neues Feld setzen braucht zwei Aufrufe', () => {
+  const document = DsvDocument.parse('FORMAT:Vereinsmeldeliste;7;\nTRAINER:1;Meier, Anna;');
+  const version = { line: 1, field: 'version', value: '8' };
+  const geschlecht = { line: 2, field: 'geschlecht', value: 'W' };
+  assert.throws(() => document.setFields([version, geschlecht]), isDsvError);
+  document.setFields([version]);
+  document.setFields([geschlecht]);
+  assert.equal(document.text, 'FORMAT:Vereinsmeldeliste;8;\nTRAINER:1;Meier, Anna;W;');
 });
 
 await test('DSV6 und unbekannte Listen', () => {

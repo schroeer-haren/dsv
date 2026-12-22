@@ -206,8 +206,9 @@ struct DocumentOutput<'a> {
     /// Zu jedem Elementnamen der Datei die Namen seiner Felder, soweit bekannt.
     field_names: BTreeMap<&'a str, Vec<&'static str>>,
     elements: Vec<ElementOutput<'a>>,
-    /// Nummern der Kommentarzeilen.
+    /// Nummern der Kommentarzeilen, die eindeutig sind, und der übrigen.
     comments: Vec<u32>,
+    malformed_comments: Vec<u32>,
 }
 
 #[derive(Serialize)]
@@ -231,6 +232,7 @@ impl<'a> DocumentOutput<'a> {
             field_names: BTreeMap::new(),
             elements: Vec::new(),
             comments: Vec::new(),
+            malformed_comments: Vec::new(),
         };
         for line in document.lines() {
             match line.kind {
@@ -248,7 +250,9 @@ impl<'a> DocumentOutput<'a> {
                     });
                 }
                 LineKind::Comment => output.comments.push(line.number),
-                LineKind::Blank => {}
+                LineKind::MalformedComment => output.malformed_comments.push(line.number),
+                // Was keinen Eintrag hat, gilt auf der anderen Seite als leer.
+                _ => {}
             }
         }
         output.field_names.retain(|_, names| !names.is_empty());
@@ -399,7 +403,10 @@ mod tests {
         assert_eq!(antwort["ok"]["fieldNames"]["ERZEUGER"][0], "software");
         assert!(antwort["ok"]["text"].as_str().unwrap().contains("ERZEUGER:x;"));
 
-        let antwort = json(&document("\n\n(* x *)\n".as_bytes()));
-        assert_eq!(antwort["ok"], json(r#"{"fieldNames":{},"elements":[],"comments":[3]}"#));
+        let antwort = json(&document("\n\n(* x *)\n(* y".as_bytes()));
+        assert_eq!(
+            antwort["ok"],
+            json(r#"{"fieldNames":{},"elements":[],"comments":[3],"malformedComments":[4]}"#)
+        );
     }
 }
