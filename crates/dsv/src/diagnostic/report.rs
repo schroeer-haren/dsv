@@ -149,6 +149,13 @@ impl Report {
         matches!(self.direction, Direction::Read)
     }
 
+    /// Ob ein lesbarer Wert, der nicht die Form der Norm hat, ein Fehler ist. Eine Meldeliste
+    /// lehnte schon 1.2.0 deswegen beim Schreiben ab. In den übrigen Listen sind die Regeln neu,
+    /// und echte Protokolle verstoßen dagegen.
+    pub(crate) const fn rejects_wrong_form(&self) -> bool {
+        !self.is_reading() && matches!(self.listenart, Listenart::Vereinsmeldeliste)
+    }
+
     /// Merkt sich, wo eine Zeile im Modell steht.
     pub(crate) fn locate(&mut self, line: u32, place: Place) {
         self.places.push((line, place));
@@ -194,7 +201,7 @@ impl Report {
     /// Merkt sich, dass eine Zeile auf ein Element verweist, das erst später kommt. Die Norm
     /// empfiehlt die umgekehrte Reihenfolge; eindeutig ist die Datei trotzdem.
     pub(crate) fn note_early(&mut self, line: u32, element: &'static str, target: &'static str) {
-        self.note(DiagnosticCode::ElementOrderViolation, line, element, target);
+        self.note(DiagnosticCode::ReferenceBeforeTarget, line, element, target);
     }
 
     fn note(

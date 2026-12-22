@@ -188,6 +188,14 @@ fn felder_ab_dsv8_in_dsv7() {
     ];
     assert_eq!(errors(&liste, Version::Dsv7), paths.map(|path| (code, path.to_owned())));
     assert_eq!(errors(&liste, Version::Dsv8), []);
+
+    // Auch eine unbekannte Angabe ist eine: Ohne Text fiele sie sonst still weg.
+    let mut liste = meldung();
+    let unbekannt = Geschlecht::Unbekannt(String::new());
+    liste.trainer.push(Trainer::new(1, "Coach, Kai").geschlecht(unbekannt));
+    let path = "trainer[0].geschlecht".to_owned();
+    assert_eq!(errors(&liste, Version::Dsv7), [(code, path.clone())]);
+    assert_eq!(errors(&liste, Version::Dsv8), [(DiagnosticCode::UnknownCode, path)]);
 }
 
 #[test]

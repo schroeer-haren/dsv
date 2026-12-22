@@ -6,10 +6,10 @@ use alloc::{
 };
 
 use super::{CellProblem, check_cell, check_format};
-use crate::check::rows::{RowRules, RowText};
+use crate::check::rows::{Origin, RowRules};
 use crate::diagnostic::{DiagnosticCode, Finding, Place, Report};
 use crate::document::edit::forbidden_character;
-use crate::document::lexer::{Fields, trim};
+use crate::document::trim;
 use crate::schema::{Cell, FieldDef, FieldType, ListDef, Row, WriteCells};
 
 /// Schreibt Zeilen in kanonischer Form und prüft dabei jeden Wert.
@@ -54,9 +54,7 @@ impl<'r> RowWriter<'r> {
             report: self.report,
         });
         if let Some((position, list)) = position.zip(self.text.get(start..)) {
-            let fields = Fields::new(list.strip_suffix(';').unwrap_or(list));
-            let text = RowText { def: R::DEF, fields, line: None, place: Some(place) };
-            self.rules.row(position, &text, self.report);
+            self.rules.row(position, R::DEF, list, Origin::Place(place), self.report);
         }
         self.text.push_str("\r\n");
     }
@@ -109,54 +107,75 @@ impl WriteCells for CellWriter<'_> {
         let Some(def) = self.defs.next() else { return };
         let version = self.report.version;
 
-        let mut value = String::new();
+        let start = self.text.len();
         match cell {
-            Cell::Value(content) => T::encode(content, &mut value),
+            Cell::Value(content) => T::encode(content, self.text),
             // Ein freiwilliges Feld bleibt leer: Eine fehlende Meldezeit ist keine Null.
-            Cell::Empty if def.required => value.push_str(def.none.unwrap_or_default()),
+            Cell::Empty if def.required => self.text.push_str(def.none.unwrap_or_default()),
             Cell::Empty => {}
-            Cell::Invalid(raw) => value.push_str(raw),
+            Cell::Invalid(raw) => self.text.push_str(raw),
         }
+        let written = self.text.get(start..).unwrap_or_default();
         // Vor dem Kürzen: Ein Zeilenumbruch am Rand verschwände sonst ohne Befund.
-        let forbidden = forbidden_character(&value);
+        let forbidden = forbidden_character(written);
         // Derselbe Leerraum wie beim Lesen; sonst läse sich der Text anders zurück.
-        let value = trim(&value);
+        let value = trim(written);
+        if value.len() < written.len() {
+            let value = String::from(value);
+            self.text.truncate(start);
+            self.text.push_str(&value);
+        }
+        let value = self.text.get(start..).unwrap_or_default();
+
         if !def.exists_in(version) {
-            if !value.is_empty() {
+            // Auch `Unbekannt("")` und bloßer Leerraum sind Angaben, die hier verschwänden.
+            let empty_code = matches!(cell, Cell::Value(_)) && !T::CODES.is_empty();
+            if empty_code || self.text.len() > start || forbidden.is_some() {
                 let finding = self.finding(DiagnosticCode::NotInVersion, def.name).value(value);
                 self.report.push(finding);
+                self.text.truncate(start);
             }
             return;
         }
-
-        if let Some(character) = forbidden {
-            let code_point = format!("U+{:04X}", u32::from(character));
-            let finding =
-                self.finding(DiagnosticCode::ForbiddenCharacter, def.name).value(code_point);
+        if let Some(finding) = self.problem::<T>(def, cell, value, forbidden) {
             self.report.push(finding);
-        } else if value.is_empty() {
-            if def.required {
-                self.report.push(self.finding(DiagnosticCode::MissingRequiredField, def.name));
-            } else if matches!(cell, Cell::Value(_)) && !T::CODES.is_empty() {
-                // `Unbekannt("")`: Aus „nicht gewertet, Grund unbekannt“ würde „gewertet“.
-                self.report.push(self.finding(DiagnosticCode::UnknownCode, def.name).value(""));
-            }
-        } else if let Cell::Value(content) = cell
-            && let Some(code) = T::conflict(content, version)
-        {
-            let finding = self.finding(code, def.name).value(value);
-            self.report.push(finding);
-        } else if !def.is_none(value) {
-            self.check::<T>(def, value);
         }
-        self.text.push_str(value);
         self.text.push(';');
     }
 }
 
 impl CellWriter<'_> {
+    fn problem<'a, T: FieldType>(
+        &self,
+        def: &'static FieldDef,
+        cell: &Cell<'a, T::Value<'a>>,
+        value: &str,
+        forbidden: Option<char>,
+    ) -> Option<Finding> {
+        if let Some(character) = forbidden {
+            let code_point = format!("U+{:04X}", u32::from(character));
+            let finding = self.finding(DiagnosticCode::ForbiddenCharacter, def.name);
+            return Some(finding.value(code_point));
+        }
+        if value.is_empty() {
+            if def.required {
+                return Some(self.finding(DiagnosticCode::MissingRequiredField, def.name));
+            }
+            // `Unbekannt("")`: Aus „nicht gewertet, Grund unbekannt“ würde „gewertet“.
+            let empty_code = matches!(cell, Cell::Value(_)) && !T::CODES.is_empty();
+            return empty_code
+                .then(|| self.finding(DiagnosticCode::UnknownCode, def.name).value(""));
+        }
+        if let Cell::Value(content) = cell
+            && let Some(code) = T::conflict(content, self.report.version)
+        {
+            return Some(self.finding(code, def.name).value(value));
+        }
+        if def.is_none(value) { None } else { self.check::<T>(def, value) }
+    }
+
     /// Geschrieben wird nur, was sich auch wieder lesen lässt.
-    fn check<T: FieldType>(&mut self, def: &'static FieldDef, value: &str) {
+    fn check<T: FieldType>(&self, def: &'static FieldDef, value: &str) -> Option<Finding> {
         let (version, listenart) = (self.report.version, self.report.listenart);
         let problem_finding = |problem: CellProblem| {
             let finding = self.finding(problem.code, def.name).value(value);
@@ -166,17 +185,13 @@ impl CellWriter<'_> {
                 None => finding,
             }
         };
-        let finding = match check_cell(def, value, version, listenart, false) {
-            Some(problem) => problem_finding(problem),
-            None if T::decode(value, version).is_none() => self
-                .finding(DiagnosticCode::InvalidValue, def.name)
-                .value(value)
-                .expected(T::expected(value)),
-            None => match check_format(def, value, listenart, false) {
-                Some(problem) => problem_finding(problem),
-                None => return,
-            },
-        };
-        self.report.push(finding);
+        if let Some(problem) = check_cell(def, value, version, listenart, false) {
+            return Some(problem_finding(problem));
+        }
+        if T::decode(value, version).is_none() {
+            let finding = self.finding(DiagnosticCode::InvalidValue, def.name);
+            return Some(finding.value(value).expected(T::expected(value)));
+        }
+        check_format(def, value, self.report.rejects_wrong_form()).map(problem_finding)
     }
 }

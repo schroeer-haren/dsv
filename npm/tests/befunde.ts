@@ -42,7 +42,7 @@ const NEU: Record<string, string> = {
   // danach keinen Platz im Modell und steht in `losses`.
   'row-skipped error WERTUNG.': '1 in 1',
   // Finals in Meldelisten. Die Norm nennt die Art dort nicht; 1.2.0 nahm sie ohne Hinweis an.
-  'unknown-code info WETTKAMPF.wettkampfart': '170 in 8',
+  'unlisted-code info WETTKAMPF.wettkampfart': '170 in 8',
 };
 
 /** Befunde, die nur 1.2.0 kennt: keine. */
@@ -95,7 +95,9 @@ function findings1(text: string): Found[] | undefined {
   return all.map(({ code, severity, line = null, data = {} }) => {
     const element = elementAt(lines, line);
     const field = fieldOf(code, element, data);
-    return { key: `${CODES[code] ?? code} ${severity} ${element}.${field}`, line };
+    // Ein Code, den die Norm nur an dieser Stelle nicht nennt, hat hier eine eigene Kennung.
+    const name = data['specGap'] === true ? 'unlisted-code' : (CODES[code] ?? code);
+    return { key: `${name} ${severity} ${element}.${field}`, line };
   });
 }
 

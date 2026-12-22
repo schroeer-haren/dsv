@@ -54,7 +54,7 @@ await test('9.7 Eine fehlerhafte Datei bleibt brauchbar', async () => {
   assert.equal(hasErrors, true);
   const [fehler] = diagnostics.filter(({ severity }) => severity === 'error');
   assert.equal(fehler?.path, 'personen[0].starts[0].endzeit');
-  assert.match(fehler.message, /^Zeile 49: PERSONENERGEBNIS\.endzeit/);
+  assert.match(fehler.message, /^Zeile 49: PERSONENERGEBNIS, Endzeit/);
 
   // `losses` wandert mit dem Modell mit; aus dem Tippfehler wird keine Falschangabe.
   assert.throws(

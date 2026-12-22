@@ -2,7 +2,8 @@
 
 use alloc::{borrow::ToOwned, format, string::String};
 
-use super::{Diagnostic, DiagnosticCode, Language, ReadError, Severity};
+use super::{Diagnostic, DiagnosticCode, Language, ReadError, Severity, label};
+use crate::document::lexer::is_element_name;
 
 /// Wählt den Text der Sprache; ausgewertet wird nur der gewählte.
 macro_rules! text {
@@ -16,16 +17,27 @@ macro_rules! text {
 
 pub(super) fn diagnostic(d: &Diagnostic, language: Language) -> String {
     let element = d.element.as_deref().unwrap_or("FORMAT");
-    let subject = match &d.field {
-        Some(field) => format!("{element}.{field}"),
-        None => element.to_owned(),
+    // Auf Deutsch heißt das Feld, wie man es nennt, sonst wie in `field`.
+    let (subject, owner) = match (&d.field, language) {
+        (Some(field), Language::De) => {
+            let label = label::field(field);
+            (format!("{element}, {label}"), format!("{element}: {label}"))
+        }
+        (Some(field), Language::En) => (format!("{element}.{field}"), String::new()),
+        (None, _) => (element.to_owned(), element.to_owned()),
     };
     let value = d.value.as_deref().unwrap_or("");
     let expected = d.expected.as_deref().unwrap_or("");
 
+    let one = value == "1";
+    // Eine Klasse ohne Grenzen hat keinen Wert, den man nennen könnte.
+    let open_class =
+        d.code == DiagnosticCode::InvalidValue && value.is_empty() && expected == "offen";
+    let times = if one { "once".to_owned() } else { format!("{value} times") };
+
     let mut sentence = match d.code {
         DiagnosticCode::MissingRequiredField => {
-            text!(language, format!("{subject} fehlt"), format!("{subject} is missing"))
+            text!(language, format!("{owner} fehlt"), format!("{subject} is missing"))
         }
         DiagnosticCode::MissingElement => text!(
             language,
@@ -35,7 +47,7 @@ pub(super) fn diagnostic(d: &Diagnostic, language: Language) -> String {
         DiagnosticCode::CardinalityViolation => text!(
             language,
             format!("{element} kommt {value}-mal vor"),
-            format!("{element} occurs {value} times")
+            format!("{element} occurs {times}")
         ),
         DiagnosticCode::MutuallyExclusiveElements => text!(
             language,
@@ -52,10 +64,20 @@ pub(super) fn diagnostic(d: &Diagnostic, language: Language) -> String {
             format!("Die Meldung passt nicht zu Wettkampf {value}"),
             format!("the entry does not fit event {value}")
         ),
+        DiagnosticCode::RepeatedRow if one => text!(
+            language,
+            format!("{element} wiederholt eine frühere Zeile"),
+            format!("{element} repeats an earlier row")
+        ),
         DiagnosticCode::RepeatedRow => text!(
             language,
             format!("{element} wiederholt frühere Zeilen, insgesamt {value}-mal"),
             format!("{element} repeats earlier rows, {value} times in total")
+        ),
+        DiagnosticCode::InvalidValue if open_class => text!(
+            language,
+            format!("{element}: Die Wertungsklasse hat keine Grenzen; gemeint ist wohl die offene"),
+            format!("{element}: the class has no bounds; use the open class instead")
         ),
         DiagnosticCode::InvalidValue => text!(
             language,
@@ -67,6 +89,11 @@ pub(super) fn diagnostic(d: &Diagnostic, language: Language) -> String {
             format!("{subject}: Der Code „{value}“ ist unbekannt"),
             format!("{subject}: unknown code \"{value}\"")
         ),
+        DiagnosticCode::UnlistedCode => text!(
+            language,
+            format!("{subject}: „{value}“ nennt die Norm an dieser Stelle nicht, es gilt aber"),
+            format!("{subject}: the standard does not list \"{value}\" here, but it is accepted")
+        ),
         DiagnosticCode::NotInVersion if d.field.is_none() => text!(
             language,
             format!("Das Element {element} gibt es in dieser Version nicht"),
@@ -76,6 +103,11 @@ pub(super) fn diagnostic(d: &Diagnostic, language: Language) -> String {
             language,
             format!("{subject}: „{value}“ gibt es in dieser Version nicht"),
             format!("{subject}: \"{value}\" does not exist in this version")
+        ),
+        DiagnosticCode::UnknownElement if !is_element_name(value) => text!(
+            language,
+            format!("„{value}“ ist kein bekanntes Element"),
+            format!("\"{value}\" is not a known element")
         ),
         DiagnosticCode::UnknownElement => text!(
             language,
@@ -88,6 +120,11 @@ pub(super) fn diagnostic(d: &Diagnostic, language: Language) -> String {
             format!("{element} could not be assigned: \"{value}\"")
         ),
         // Der Sammeleintrag nennt kein Element, nur eine Zahl.
+        DiagnosticCode::DataLost if d.element.is_none() && one => text!(
+            language,
+            "Eine weitere Angabe war nicht lesbar und fehlt im Modell",
+            "one more item could not be read and is missing from the model"
+        ),
         DiagnosticCode::DataLost if d.element.is_none() => text!(
             language,
             format!("{value} weitere Angaben waren nicht lesbar und fehlen im Modell"),
@@ -131,6 +168,9 @@ pub(super) fn diagnostic(d: &Diagnostic, language: Language) -> String {
             format!("{subject}: Der Verein „{value}“ steht nicht in der Liste der Vereine"),
             format!("{subject}: club \"{value}\" is not in the list of clubs")
         ),
+        DiagnosticCode::IncompleteRelay if one => {
+            text!(language, "Die Staffel nennt nur ein Mitglied", "the relay names only one member")
+        }
         DiagnosticCode::IncompleteRelay => text!(
             language,
             format!("Die Staffel nennt nur {value} Mitglieder"),
@@ -138,13 +178,13 @@ pub(super) fn diagnostic(d: &Diagnostic, language: Language) -> String {
         ),
         DiagnosticCode::ConditionalFieldRequired => text!(
             language,
-            format!("{subject} sollte hier angegeben sein"),
+            format!("{owner} sollte hier angegeben sein"),
             format!("{subject} should be given here")
         ),
-        DiagnosticCode::ElementOrderViolation if !expected.is_empty() => text!(
+        DiagnosticCode::ReferenceBeforeTarget => text!(
             language,
             format!("{element} verweist auf {expected}, das erst später kommt ({value}-mal)"),
-            format!("{element} refers to {expected}, which only follows later ({value} times)")
+            format!("{element} refers to {expected}, which only follows later ({times})")
         ),
         DiagnosticCode::ElementOrderViolation => text!(
             language,
@@ -161,6 +201,9 @@ pub(super) fn diagnostic(d: &Diagnostic, language: Language) -> String {
             format!("{element}: Am Zeilenende fehlt das Semikolon"),
             format!("{element}: the final semicolon is missing")
         ),
+        DiagnosticCode::UnexpectedFieldCount if one => {
+            text!(language, format!("{element} hat ein Feld"), format!("{element} has one field"))
+        }
         DiagnosticCode::UnexpectedFieldCount => text!(
             language,
             format!("{element} hat {value} Felder"),
@@ -201,9 +244,9 @@ pub(super) fn diagnostic(d: &Diagnostic, language: Language) -> String {
     // Diese beiden nennen `expected` schon im Satz.
     let mentioned = matches!(
         d.code,
-        DiagnosticCode::MutuallyExclusiveElements | DiagnosticCode::ElementOrderViolation
+        DiagnosticCode::MutuallyExclusiveElements | DiagnosticCode::ReferenceBeforeTarget
     );
-    if !expected.is_empty() && !mentioned {
+    if !expected.is_empty() && !mentioned && !open_class {
         sentence.push_str(&text!(
             language,
             format!(", erwartet: {expected}"),
@@ -273,6 +316,13 @@ pub(super) fn write_error(diagnostics: &[Diagnostic], language: Language) -> Str
     let more = errors.count();
     if more == 0 {
         return first;
+    }
+    if more == 1 {
+        return text!(
+            language,
+            format!("{first} Dazu ein weiterer Fehler."),
+            format!("{first} And one more error.")
+        );
     }
     text!(
         language,

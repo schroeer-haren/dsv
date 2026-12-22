@@ -2,6 +2,7 @@
 
 mod code;
 mod error;
+mod label;
 mod loss;
 mod message;
 mod place;

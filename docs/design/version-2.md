@@ -875,24 +875,27 @@ pub struct Diagnostic {
 | `incomplete-relay`                                                                    | warning  | error     |
 | `unknown-verein`                                                                      | warning  | warning   |
 | `conditional-field-required`                                                          | warning¹ | warning¹  |
-| `element-order-violation`                                                             | warning³ | –         |
+| `element-order-violation`                                                             | warning  | –         |
 | `unterminated-field-list`, `unexpected-field-count`                                   | warning  | –         |
 | `unexpected-bom`, `replacement-character`, `conflicting-rows`, `too-many-diagnostics` | warning  | –         |
 | `malformed-comment`, `unexpected-line-ending`                                         | warning  | –         |
-| `element-after-comment`, `repeated-row`                                               | info     | –         |
+| `element-after-comment`                                                               | info     | –         |
+| `repeated-row`, `reference-before-target`                                             | info³    | –         |
+| `unlisted-code`                                                                       | info     | info      |
 | `forbidden-character`, `invalid-input`, `unknown-field`                               | –        | error     |
 | `missing-dsv-id`                                                                      | –        | info      |
 
 ¹ Einzelne Regeln und Werte weichen ab, wie heute im Schema vermerkt. Ein `tolerated`-Code
-ist beim Lesen eine Warnung, ein `gap`-Code in beiden Richtungen ein Hinweis. Beispiel:
+ist beim Lesen eine Warnung, ein `gap`-Code in beiden Richtungen ein Hinweis mit eigener
+Kennung (`unlisted-code`). Teilen sich zwei Vereine mit verschiedenem Namen eine Kennzahl, bleibt
+`ambiguous-reference` auch beim Schreiben eine Warnung. Weiteres Beispiel:
 Gemischte Wettkämpfe ohne Zuordnung `SW` sind in echten Dateien häufig und bleiben
 in beiden Richtungen eine Warnung.
 
 ² Nur in der Vereinsmeldeliste, wo schon 1.2.0 ablehnte; sonst eine Warnung.
 
-³ Ein Bezug auf eine Zeile, die erst später kommt, ist ein Hinweis. Die Norm empfiehlt die
-umgekehrte Reihenfolge, die Datei bleibt aber eindeutig. Dieser Hinweis und `repeated-row`
-zählen ihre Fälle, statt jeden zu nennen: Eine echte Datei wiederholt Tausende Zeilen.
+³ Beide zählen ihre Fälle, statt jeden zu nennen: Eine echte Datei wiederholt Tausende Zeilen.
+Einen Bezug vor seinem Ziel rät die Norm nur ab, die Datei bleibt eindeutig.
 
 `–` heißt, dass der Fall dort nicht entstehen kann. Reihenfolge, Trennzeichen und
 Zahl der Felder bestimmt beim Schreiben allein die Bibliothek.
@@ -2128,8 +2131,11 @@ Endstand steht aus. Offen sind vor allem:
   endet, und Zwischenzeiten jenseits der Strecke.
 
 **Gemessen** (`messen.yml`, gegen 1.2.0): Alle acht Ziele bauen, auch macOS ARM, zusammen 10,2 MB
-und 4,5 MB gepackt. Im Browser lädt `init()` 241 KB. `read()` braucht 0,54 der Zeit von 1.2.0, vor
-Paket 4 waren es 0,48.
+und 4,5 MB gepackt. Im Browser lädt `init()` 241 KB. `read()` brauchte 0,54 bis 0,64 der Zeit von
+1.2.0 und `write()` 1,09. Nach einer Nacharbeit sind es 0,43 bis 0,56 und 0,68, vor Paket 4 waren
+es 0,48 bis 0,54 und 1,05. Das Schreiben war schon seit den Korrekturen an Paket 1 langsam: Die
+Prüfung der Eingabe baute zu jeder Angabe einen Pfad als Text und sah nach jedem Zeichen nach
+falschen Listen. Seither prüft `probes/bench.mjs` für beide Wege eine Grenze.
 
 ### 13.4 Was Paket 5 ergeben hat
 
@@ -2152,6 +2158,10 @@ Objekt vom Typ `Input<Vereinsmeldeliste>`. Beide nennen zu jedem Fehler den Pfad
 **Verglichen mit 1.2.0** (`npm/tests/meldung.ts`, in jedem Lauf): dieselben Bytes wie
 `buildVereinsmeldeliste` in beiden Versionen, dieselben Zeilen für alle 34 echten Meldelisten, und
 bei 8.000 zufällig veränderten Dateien nimmt Version 2 nichts an, was 1.2.0 ablehnt.
+
+**Gemessen** (`messen.yml`): `init()` lädt im Browser jetzt 298 KB, die Grenze liegt bei 300 KB.
+Paket 6 wird sie überschreiten; vorher ist zu entscheiden, ob die Grenze steigt oder etwas
+entfällt. `read()` braucht bei der größten Datei 0,55 der Zeit von 1.2.0.
 
 **Gepackte Dateien** erkennt `read` am Inhalt. Entpackt werden höchstens 16 MiB, gezählt nach der
 Angabe und nach der tatsächlichen Menge. Pfade, mehrere Dateien, Verschlüsselung und falsche
