@@ -229,6 +229,19 @@ fn wiederholte_zeilen_ergeben_einen_hinweis_je_element() {
 }
 
 #[test]
+fn gleiche_kennzahl_mit_anderem_namen_ist_eine_warnung() {
+    let text = synth(PROTOKOLL);
+    let row = text.lines().find(|line| line.starts_with("VEREIN:")).unwrap();
+    let code = "ambiguous-reference VEREIN.vereinskennzahl".to_owned();
+    let other = set(row, "VEREIN", 0, "SG Musterland");
+    let (read, write) = added(PROTOKOLL, |t| append(t, other.trim()));
+    assert!(read.contains(&(Warning, code.clone())), "{read:?}");
+    assert!(write.is_empty(), "{write:?}");
+    let (_, write) = added(PROTOKOLL, |t| append(t, row));
+    assert!(write.contains(&(Error, code)), "{write:?}");
+}
+
+#[test]
 fn verweise_und_kennungen_der_meldeliste() {
     let cases = [
         ("STARTPN:999;1;;", "dangling-reference STARTPN.veranstaltungsId"),
