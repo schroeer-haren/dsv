@@ -5,6 +5,11 @@ export interface LexedComment {
   readonly raw: string;
   /** 1-basiert. */
   readonly line: number;
+  /**
+   * Nur gesetzt, wenn der Zeile die schliessende Klammer fehlt oder hinter ihr
+   * Text steht, der kein Element ist.
+   */
+  readonly malformed?: true;
 }
 
 /** Eine leere Zeile oder eine Zeile aus reinem Leerraum. */
@@ -27,6 +32,8 @@ export interface LexedElement {
   readonly rawFields: readonly string[];
   /** Ein Kommentar am Zeilenende hinter dem letzten Semikolon, sonst `null`. */
   readonly comment: string | null;
+  /** Der Kommentar vor dem Element, falls die Zeile mit einem beginnt. */
+  readonly leadingComment?: string;
   /** `true` bei einem Element ohne Doppelpunkt und ohne Attribute (`DATEIENDE`). */
   readonly bare: boolean;
   /**
@@ -83,6 +90,109 @@ function splitTrailingComment(rest: string): { body: string; comment: string | n
 }
 
 /**
+ * Alle Elementnamen der vier Listenarten.
+ *
+ * Eigene Liste statt eines Imports, damit die schema-freie Ebene die Schemata
+ * nicht mitzieht; `test/lexer/lex-line.test.ts` hält sie deckungsgleich.
+ */
+export const ELEMENT_NAMES: ReadonlySet<string> = new Set([
+  'FORMAT',
+  'ERZEUGER',
+  'VERANSTALTUNG',
+  'VERANSTALTUNGSORT',
+  'AUSSCHREIBUNGIMNETZ',
+  'VERANSTALTER',
+  'AUSRICHTER',
+  'MELDEADRESSE',
+  'MELDESCHLUSS',
+  'BANKVERBINDUNG',
+  'LASTSCHRIFT',
+  'BESONDERES',
+  'NACHWEIS',
+  'ABSCHNITT',
+  'WETTKAMPF',
+  'WERTUNG',
+  'PFLICHTZEIT',
+  'MELDEGELD',
+  'DATEIENDE',
+  'VEREIN',
+  'ANSPRECHPARTNER',
+  'KARIMELDUNG',
+  'KARIABSCHNITT',
+  'TRAINER',
+  'PNMELDUNG',
+  'HANDICAP',
+  'STARTPN',
+  'STMELDUNG',
+  'STARTST',
+  'STAFFELPERSON',
+  'KAMPFGERICHT',
+  'PNERGEBNIS',
+  'PNZWISCHENZEIT',
+  'PNREAKTION',
+  'STERGEBNIS',
+  'STZWISCHENZEIT',
+  'STABLOESE',
+  'PERSON',
+  'PERSONENERGEBNIS',
+  'STAFFEL',
+  'STAFFELERGEBNIS',
+]);
+
+/** Ein bekannter Elementname mit mindestens einem Trennzeichen, oder DATEIENDE. */
+function looksLikeElement(text: string): boolean {
+  const name = /^([A-ZÄÖÜ]+)\s*:.*;/.exec(text)?.[1];
+  return name === undefined ? /^DATEIENDE\s*$/.test(text) : ELEMENT_NAMES.has(name);
+}
+
+/** Ob irgendwo ein `*)` steht, zu dem kein `(*` davor gehört. */
+function hasStrayClose(text: string): boolean {
+  let open = 0;
+  for (const [token] of text.matchAll(/\(\*|\*\)/g)) {
+    open += token === '(*' ? 1 : -1;
+    if (open < 0) return true;
+  }
+  return false;
+}
+
+/**
+ * Zerlegt eine Zeile, die mit `(*` beginnt.
+ *
+ * Kommentare sind einzeilig und in Klammern eingeschlossen (dsv8.md:155 ff.).
+ * Was dahinter in derselben Zeile steht, regelt die Spezifikation nicht. Früher
+ * galt die ganze Zeile als Kommentar; eine Meldung hinter einem Vermerk ging
+ * damit spurlos verloren.
+ *
+ * Gelesen wird ein Element nur, wenn es eindeutig ausserhalb des Kommentars
+ * steht. Bei verschachtelten oder überzähligen Klammern könnte jemand die ganze
+ * Zeile auskommentiert haben — `(* (* Nachmeldung *) STARTPN:1;1;; *)` —, und ein
+ * gestrichener Start darf nicht wieder zur Meldung werden.
+ */
+function lexCommentLine(raw: string, line: number): LexedComment | LexedElement {
+  const malformed = { kind: 'comment', raw, line, malformed: true } as const;
+  let start = raw.indexOf('(*');
+  let nested = false;
+
+  for (;;) {
+    const close = raw.indexOf('*)', start + 2);
+    if (close === -1) return malformed;
+    nested ||= raw.slice(start + 2, close).includes('(*');
+
+    const text = raw.slice(close + 2).trimStart();
+    if (text === '') return { kind: 'comment', raw, line };
+
+    const next = raw.length - text.length;
+    if (text.startsWith('(*')) {
+      start = next;
+      continue;
+    }
+    if (nested || hasStrayClose(text) || !looksLikeElement(text)) return malformed;
+
+    return { ...lexElement(text, raw, line), leadingComment: raw.slice(0, next) };
+  }
+}
+
+/**
  * Zerlegt eine einzelne Zeile in ihre Bestandteile.
  *
  * @param raw Die Zeile ohne Zeilenende.
@@ -92,14 +202,19 @@ export function lexLine(raw: string, line: number): LexedLine {
   const trimmed = raw.trim();
 
   if (trimmed === '') return { kind: 'blank', raw, line };
-  if (trimmed.startsWith('(*')) return { kind: 'comment', raw, line };
+  if (trimmed.startsWith('(*')) return lexCommentLine(raw, line);
 
-  const colon = raw.indexOf(':');
+  return lexElement(raw, raw, line);
+}
+
+/** Zerlegt `text`, den Teil der Zeile `raw`, der das Element enthält. */
+function lexElement(text: string, raw: string, line: number): LexedElement {
+  const colon = text.indexOf(':');
 
   if (colon === -1) {
     return {
       kind: 'element',
-      element: trimmed,
+      element: text.trim(),
       fields: [],
       rawFields: [],
       comment: null,
@@ -110,8 +225,8 @@ export function lexLine(raw: string, line: number): LexedLine {
     };
   }
 
-  const element = raw.slice(0, colon).trim();
-  const { body, comment } = splitTrailingComment(raw.slice(colon + 1));
+  const element = text.slice(0, colon).trim();
+  const { body, comment } = splitTrailingComment(text.slice(colon + 1));
 
   // Attribute sind mit `;` terminiert, nicht getrennt: `split` liefert daher ein
   // leeres Schlusselement, das kein Feld ist und genau einmal verworfen wird.

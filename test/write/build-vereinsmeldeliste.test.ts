@@ -45,17 +45,6 @@ const MELDUNG: VereinsmeldungInput = {
       ausuebung: 'GL',
       geschlecht: 'X',
     },
-    {
-      nummer: 101,
-      art: 'F',
-      abschnittsnr: 2,
-      anzahlStarter: 1,
-      einzelstrecke: 100,
-      technik: 'F',
-      ausuebung: 'GL',
-      geschlecht: 'W',
-      qualifikationAus: { nummer: 1, art: 'V' },
-    },
   ],
   verein: {
     bezeichnung: 'SV Test',
@@ -119,7 +108,6 @@ const EXPECTED = [
   'ABSCHNITT:2;09.01.2027;01:30;J;',
   'WETTKAMPF:1;V;1;1;100;F;GL;W;;;',
   'WETTKAMPF:2;E;2;4;50;L;GL;X;;;',
-  'WETTKAMPF:101;F;2;1;100;F;GL;W;1;V;',
   'VEREIN:SV Test;0123;10;GER;J;',
   'ANSPRECHPARTNER:Muster, Max;;;;GER;;;max@example.org;',
   'KARIMELDUNG:1;Muster, Rita;WKR;W;',
@@ -298,6 +286,73 @@ describe('buildVereinsmeldeliste', () => {
   it('stört sich nicht an einem unbekannten Feld ohne Wert', () => {
     const meldung = untyped({ zuviel: undefined });
     expect(buildVereinsmeldeliste(meldung, { version: 8 })).toBe(`${EXPECTED.join('\r\n')}\r\n`);
+  });
+
+  it.each(['Z', 'F', 'A', 'N'])('nimmt keinen Wettkampf der Art %s an', (art) => {
+    const errors = errorsOf(
+      untyped({
+        wettkaempfe: [...MELDUNG.wettkaempfe, { ...MELDUNG.wettkaempfe[0], nummer: 101, art }],
+      }),
+    );
+    expect(errors.map((d) => [d.code, d.data?.['path'], d.data?.['value']])).toEqual([
+      ['invalid-enum-value', 'wettkaempfe[2].art', art],
+    ]);
+  });
+
+  it.each([
+    [undefined, 'missing-required-field'],
+    [null, 'missing-required-field'],
+    ['', 'invalid-value'],
+    [' ', 'invalid-value'],
+    ['4', 'invalid-value'],
+    [0, 'invalid-value'],
+    [-1, 'invalid-value'],
+    [1.5, 'invalid-value'],
+    [Number.NaN, 'invalid-value'],
+  ])('verlangt anzahlStarter als ganze Zahl ab 1: %j', (anzahl, code) => {
+    const errors = errorsOf(
+      untyped({
+        wettkaempfe: MELDUNG.wettkaempfe.map((w, i) =>
+          i === 0 ? { ...w, anzahlStarter: anzahl } : w,
+        ),
+      }),
+    );
+    expect(errors.map((d) => [d.code, d.data?.['path']])).toEqual([
+      [code, 'wettkaempfe[0].anzahlStarter'],
+    ]);
+  });
+
+  it.each(['N', 'J', '', 'false', 0, 1, null])('hält %j nicht für ein Ja oder Nein', (value) => {
+    const errors = errorsOf(
+      untyped({
+        verein: { ...MELDUNG.verein, lastschrift: value },
+        abschnitte: MELDUNG.abschnitte.map((a) => ({ ...a, relativeAngabe: value })),
+      }),
+    );
+    expect(errors.map((d) => [d.code, d.data?.['path']])).toEqual([
+      ['invalid-value', 'abschnitte[0].relativeAngabe'],
+      ['invalid-value', 'abschnitte[1].relativeAngabe'],
+      ['invalid-value', 'verein.lastschrift'],
+    ]);
+  });
+
+  it('schreibt true und false als J und N', () => {
+    const mit = (lastschrift: boolean): string =>
+      buildVereinsmeldeliste(
+        { ...MELDUNG, verein: { ...MELDUNG.verein, lastschrift } },
+        { version: 8 },
+      );
+    expect(mit(true)).toContain('VEREIN:SV Test;0123;10;GER;J;');
+    expect(mit(false)).toContain('VEREIN:SV Test;0123;10;GER;N;');
+  });
+
+  it('weist ein zweistelliges Jahr ab, statt 0027 zu schreiben', () => {
+    const errors = errorsOf(
+      untyped({
+        abschnitte: [{ ...MELDUNG.abschnitte[0], datum: { day: 9, month: 1, year: 27 } }],
+      }),
+    );
+    expect(errors.some((d) => d.data?.['field'] === 'abschnittsdatum')).toBe(true);
   });
 
   it('sammelt alle Werte, die sich nicht darstellen lassen', () => {
