@@ -142,11 +142,7 @@ pub struct Schwimmhalle {
 impl Schwimmhalle {
     /// Name, Ort und Land sind Pflicht.
     #[must_use]
-    pub fn new(
-        name: impl Into<String>,
-        ort: impl Into<String>,
-        land: impl Into<String>,
-    ) -> Self {
+    pub fn new(name: impl Into<String>, ort: impl Into<String>, land: impl Into<String>) -> Self {
         Self {
             name: name.into(),
             ort: ort.into(),

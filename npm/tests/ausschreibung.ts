@@ -161,6 +161,11 @@ function erwartet(graph: Graph, version: Version): unknown {
   };
 }
 
+/** Eine Wertung zu Wettkampf 5 als Finale; es gibt ihn nur als Entscheidung. */
+const VERLUSTE: Record<string, string[]> = {
+  'real/gh-dsvparser-definition.dsv7': ['WERTUNG:5;F;7;JG;0;9999;;OFFENE WERTUNG;'],
+};
+
 /** Ohne `undefined` und `null`, wie JSON. */
 const plain = (value: unknown): unknown =>
   JSON.parse(JSON.stringify(value, (_key, item: unknown) => (item === null ? undefined : item)));
@@ -178,7 +183,11 @@ await test('Werte aller Ausschreibungen gleichen 1.2.0', () => {
     assert.equal(listenart, 'Wettkampfdefinitionsliste');
     assert.notEqual(erzeuger.software, '');
     assert.deepEqual(plain(liste), plain(erwartet(graph, gelesen.version)), name);
-    assert.deepEqual(losses, [], name);
+    assert.deepEqual(
+      losses.map(({ value }) => value),
+      VERLUSTE[name] ?? [],
+      name,
+    );
     wettkaempfe += liste.wettkaempfe.length;
 
     try {

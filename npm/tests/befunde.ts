@@ -27,6 +27,8 @@ const NEU: Record<string, string> = {
   // Ein Platz von 0 ohne Grund. 1.2.0 prüfte Ergebnisse nur auf Bezüge.
   'conditional-field-required warning PNERGEBNIS.platz': '9 in 2',
   // Formen, die 1.2.0 nur in Meldelisten prüfte: fünfstellige DSV-ID und Nation „DK“.
+  // Jahrgänge in vertauschter Reihenfolge, ein Hinweis je Ausschreibung.
+  'implausible-value info WERTUNG.mindestJgAk': '5 in 5',
   'implausible-value warning PNERGEBNIS.dsvId': '12 in 2',
   'implausible-value warning PNERGEBNIS.nationalitaet1': '25 in 1',
   // Wörtlich wiederholte Zeilen, je Datei und Element ein Hinweis.
@@ -38,7 +40,7 @@ const NEU: Record<string, string> = {
   'repeated-row info WERTUNG.': '1 in 1',
   // Die Wertung eines Wettkampfs, den es nicht gibt. Beide melden den Verweis; hier hat sie
   // danach keinen Platz im Modell und steht in `losses`.
-  'row-skipped error WERTUNG.': '1 in 1',
+  'row-skipped error WERTUNG.': '2 in 2',
   // Finals in Meldelisten. Die Norm nennt die Art dort nicht; 1.2.0 nahm sie ohne Hinweis an.
   'unknown-code info WETTKAMPF.wettkampfart': '170 in 8',
 };

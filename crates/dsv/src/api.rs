@@ -13,8 +13,8 @@ use crate::diagnostic::{
 use crate::document::lexer;
 use crate::file::{DsvFile, FileName, NameError};
 use crate::format::{self, RowSource, RowWriter};
-use crate::model::{Ergebnisliste, Wettkampfdefinitionsliste};
 use crate::model::ergebnisliste::Ergebnisart;
+use crate::model::{Ergebnisliste, Wettkampfdefinitionsliste};
 use crate::schema::{Listenart, Version, list_def};
 
 /// Eine gelesene Datei: das Modell und was beim Lesen auffiel.
@@ -47,6 +47,7 @@ impl<L: Model> Reading<L> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[cfg_attr(feature = "serde", serde(untagged))]
+#[allow(clippy::large_enum_variant, reason = "je Datei gibt es genau eine")]
 #[non_exhaustive]
 pub enum Liste {
     /// Ausschreibung.
@@ -290,9 +291,10 @@ pub(crate) fn not_in_version<L: Model>(liste: &L, version: Version) -> Vec<Strin
     liste.write(&mut writer);
     writer.finish();
     let is_new_field = |d: &Diagnostic| {
-        let field = d.element.as_deref().and_then(|element| list.find(element)).and_then(|def| {
-            def.fields.iter().find(|field| Some(field.name) == d.field.as_deref())
-        });
+        let field =
+            d.element.as_deref().and_then(|element| list.find(element)).and_then(|def| {
+                def.fields.iter().find(|field| Some(field.name) == d.field.as_deref())
+            });
         field.is_some_and(|field| field.since == Some(version))
     };
     let (diagnostics, _) = report.finish();

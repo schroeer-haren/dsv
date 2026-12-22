@@ -47,13 +47,12 @@ fn nachweis(liste: &Wettkampfdefinitionsliste, report: &mut Report) {
         && let (Some(von), Some(bis)) = (nachweis.von, nachweis.bis)
         && bis < von
     {
-        let finding =
-            contradiction(report)
-                .place(Place::ROOT.field("nachweis"))
-                .element("NACHWEIS")
-                .field("nachweisBis")
-                .value(bis.to_string())
-                .expected(format!(">= {von}"));
+        let finding = contradiction(report)
+            .place(Place::ROOT.field("nachweis"))
+            .element("NACHWEIS")
+            .field("nachweisBis")
+            .value(bis.to_string())
+            .expected(format!(">= {von}"));
         report.push(finding);
     }
 }
@@ -67,8 +66,9 @@ fn klasse(
 ) {
     check_klasse(klasse, place, element, report);
     let Wertungsklasse::Altersklasse { von, bis } = klasse else { return };
-    // Ohne Angabe heißt die Zahl der Teilnehmenden 1.
-    let staffel = wettkampf.strecke.starter.is_some_and(|starter| starter > 1);
+    // Ohne Zahl der Teilnehmenden ist offen, ob es eine Staffel ist.
+    let Some(starter) = wettkampf.strecke.starter else { return };
+    let staffel = starter > 1;
     for (field, grenze) in [("mindestJgAk", von), ("maximalJgAk", bis)] {
         let expected = match grenze {
             Some(Altersklasse::Masters(alter)) if staffel => format!("{alter}+"),
@@ -76,13 +76,12 @@ fn klasse(
             _ => continue,
         };
         let value = grenze.as_ref().map(ToString::to_string).unwrap_or_default();
-        let finding =
-            contradiction(report)
-                .place(place)
-                .element(element)
-                .field(field)
-                .value(value)
-                .expected(expected);
+        let finding = contradiction(report)
+            .place(place)
+            .element(element)
+            .field(field)
+            .value(value)
+            .expected(expected);
         report.push(finding);
         // Eine leere Obergrenze liest sich wie die untere; einmal gemeldet genügt.
         if von == bis {

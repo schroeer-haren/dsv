@@ -13,8 +13,8 @@ use std::fmt::Write as _;
 use std::path::Path;
 
 use dsv::ergebnisliste as erg;
-use dsv::wettkampfdefinitionsliste as def;
 use dsv::tooling::{CodeRow, Codes, LISTENARTEN, code_types};
+use dsv::wettkampfdefinitionsliste as def;
 use ts_rs::{Config, TS};
 
 const HEADER: &str = "\

@@ -16,8 +16,8 @@ use dsv::ergebnisliste::{
 };
 use dsv::{
     Altersklasse, Ausrichter, Ausuebung, Bahnlaenge, Bestenliste, Datum, Enm, Ergebnisliste,
-    Erzeuger, Geschlecht, Kampfrichterposition, Kontakt, Liste, Nichtwertung, Qualifikation, Strecke,
-    Technik, Uhrzeit, Veranstaltung, Version, Wertung, Wertungsklasse, Wettkampfart, Zeit,
+    Erzeuger, Geschlecht, Kampfrichterposition, Kontakt, Liste, Nichtwertung, Qualifikation,
+    Strecke, Technik, Uhrzeit, Veranstaltung, Version, Wertung, Wertungsklasse, Wettkampfart, Zeit,
     Zeitmessung,
 };
 use libfuzzer_sys::fuzz_target;

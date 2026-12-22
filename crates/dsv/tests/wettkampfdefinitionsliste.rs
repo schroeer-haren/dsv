@@ -8,8 +8,8 @@ use std::path::Path;
 use dsv::wettkampfdefinitionsliste::{Meldegeld, Pflichtzeit};
 use dsv::{
     Altersklasse, Betrag, ChangeKind, Datum, DiagnosticCode, Geschlecht, Listenart, Meldegeldtyp,
-    Reading, Severity, Version, Wertungsklasse, Wettkampfart, Wettkampfdefinitionsliste,
-    WettkampfKey, Zeit,
+    Reading, Severity, Version, Wertungsklasse, WettkampfKey, Wettkampfart,
+    Wettkampfdefinitionsliste, Zeit,
 };
 use proptest::prelude::*;
 
@@ -77,8 +77,19 @@ fn rundreise_ueber_alle_fixtures() {
         }
     }
     println!("{geschrieben:?} geschrieben, abgelehnt:\n{}", abgelehnt.join("\n"));
-    let echte = abgelehnt.iter().filter(|line| line.starts_with("real/")).count();
-    assert_eq!(geschrieben[0] + echte, 31);
+    let echte: Vec<_> = abgelehnt.iter().filter(|line| line.starts_with("real/")).collect();
+    assert_eq!(geschrieben[0] + echte.len(), 31);
+    // Ein Finale, das auf einen Lauf verweist, den es nicht gibt; eine Wertung zu einem
+    // Wettkampf, den es nicht gibt; zwei Wertungen mit derselben Kennung.
+    assert_eq!(
+        echte,
+        [
+            "real/b-shsv-2026-09-19_FSK_Foerdepokal-Wk.dsv7: \
+             dangling-reference WETTKAMPF.qualifikationswettkampfnr",
+            "real/gh-dsvparser-definition.dsv7: data-lost WERTUNG",
+            "real/user-emsland-25mehrde.dsv7: ambiguous-reference WERTUNG.wertungsId",
+        ]
+    );
     // Von den synthetischen nur die absichtlich ungültigen.
     assert!(
         abgelehnt.iter().filter(|line| line.starts_with("synth/")).all(|l| l.contains("verstoss")),
@@ -158,7 +169,10 @@ fn kein_feld_geht_still_verloren() {
                         continue;
                     };
                     if value.is_empty() {
-                        assert!(gelesen.is_complete() && !gelesen.has_errors(), "{changed}");
+                        // Eine leere Bemerkung ist ein Mangel der Datei, aber kein Verlust.
+                        let mangel = name == "BESONDERES";
+                        assert_eq!(gelesen.has_errors(), mangel, "{changed}");
+                        assert!(gelesen.is_complete(), "{changed}");
                         assert_eq!(read(datei.text()).liste, gelesen.liste, "{changed}");
                     } else {
                         assert!(datei.text().contains(value), "{changed}");
@@ -322,11 +336,8 @@ fn nach_dsv8() {
 #[test]
 fn nach_dsv7() {
     let neu = dsv::convert(read(VOLL).liste, Version::Dsv7);
-    let changes: Vec<_> = neu
-        .changes
-        .iter()
-        .map(|c| (c.kind, c.path.as_str(), c.before.as_deref()))
-        .collect();
+    let changes: Vec<_> =
+        neu.changes.iter().map(|c| (c.kind, c.path.as_str(), c.before.as_deref())).collect();
     assert_eq!(
         changes,
         [
@@ -414,9 +425,32 @@ fn json_ergibt_dasselbe_modell() {
 
 /// Werte, die an anderer Stelle gültig wären, und solche, die nirgends passen.
 const WERTE: [&str; 26] = [
-    "", "0", "1", "2", "9999", "X", "E", "V", "Z", "AK", "JG", "25", "100+", "J", "N", "2010",
-    "24:00", "00:00:00,00", "0,00", "31.12.2026", "GER", "a:b", "(* x *)", "Wkmeldegeld",
-    "MELDEGELDPAUSCHALE", " ",
+    "",
+    "0",
+    "1",
+    "2",
+    "9999",
+    "X",
+    "E",
+    "V",
+    "Z",
+    "AK",
+    "JG",
+    "25",
+    "100+",
+    "J",
+    "N",
+    "2010",
+    "24:00",
+    "00:00:00,00",
+    "0,00",
+    "31.12.2026",
+    "GER",
+    "a:b",
+    "(* x *)",
+    "Wkmeldegeld",
+    "MELDEGELDPAUSCHALE",
+    " ",
 ];
 
 proptest! {

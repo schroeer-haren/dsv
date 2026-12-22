@@ -8,7 +8,7 @@ use alloc::{
 use crate::diagnostic::{DiagnosticCode, Finding, Place, Report};
 use crate::format::RowSource;
 use crate::format::common::{
-    Rows, WettkampfCells, WettkampfKern, number, optional_text, read_ausrichter, read_erzeuger,
+    Rows, WettkampfCells, WettkampfKern, optional_text, read_ausrichter, read_erzeuger,
     read_veranstalter, read_veranstaltung, read_wertung, skip, text, wettkampf_key,
 };
 use crate::format::reader::SourceRow;

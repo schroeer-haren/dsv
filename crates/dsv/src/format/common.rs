@@ -6,7 +6,7 @@
 
 use alloc::{borrow::ToOwned, collections::BTreeMap, string::String, vec::Vec};
 
-use crate::diagnostic::{DiagnosticCode, Place, Report};
+use crate::diagnostic::{DiagnosticCode, Finding, Place, Report};
 use crate::format::RowWriter;
 use crate::format::reader::SourceRow;
 use crate::model::{
@@ -18,7 +18,7 @@ use crate::schema::codes::{
 use crate::schema::common::{
     AusrichterRow, ErzeugerRow, VeranstalterRow, VeranstaltungRow, WertungRow, WettkampfRow,
 };
-use crate::schema::{Cell, Version};
+use crate::schema::{Cell, Listenart, Version};
 use crate::value::{Strecke, Wertungsklasse};
 
 /// Feldname im Modell zu einem Feld der Norm, für die Elemente mit gleicher Bedeutung in jeder
@@ -209,17 +209,8 @@ pub(crate) fn read_ausrichter(
     report: &mut Report,
 ) -> Option<Ausrichter> {
     let (source, row) = only(rows, report)?;
-    let AusrichterRow {
-        name_des_ausrichters,
-        name,
-        strasse,
-        plz,
-        ort,
-        land,
-        telefon,
-        fax,
-        email,
-    } = row;
+    let AusrichterRow { name_des_ausrichters, name, strasse, plz, ort, land, telefon, fax, email } =
+        row;
     report.locate(source.line, Place::ROOT.field("ausrichter"));
     let kontakt = KontaktCells { name, strasse, plz, ort, land, telefon, fax, email };
     Some(Ausrichter::new(text(name_des_ausrichters), kontakt.read()))
@@ -231,17 +222,7 @@ pub(crate) fn write_ausrichter(ausrichter: &Ausrichter, w: &mut RowWriter<'_>) {
     let name_des_ausrichters = text_cell(&ausrichter.name);
     w.row(
         Place::ROOT.field("ausrichter"),
-        &AusrichterRow {
-            name_des_ausrichters,
-            name,
-            strasse,
-            plz,
-            ort,
-            land,
-            telefon,
-            fax,
-            email,
-        },
+        &AusrichterRow { name_des_ausrichters, name, strasse, plz, ort, land, telefon, fax, email },
     );
 }
 
@@ -392,6 +373,17 @@ impl<'a> WettkampfCells<'a> {
                 if let Some(art) = art {
                     let field = "qualifikationswettkampfart";
                     report.lose(source.line, source.def.name, Some(field), art.code());
+                    // Bei Zwischenlauf und Finale meldet das schon `check::rows`.
+                    let reported = matches!(key.art, Wettkampfart::Zwischenlauf | Wettkampfart::Finale)
+                        && report.listenart != Listenart::Vereinsmeldeliste;
+                    if !reported {
+                        report.push(
+                            Finding::new(DiagnosticCode::ConditionalFieldRequired)
+                                .line(source.line)
+                                .element(source.def.name)
+                                .field("qualifikationswettkampfnr"),
+                        );
+                    }
                 }
                 None
             }

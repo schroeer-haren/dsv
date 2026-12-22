@@ -15,7 +15,7 @@ use crate::model::wettkampfdefinitionsliste::{
     Abschnitt, Bankverbindung, Meldegeld, Meldeschluss, Nachweis, Pflichtzeit, Schwimmhalle,
     Wettkampf,
 };
-use crate::model::{Wertung, Wettkampfdefinitionsliste, WettkampfKey};
+use crate::model::{Wertung, WettkampfKey, Wettkampfdefinitionsliste};
 use crate::schema::Cell;
 use crate::schema::codes::{Bestenliste, Geschlecht, Meldegeldtyp, Nachweisbahn};
 use crate::schema::wettkampfdefinitionsliste::{
@@ -175,7 +175,8 @@ pub(crate) fn read(source: &RowSource<'_>, report: &mut Report) -> Wettkampfdefi
     if let Some((source, row)) = only(rows.besonderes, report) {
         let BesonderesRow { anmerkungen } = row;
         report.locate(source.line, Place::ROOT);
-        liste.besonderes = Some(text(anmerkungen));
+        // Eine leere Bemerkung ist keine. Dass die Zeile leer ist, ist schon gemeldet.
+        liste.besonderes = optional_text(anmerkungen);
     }
     if let Some((source, row)) = only(rows.nachweis, report) {
         let NachweisRow { nachweis_von, nachweis_bis, bahnlaenge } = row;

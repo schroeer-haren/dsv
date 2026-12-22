@@ -442,9 +442,11 @@ mod tests {
         assert_eq!(json(&read(text.as_bytes(), "{}"))["ok"]["liste"], *liste);
         let abgelehnt = json(&write(&liste.to_string(), r#"{"version":8}"#));
         let befunde = abgelehnt["error"]["diagnostics"].as_array().unwrap();
-        assert!(befunde.iter().any(|b| {
-            b["code"] == "not-in-version" && b["path"] == "meldegelder[0].art"
-        }));
+        assert!(
+            befunde
+                .iter()
+                .any(|b| { b["code"] == "not-in-version" && b["path"] == "meldegelder[0].art" })
+        );
 
         let neu = json(&convert(&liste.to_string(), r#"{"version":8}"#));
         assert_eq!(neu["ok"]["liste"]["meldegelder"][0]["art"], "pauschale-je-verein");

@@ -6,16 +6,16 @@ use crate::format::common::{
     WettkampfKern, optional_text_cell, text_cell, write_ausrichter, write_erzeuger,
     write_veranstalter, write_veranstaltung, write_wertungen,
 };
+use crate::model::Ergebnisliste;
 use crate::model::ergebnisliste::{
     Disqualifiziert, Ergebnisart, Person, Platzierung, Staffel, Staffelstart, Start,
 };
-use crate::model::Ergebnisliste;
+use crate::schema::Cell;
 use crate::schema::ergebnisliste::{
     AbschnittRow, KampfgerichtRow, PersonRow, PersonenergebnisRow, PnergebnisRow, PnreaktionRow,
     PnzwischenzeitRow, StabloeseRow, StaffelRow, StaffelergebnisRow, StaffelpersonRow,
     StergebnisRow, StzwischenzeitRow, VereinRow,
 };
-use crate::schema::Cell;
 use crate::value::Wertungsklasse;
 
 /// Höchstens so viele Staatsangehörigkeiten passen in eine Zeile.
