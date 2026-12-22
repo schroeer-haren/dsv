@@ -1,6 +1,8 @@
+import { DsvError } from './errors.js';
+
 /** Was es zu jedem Code-Typ gibt. */
 export interface CodeTable<T extends string> {
-  /** Der Code, wie er in der Datei steht. */
+  /** Der Code, wie er in der Datei steht. Wirft einen `DsvError`, wenn es den Wert nicht gibt. */
   code(value: T): string;
   /** Der deutsche Klartext; bei einem unbekannten Code der Code selbst. */
   label(value: T): string;
@@ -22,8 +24,10 @@ export function codeTable<T extends string>(
 ): CodeTable<T> {
   const byValue = new Map(rows.map((row) => [row[1], row]));
   const byCode = new Map(rows.map((row) => [row[0], row[1]]));
-  const unknown = (value: string): string =>
-    value.startsWith(UNKNOWN) ? value.slice(UNKNOWN.length) : value;
+  const unknown = (value: string): string => {
+    if (value.startsWith(UNKNOWN)) return value.slice(UNKNOWN.length);
+    throw new DsvError('invalid-input', `"${value}" is not a known value`);
+  };
 
   return {
     code: (value) => byValue.get(value)?.[0] ?? unknown(value),

@@ -1,4 +1,29 @@
-import type { Zeit as ZeitWert } from '../generated/types.js';
+import type {
+  Betrag as BetragWert,
+  Datum as DatumWert,
+  Strecke as StreckeWert,
+  Uhrzeit as UhrzeitWert,
+  Wertungsklasse as WertungsklasseWert,
+  Zeit as ZeitWert,
+} from '../generated/types.js';
+import { DsvError } from './errors.js';
+
+// Dieselben Regeln wie in `crates/dsv/src/value`. Beide Seiten prüft dieselbe Tabelle,
+// `crates/dsv/tests/werte.json`.
+
+const pad = (value: number): string => String(value).padStart(2, '0');
+
+function unreadable(text: string, expected: string): DsvError {
+  return new DsvError('invalid-input', `"${text}" is not ${expected}`);
+}
+
+function wholeNumber(value: number, max: number): number {
+  if (!Number.isInteger(value) || value < 0 || value > max) {
+    const expected = `a whole number from 0 to ${String(max)}`;
+    throw new DsvError('invalid-input', `${String(value)} is not ${expected}`);
+  }
+  return value;
+}
 
 /** Schwimmzeit in Hundertstelsekunden. Vergleichen und Abziehen gehen direkt. */
 export type Zeit = ZeitWert;
@@ -7,27 +32,26 @@ export type Zeit = ZeitWert;
 const MAX_ZEIT = 35_999_999;
 const ZEIT = /^(?:(?:(\d{1,2}):)?([0-5]?\d):)?([0-5]?\d)[,.](\d{2})$/;
 
-const pad = (value: number): string => String(value).padStart(2, '0');
-
-/** Schwimmzeiten lesen und anzeigen. */
+/** Schwimmzeiten lesen und anzeigen. Ungültiges ergibt einen `DsvError`. */
 export const Zeit = {
-  /** Liest `1:02,45`, `32,10` oder `00:01:02,45`. Wirft bei Unlesbarem einen `RangeError`. */
+  /** Liest `1:02,45`, `32,10` oder `00:01:02,45`. */
   parse(text: string): Zeit {
     const match = ZEIT.exec(text.trim());
-    if (match === null) throw new RangeError(`"${text}" is not a time such as 1:02,45`);
+    if (match === null) throw unreadable(text, 'a time such as 1:02,45');
     const [, hours = '0', minutes = '0', seconds = '0', hundredths = '0'] = match;
     const total = (Number(hours) * 60 + Number(minutes)) * 60 + Number(seconds);
     return Zeit.fromHundredths(total * 100 + Number(hundredths));
   },
-  /** Macht aus einer Zahl eine Zeit. Wirft einen `RangeError`, wenn das nicht geht. */
+  /** Macht aus einer Zahl eine Zeit. */
   fromHundredths(value: number): Zeit {
-    if (!Number.isInteger(value) || value < 0 || value > MAX_ZEIT) {
-      throw new RangeError(`${String(value)} is not a whole number from 0 to ${String(MAX_ZEIT)}`);
-    }
-    return value as Zeit;
+    return wholeNumber(value, MAX_ZEIT) as Zeit;
   },
-  /** Kurz, wie auf einer Ergebnisliste: `32,10`, `1:02,45` oder `1:02:03,45`. */
+  /**
+   * Kurz, wie auf einer Ergebnisliste: `32,10`, `1:02,45` oder `1:02:03,45`. Der Abstand
+   * zweier Zeiten ist nur dann selbst eine Zeit, wenn er nicht negativ ist.
+   */
   format(zeit: Zeit): string {
+    wholeNumber(zeit, MAX_ZEIT);
     const hundredths = zeit % 100;
     const total = (zeit - hundredths) / 100;
     const seconds = total % 60;
@@ -37,5 +61,96 @@ export const Zeit = {
     if (hours > 0) return `${String(hours)}:${pad(minutes)}:${end}`;
     if (minutes > 0) return `${String(minutes)}:${end}`;
     return `${String(seconds)},${pad(hundredths)}`;
+  },
+};
+
+/** Geldbetrag in Cent. */
+export type Betrag = BetragWert;
+
+/** So viel fasst die Bibliothek: `42949672,95`. */
+const MAX_BETRAG = 4_294_967_295;
+
+/** Geldbeträge lesen und anzeigen. Ungültiges ergibt einen `DsvError`. */
+export const Betrag = {
+  /** Liest die Schreibweise der Norm: `7,50`. */
+  parse(text: string): Betrag {
+    const match = /^(\d+),(\d{2})$/.exec(text);
+    if (match === null) throw unreadable(text, 'an amount such as 7,50');
+    return Betrag.fromCents(Number(match[1]) * 100 + Number(match[2]));
+  },
+  /** Macht aus einer Zahl einen Betrag. */
+  fromCents(value: number): Betrag {
+    return wholeNumber(value, MAX_BETRAG) as Betrag;
+  },
+  /** Euro und Cent mit Komma, ohne Tausenderpunkt: `7,50`. */
+  format(betrag: Betrag): string {
+    wholeNumber(betrag, MAX_BETRAG);
+    const cents = betrag % 100;
+    return `${String((betrag - cents) / 100)},${pad(cents)}`;
+  },
+};
+
+/** Kalendertag ohne Zeitzone, `2027-01-10`. Sortiert als Text richtig. */
+export type Datum = DatumWert;
+
+/** Kalendertage prüfen. */
+export const Datum = {
+  /** Nimmt einen Tag der Form `2027-01-10` an. Gibt es ihn nicht, folgt ein `DsvError`. */
+  parse(text: string): Datum {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+    const [year = 0, month = 0, day = 0] = (match ?? []).slice(1).map(Number);
+    if (match === null || day < 1 || day > daysIn(month, year)) {
+      throw unreadable(text, 'a date such as 2027-01-10');
+    }
+    return text as Datum;
+  },
+};
+
+function daysIn(month: number, year: number): number {
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  return [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1] ?? 0;
+}
+
+/** Uhrzeit auf die Minute genau, `09:00`. Sortiert als Text richtig. */
+export type Uhrzeit = UhrzeitWert;
+
+/** Uhrzeiten prüfen. */
+export const Uhrzeit = {
+  /** Nimmt eine Uhrzeit von `00:00` bis `23:59` an. Sonst folgt ein `DsvError`. */
+  parse(text: string): Uhrzeit {
+    if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(text)) {
+      throw unreadable(text, 'a time of day such as 09:00');
+    }
+    return text as Uhrzeit;
+  },
+};
+
+/** Länge eines Wettkampfs, bei Staffeln mit der Zahl der Teilnehmenden. */
+export type Strecke = StreckeWert;
+
+/** Strecken anzeigen. */
+export const Strecke = {
+  /** `100 m` oder `4×50 m`. */
+  format({ starter = 1, meter }: Strecke): string {
+    return starter > 1 ? `${String(starter)}×${String(meter)} m` : `${String(meter)} m`;
+  },
+};
+
+/** Wer in einer Wertung gewertet wird. */
+export type Wertungsklasse = WertungsklasseWert;
+
+/** Wertungsklassen anzeigen. Ob ein Jahrgang hineinfällt, sagt `umfasst`. */
+export const Wertungsklasse = {
+  /** `offen`, `Jahrgang 2012–2013`, `Jahrgang 2012 und jünger` oder `AK 25`. */
+  format(klasse: Wertungsklasse): string {
+    if (klasse.typ === 'offen') return 'offen';
+    if (klasse.typ === 'unbekannt') return `${klasse.code};${klasse.von};${klasse.bis}`;
+    const kind = klasse.typ === 'jahrgang' ? 'Jahrgang' : 'AK';
+    let { von, bis } = klasse;
+    // Echte Dateien nennen Jahrgänge auch vertauscht.
+    if (typeof von === 'number' && typeof bis === 'number' && von > bis) [von, bis] = [bis, von];
+    if (von === undefined) return bis === undefined ? 'offen' : `${kind} ${String(bis)} und älter`;
+    if (bis === undefined) return `${kind} ${String(von)} und jünger`;
+    return von === bis ? `${kind} ${String(von)}` : `${kind} ${String(von)}–${String(bis)}`;
   },
 };
