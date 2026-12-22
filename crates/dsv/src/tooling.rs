@@ -130,7 +130,8 @@ pub struct FieldInfo {
     pub none: Option<&'static str>,
     /// Unterlassungswert.
     pub default: Option<&'static str>,
-    /// Zulässiger Zahlenbereich, Grenzen eingeschlossen.
+    /// Zulässiger Zahlenbereich, Grenzen eingeschlossen; auch der des Datentyps, falls er
+    /// enger ist als die 32 Bit der Norm.
     pub range: Option<(u32, u32)>,
     /// Gibt es erst ab dieser Version.
     pub since: Option<Version>,
@@ -186,7 +187,7 @@ fn field(def: &FieldDef, listenart: Listenart) -> FieldInfo {
         required: def.required,
         none: def.none,
         default: def.default,
-        range: def.range,
+        range: def.range.or(def.limit.map(|limit| (0, limit))),
         since: def.since,
         any_case: def.any_case,
         code_type: def.code_type,

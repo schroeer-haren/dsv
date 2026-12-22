@@ -180,9 +180,14 @@ macro_rules! codes {
                 out.push_str(value.code());
             }
 
-            fn means_same(value: &Self, version: Version) -> bool {
-                matches!(value, Self::Unbekannt(_))
-                    || Self::from_code(value.code(), version) == *value
+            fn conflict(value: &Self, version: Version) -> Option<DiagnosticCode> {
+                if Self::from_code(value.code(), version) == *value {
+                    return None;
+                }
+                Some(match value {
+                    Self::Unbekannt(_) => DiagnosticCode::InvalidValue,
+                    _ => DiagnosticCode::NotInVersion,
+                })
             }
         }
 

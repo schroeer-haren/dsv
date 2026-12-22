@@ -47,6 +47,11 @@ pub(super) fn diagnostic(d: &Diagnostic, language: Language) -> String {
             format!("{subject}: Der Code „{value}“ ist unbekannt"),
             format!("{subject}: unknown code \"{value}\"")
         ),
+        DiagnosticCode::NotInVersion if d.field.is_none() => text!(
+            language,
+            format!("Das Element {element} gibt es in dieser Version nicht"),
+            format!("element {element} does not exist in this version")
+        ),
         DiagnosticCode::NotInVersion => text!(
             language,
             format!("{subject}: „{value}“ gibt es in dieser Version nicht"),

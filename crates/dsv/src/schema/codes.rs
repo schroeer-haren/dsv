@@ -4,6 +4,7 @@ use alloc::{borrow::ToOwned, string::String};
 
 use super::Version::{self, Dsv8};
 use super::{Allowed, FieldType};
+use crate::diagnostic::DiagnosticCode;
 
 codes! {
     /// Bahnlänge des Wettkampfbeckens.
@@ -129,8 +130,8 @@ codes! {
         "Meldegeldpauschale" => PauschaleJeVerein, "pauschale-je-verein", "Pauschale je Verein",
             since Dsv8;
         "Meldegeldpauschale" => PauschaleJeMeldung, "pauschale-je-meldung", "Pauschale je Meldung";
-        "Einzelmeldegeld" => Einzelmeldegeld, "einzelmeldegeld", "je Einzelstart";
-        "Staffelmeldegeld" => Staffelmeldegeld, "staffelmeldegeld", "je Staffelstart";
+        "Einzelmeldegeld" => Einzelmeldegeld, "einzelmeldegeld", "je Einzelwettkampf";
+        "Staffelmeldegeld" => Staffelmeldegeld, "staffelmeldegeld", "je Staffelwettkampf";
         "Wkmeldegeld" => Wettkampfmeldegeld, "wettkampfmeldegeld",
             "für einen bestimmten Wettkampf, geht den anderen vor";
         "Mannschaftmeldegeld" => Mannschaftsmeldegeld, "mannschaftsmeldegeld",
@@ -234,15 +235,17 @@ mod tests {
     /// Beide Pauschalen schreiben sich gleich; nur eine meint in der Version dasselbe.
     #[test]
     fn schreiben_prueft_die_bedeutung_und_nicht_den_text() {
+        use DiagnosticCode::{InvalidValue, NotInVersion};
         assert_eq!(PauschaleJeMeldung.code(), PauschaleJeVerein.code());
         for (value, dsv7, dsv8) in [
-            (PauschaleJeMeldung, true, false),
-            (PauschaleJeVerein, false, true),
-            (Teilnehmermeldegeld, true, true),
-            (Unbekannt("Startgeld".to_owned()), true, true),
+            (PauschaleJeMeldung, None, Some(NotInVersion)),
+            (PauschaleJeVerein, Some(NotInVersion), None),
+            (Teilnehmermeldegeld, None, None),
+            (Unbekannt("Startgeld".to_owned()), None, None),
+            (Unbekannt("Einzelmeldegeld".to_owned()), Some(InvalidValue), Some(InvalidValue)),
         ] {
-            assert_eq!(Meldegeldtyp::means_same(&value, Dsv7), dsv7, "{value:?}");
-            assert_eq!(Meldegeldtyp::means_same(&value, Dsv8), dsv8, "{value:?}");
+            assert_eq!(Meldegeldtyp::conflict(&value, Dsv7), dsv7, "{value:?}");
+            assert_eq!(Meldegeldtyp::conflict(&value, Dsv8), dsv8, "{value:?}");
         }
     }
 }

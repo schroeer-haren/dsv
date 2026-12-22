@@ -123,7 +123,7 @@ pub struct Abschnitt {
     /// Beginn; zum Schreiben Pflicht.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub anfangszeit: Option<Uhrzeit>,
-    /// Ob die Zeit ab dem Ende des vorigen Abschnitts zählt.
+    /// Ob die Uhrzeit den Abstand zum vorherigen Abschnitt angibt.
     pub relativ: bool,
 }
 

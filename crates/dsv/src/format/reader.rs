@@ -118,7 +118,7 @@ impl<'a> RowSource<'a> {
             let def = occurrence.def;
             // Der Inhalt kommt trotzdem ins Modell; verloren geht er so nicht.
             if !occurrence.exists_in(report.version) {
-                report.push(Finding::new(DiagnosticCode::NotInVersion).line(line.number).value(def.name));
+                report.push(Finding::new(DiagnosticCode::NotInVersion).line(line.number).element(def.name));
             }
             if !raw.terminated {
                 report.push(

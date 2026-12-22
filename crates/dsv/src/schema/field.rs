@@ -4,6 +4,7 @@ use alloc::string::String;
 use core::ops::RangeInclusive;
 
 use super::{Listenart, Version};
+use crate::diagnostic::DiagnosticCode;
 
 /// Inhalt eines Felds in einem Zeilentyp.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -50,16 +51,20 @@ pub(crate) trait FieldType {
     /// Name des Code-Typs, unter dem die Formatreferenz die Klartexte nennt.
     #[cfg(feature = "tooling")]
     const CODE_TYPE: Option<&'static str> = None;
+    /// Größte Zahl, falls der Typ weniger fasst als die 32 Bit der Norm.
+    #[cfg(feature = "tooling")]
+    const LIMIT: Option<u32> = None;
     type Value<'a>;
 
     /// Liest den Wert ohne umgebende Leerzeichen; `None`, wenn er nicht lesbar ist.
     fn decode(raw: &str, version: Version) -> Option<Self::Value<'_>>;
     fn encode(value: &Self::Value<'_>, out: &mut String);
 
-    /// Ob die Schreibweise des Werts in dieser Version auch diesen Wert meint. Bei manchen
-    /// Codes hängt die Bedeutung an der Version; am Text allein sieht man das nicht.
-    fn means_same(_value: &Self::Value<'_>, _version: Version) -> bool {
-        true
+    /// Warum die Schreibweise des Werts in dieser Version nicht diesen Wert meint; `None`,
+    /// wenn sie es tut. Am Text allein sieht man es nicht: Bei manchen Codes hängt die
+    /// Bedeutung an der Version, und ein `Unbekannt` kann einen bekannten Code enthalten.
+    fn conflict(_value: &Self::Value<'_>, _version: Version) -> Option<DiagnosticCode> {
+        None
     }
 }
 
@@ -119,6 +124,8 @@ pub(crate) struct FieldDef {
     pub(crate) doc: &'static str,
     #[cfg(feature = "tooling")]
     pub(crate) code_type: Option<&'static str>,
+    #[cfg(feature = "tooling")]
+    pub(crate) limit: Option<u32>,
     pub(crate) kind: &'static str,
     pub(crate) required: bool,
     pub(crate) none: Option<&'static str>,
@@ -138,6 +145,8 @@ impl FieldDef {
             doc: "",
             #[cfg(feature = "tooling")]
             code_type: T::CODE_TYPE,
+            #[cfg(feature = "tooling")]
+            limit: T::LIMIT,
             kind: T::KIND,
             required: false,
             none: None,
@@ -223,9 +232,11 @@ impl FieldType for Text {
 
 /// `Zahl`: nur Ziffern, ohne Vorzeichen. Führende Nullen sind zulässig.
 macro_rules! zahl {
-    ($($ty:ty),+) => {$(
+    ($($ty:ty: $limit:expr),+) => {$(
         impl FieldType for $ty {
             const KIND: &'static str = "Zahl";
+            #[cfg(feature = "tooling")]
+            const LIMIT: Option<u32> = $limit;
             type Value<'a> = Self;
 
             fn decode(raw: &str, _: Version) -> Option<Self> {
@@ -241,7 +252,7 @@ macro_rules! zahl {
         }
     )+};
 }
-zahl!(u8, u16, u32);
+zahl!(u8: Some(u8::MAX as u32), u16: Some(u16::MAX as u32), u32: None);
 
 /// Vereinskennzahl: vierstellig, mit führenden Nullen. Auswahlmannschaften der
 /// Landesverbände haben Kennzahlen wie `0100`.

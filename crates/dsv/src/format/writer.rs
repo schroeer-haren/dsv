@@ -33,7 +33,7 @@ impl<'r> RowWriter<'r> {
         if let Some((occurrence, count)) = elements.find(|(o, _)| o.def.name == R::DEF.name) {
             *count += 1;
             if !occurrence.exists_in(version) {
-                let finding = Finding::new(DiagnosticCode::NotInVersion).place(place).value(R::DEF.name);
+                let finding = Finding::new(DiagnosticCode::NotInVersion).place(place).element(R::DEF.name);
                 self.report.push(finding);
             }
         }
@@ -119,8 +119,10 @@ impl WriteCells for CellWriter<'_> {
             let finding =
                 self.finding(DiagnosticCode::ForbiddenCharacter, def.name).value(code_point);
             self.report.push(finding);
-        } else if matches!(cell, Cell::Value(content) if !T::means_same(content, version)) {
-            let finding = self.finding(DiagnosticCode::NotInVersion, def.name).value(value.as_str());
+        } else if let Cell::Value(content) = cell
+            && let Some(code) = T::conflict(content, version)
+        {
+            let finding = self.finding(code, def.name).value(value.as_str());
             self.report.push(finding);
         } else if !def.is_none(&value) {
             self.check::<T>(def, &value);

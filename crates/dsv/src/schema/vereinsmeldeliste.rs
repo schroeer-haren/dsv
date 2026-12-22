@@ -147,7 +147,7 @@ elements! {
         startklasse: "startklasse" => Startklasse, required;
         /// Startklasse für Brust.
         startklasse_brust: "startklasseBrust" => StartklasseBrust[
-            Ohne, Sb1, Sb2, Sb3, Sb4, Sb5, Sb6, Sb7, Sb8, Sb9, Sb10.gap(), Sb11, Sb12, Sb13, Sb14
+            Ohne, Sb1, Sb2, Sb3, Sb4, Sb5, Sb6, Sb7, Sb8, Sb9, Sb10.tolerated(), Sb11, Sb12, Sb13, Sb14
         ], required;
         /// Startklasse für Lagen.
         startklasse_lagen: "startklasseLagen" => StartklasseLagen, required;
