@@ -210,24 +210,27 @@ pub struct Wettkampf {
 }
 
 impl Wettkampf {
-    /// Eine Entscheidung im ersten Abschnitt über die ganze Lage, für die Bestenliste der
-    /// Jugend und der offenen Klasse. Abweichendes setzt man über die Felder.
+    /// Ein Wettkampf über die ganze Lage, ohne Wertungen. Alles andere ist anzugeben: Ein
+    /// stiller Vorgabewert, etwa für die Bestenliste, wäre eine gültige Falschangabe.
     #[must_use]
     pub const fn new(
         nummer: u16,
+        art: Wettkampfart,
+        abschnitt: u8,
         strecke: Strecke,
         technik: Technik,
         geschlecht: Geschlecht,
+        bestenliste: Bestenliste,
     ) -> Self {
         Self {
             nummer,
-            art: Wettkampfart::Entscheidung,
-            abschnitt: 1,
+            art,
+            abschnitt,
             strecke,
             technik,
             ausuebung: Ausuebung::GanzeLage,
             geschlecht,
-            bestenliste: Bestenliste::Standard,
+            bestenliste,
             qualifikation: None,
             wertungen: Vec::new(),
         }
