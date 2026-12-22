@@ -465,6 +465,12 @@ Die Spec verlangt UTF-8 ohne BOM (dsv8.md:140).
   anbieten, was die Spec untersagt.
 - Zeilenenden werden **pro Item** mitgeführt. Ohne das ist der Round-Trip auf
   realen Dateien sofort rot.
+- Beginnt eine Zeile mit einem Kommentar und steht dahinter ein bekanntes Element,
+  wird es gelesen und mit `element-after-comment` gemeldet. Anderer Text dahinter,
+  ein nicht geschlossener Kommentar und verschachtelte oder überzählige Klammern
+  ergeben `malformed-comment`; die Zeile bleibt dann Kommentar, damit ein
+  auskommentierter Start nicht wieder zur Meldung wird. In den echten Dateien
+  kommt nichts davon vor.
 - Bei U+FFFD im Input wird `unknown-encoding-replacement-character` gemeldet —
   sonst parst die Bibliothek stillschweigend Müll.
 
@@ -531,10 +537,15 @@ Die Rücklese urteilt über den fertigen Text und sieht zweierlei nicht:
   sie nicht mit, damit sich an den Diagnostics der `parse…`-Funktionen nichts
   ändert. Alle 34 echten Vereinsmeldelisten bestehen die Prüfung.
 
-Ein leeres `anzahlStarter` ergibt keinen Befund zur Startart: Der
-Unterlassungswert ist „1 für Einzeldisziplin, ansonsten Anzahl der
-Staffelteilnehmer" und sagt damit nicht, was von beidem vorliegt. Nur Einzel-
-und Staffelstart zugleich auf dieselbe Nummer sind auch dann falsch.
+Ein leeres `anzahlStarter` heißt Einzelwettkampf. Die Spezifikation nennt „1 für
+Einzeldisziplin, ansonsten Anzahl der Staffelteilnehmer"; woran ein Leser sonst
+eine Staffel erkennen soll, sagt sie nicht. Eine Staffelmeldung darauf wird
+deshalb abgewiesen.
+
+Gemeldet wird nur zu `V` und `E`. Die Zeilen anderer Wettkampfarten schreibt
+`writeVereinsmeldeliste` trotzdem: 171 stehen in den echten Meldelisten, keine
+davon mit einer Meldung. `buildVereinsmeldeliste` erzeugt neue Dateien und nimmt
+sie nicht an.
 
 Die Regeln zur Wertungsklasse gelten allein für `STMELDUNG`. In den
 Ergebnislisten stehen 829 `WERTUNG`-Zeilen mit vertauschten Jahrgängen und 42 mit

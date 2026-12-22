@@ -1,0 +1,9 @@
+{
+  "name": "dsv-probes",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "dsv-1": "npm:@schroeer-haren/dsv@1.2.0",
+    "playwright": "1.66.1"
+  }
+}

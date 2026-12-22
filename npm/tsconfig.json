@@ -1,0 +1,15 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "allowImportingTsExtensions": true,
+    "exactOptionalPropertyTypes": true,
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
+    "skipLibCheck": false,
+    "paths": {
+      "@schroeer-haren/dsv": ["./dsv/src/index.ts"],
+      "@schroeer-haren/dsv-web": ["./dsv-web/src/index.ts"]
+    }
+  },
+  "include": ["shared", "dsv/src", "dsv-web/src", "tests"],
+  "exclude": ["tests/pending"]
+}

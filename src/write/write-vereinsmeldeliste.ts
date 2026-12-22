@@ -6,6 +6,26 @@ import type { WriteResult } from './write-typed-list.js';
 import { writeTypedList, writeTypedListPreservingDefects } from './write-typed-list.js';
 
 /**
+ * Setzt die Listart in der Schreibweise der Spezifikation.
+ *
+ * Gelesen wird sie ohne Rücksicht auf Gross- und Kleinschreibung; ein Empfänger
+ * mit exaktem Vergleich erkennte die Datei sonst nicht. Eine andere Listart
+ * bleibt stehen und wird vom Writer zurückgewiesen.
+ */
+function withCanonicalListart(records: readonly TypedRecord[]): readonly TypedRecord[] {
+  const { listenart } = VEREINSMELDELISTE;
+  return records.map((record) => {
+    if (record.element.toUpperCase() !== 'FORMAT') return record;
+    // Über `unknown`: Ohne TypeScript kann hier alles stehen.
+    const listart: unknown = record.values['listart'];
+    if (typeof listart !== 'string' || listart.trim().toLowerCase() !== listenart.toLowerCase()) {
+      return record;
+    }
+    return { ...record, values: { ...record.values, listart: listenart } };
+  });
+}
+
+/**
  * Schreibt typisierte Records als Vereinsmeldeliste.
  *
  * Kanonische Ausgabe und strenge Prüfung besorgt `writeTypedList`; hier steht
@@ -21,7 +41,12 @@ export function writeVereinsmeldeliste(
   records: readonly TypedRecord[],
   options: WriteOptions = {},
 ): string {
-  return writeTypedList(records, VEREINSMELDELISTE, options, checkVereinsmeldeliste);
+  return writeTypedList(
+    withCanonicalListart(records),
+    VEREINSMELDELISTE,
+    options,
+    checkVereinsmeldeliste,
+  );
 }
 
 /**
@@ -42,7 +67,7 @@ export function writeVereinsmeldelistePreservingDefects(
   options: WriteOptions = {},
 ): WriteResult {
   return writeTypedListPreservingDefects(
-    records,
+    withCanonicalListart(records),
     VEREINSMELDELISTE,
     options,
     checkVereinsmeldeliste,

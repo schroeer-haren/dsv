@@ -431,6 +431,10 @@ Entspricht die Meldung nicht der Spezifikation, wirft die Funktion einen
 etwa `personen[3].starts[0]`. Ein vertipptes Feld wie `meldzeit` wird abgewiesen,
 auch wenn TypeScript es nicht bemerkt.
 
+Wer Wettkämpfe aus einer Ausschreibung übernimmt, gibt nur Vorläufe und
+Entscheidungen weiter und füllt `anzahlStarter` immer aus. Ja/Nein-Angaben wie
+`lastschrift` sind `true` oder `false`, nicht `'J'` oder `'N'`.
+
 ### Was vor dem Schreiben geprüft wird
 
 `writeVereinsmeldeliste` und `buildVereinsmeldeliste` verweigern eine Meldung,
@@ -442,13 +446,16 @@ falsch zugeordnet würde:
   Staffelstart
 - Verweise, die vor ihrem Ziel stehen
 - doppelt vergebene Kennungen, doppelte Starts, doppelte Plätze in einer Staffel
-- Einzelstarts auf Staffelwettkämpfe und umgekehrt, soweit `anzahlStarter`
-  angegeben ist; beides zugleich auf denselben Wettkampf immer
+- Meldungen auf Zwischenläufe, Finals, Aus- und Nachschwimmen; gemeldet wird nur
+  zu Vorlauf (`V`) und Entscheidung (`E`)
+- Einzelstarts auf Staffelwettkämpfe und umgekehrt; ein leeres `anzahlStarter`
+  heißt Einzelwettkampf
 - Staffelplätze unter 1 oder über `anzahlStarter`
 - Wertungsklassen einer Staffel, deren Grenzen vertauscht sind oder nicht zum Typ
   passen; bei Masters müssen beide gleich sein (`100+`)
 - unplausible Jahrgänge, DSV-IDs, Vereinskennzahlen, Landesverbände und
   Nationenkürzel
+- Landesverband und Kennzahl, die nicht zur Nation des Vereins passen
 
 Beim Lesen läuft diese Prüfung nicht mit. Wer eine fremde Meldedatei beurteilen
 will, ruft `checkVereinsmeldeliste(liste.records)` auf und bekommt dieselben

@@ -1,0 +1,34 @@
+[package]
+name = "dsv-schwimmen"
+description = "DSV-Dateien des Deutschen Schwimm-Verbands (DSV7 und DSV8) lesen, prüfen und schreiben"
+keywords = ["dsv", "dsv7", "dsv8", "schwimmen", "swimming"]
+categories = ["parser-implementations"]
+readme = "README.md"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+name = "dsv"
+
+[features]
+default = []
+# Modelle als JSON lesen und schreiben.
+serde = ["dep:serde"]
+# Nur für `cargo xtask`, kein Teil der Schnittstelle: TypeScript-Typen und Schematabellen.
+# Braucht die Standardbibliothek.
+tooling = ["serde", "dep:ts-rs"]
+
+[dependencies]
+serde = { workspace = true, optional = true }
+ts-rs = { version = "12.0.1", optional = true }
+unicode-normalization = { version = "0.1.26", default-features = false }
+
+[dev-dependencies]
+proptest = "1.12"
+serde_json = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true

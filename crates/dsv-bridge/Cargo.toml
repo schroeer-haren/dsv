@@ -1,0 +1,17 @@
+[package]
+name = "dsv-bridge"
+description = "JSON-Brücke zwischen dem Kern und den Hüllen für Node.js und Browser"
+publish = false
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+dsv = { workspace = true, features = ["serde"] }
+serde.workspace = true
+serde_json = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true

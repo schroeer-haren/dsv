@@ -1,0 +1,227 @@
+//! Meldungstexte. Der Wortlaut ist nicht zugesichert.
+
+use alloc::{borrow::ToOwned, format, string::String};
+
+use super::{Diagnostic, DiagnosticCode, Language, ReadError, Severity};
+
+/// Wählt den Text der Sprache; ausgewertet wird nur der gewählte.
+macro_rules! text {
+    ($language:expr, $de:expr, $en:expr) => {
+        match $language {
+            Language::De => $de.to_owned(),
+            Language::En => $en.to_owned(),
+        }
+    };
+}
+
+pub(super) fn diagnostic(d: &Diagnostic, language: Language) -> String {
+    let element = d.element.as_deref().unwrap_or("FORMAT");
+    let subject = match &d.field {
+        Some(field) => format!("{element}.{field}"),
+        None => element.to_owned(),
+    };
+    let value = d.value.as_deref().unwrap_or("");
+    let expected = d.expected.as_deref().unwrap_or("");
+
+    let mut sentence = match d.code {
+        DiagnosticCode::MissingRequiredField => {
+            text!(language, format!("{subject} fehlt"), format!("{subject} is missing"))
+        }
+        DiagnosticCode::MissingElement => text!(
+            language,
+            format!("Das Element {element} fehlt"),
+            format!("element {element} is missing")
+        ),
+        DiagnosticCode::CardinalityViolation => text!(
+            language,
+            format!("{element} kommt {value}-mal vor"),
+            format!("{element} occurs {value} times")
+        ),
+        DiagnosticCode::InvalidValue => text!(
+            language,
+            format!("{subject}: „{value}“ ist nicht zulässig"),
+            format!("{subject}: \"{value}\" is not valid")
+        ),
+        DiagnosticCode::UnknownCode => text!(
+            language,
+            format!("{subject}: Der Code „{value}“ ist unbekannt"),
+            format!("{subject}: unknown code \"{value}\"")
+        ),
+        DiagnosticCode::NotInVersion => text!(
+            language,
+            format!("{subject}: „{value}“ gibt es in dieser Version nicht"),
+            format!("{subject}: \"{value}\" does not exist in this version")
+        ),
+        DiagnosticCode::UnknownElement => text!(
+            language,
+            format!("„{value}“ gehört nicht zu dieser Listenart"),
+            format!("\"{value}\" does not belong to this kind of list")
+        ),
+        DiagnosticCode::RowSkipped => text!(
+            language,
+            format!("{element} ließ sich nicht zuordnen: „{value}“"),
+            format!("{element} could not be assigned: \"{value}\"")
+        ),
+        // Der Sammeleintrag nennt kein Element, nur eine Zahl.
+        DiagnosticCode::DataLost if d.element.is_none() => text!(
+            language,
+            format!("{value} weitere Angaben waren nicht lesbar und fehlen im Modell"),
+            format!("{value} more items could not be read and are missing from the model")
+        ),
+        DiagnosticCode::DataLost => text!(
+            language,
+            format!("{subject}: „{value}“ war nicht lesbar und fehlt im Modell"),
+            format!("{subject}: \"{value}\" could not be read and is missing from the model")
+        ),
+        DiagnosticCode::NotInListenart => text!(
+            language,
+            format!("{subject}: Dafür ist in dieser Listenart kein Platz"),
+            format!("{subject}: this kind of list has no room for it")
+        ),
+        DiagnosticCode::StartWithoutWertung => {
+            text!(language, "Der Start hat keine Platzierung", "the start has no placement")
+        }
+        DiagnosticCode::DanglingReference => text!(
+            language,
+            format!("{subject}: „{value}“ gibt es nicht"),
+            format!("{subject}: \"{value}\" does not exist")
+        ),
+        DiagnosticCode::AmbiguousReference => text!(
+            language,
+            format!("{subject}: „{value}“ ist mehrfach vergeben"),
+            format!("{subject}: \"{value}\" is used more than once")
+        ),
+        DiagnosticCode::DuplicateEntry => text!(
+            language,
+            format!("{subject}: „{value}“ steht doppelt da"),
+            format!("{subject}: \"{value}\" appears twice")
+        ),
+        DiagnosticCode::ConflictingRows => text!(
+            language,
+            format!("{element} widerspricht einer früheren Zeile, die gilt"),
+            format!("{element} contradicts an earlier row, which wins")
+        ),
+        DiagnosticCode::UnknownVerein => text!(
+            language,
+            format!("{subject}: Der Verein „{value}“ steht nicht in der Liste der Vereine"),
+            format!("{subject}: club \"{value}\" is not in the list of clubs")
+        ),
+        DiagnosticCode::IncompleteRelay => text!(
+            language,
+            format!("Die Staffel nennt nur {value} Mitglieder"),
+            format!("the relay names only {value} members")
+        ),
+        DiagnosticCode::ConditionalFieldRequired => text!(
+            language,
+            format!("{subject} sollte hier angegeben sein"),
+            format!("{subject} should be given here")
+        ),
+        DiagnosticCode::ElementOrderViolation => text!(
+            language,
+            format!("{element} steht an der falschen Stelle"),
+            format!("{element} is in the wrong position")
+        ),
+        DiagnosticCode::UnexpectedLineEnding => text!(
+            language,
+            "Mitten in der Zeile steht ein einzelnes CR; zulässig ist CRLF oder LF",
+            "there is a single CR within the line; lines must end with CRLF or LF"
+        ),
+        DiagnosticCode::UnterminatedFieldList => text!(
+            language,
+            format!("{element}: Am Zeilenende fehlt das Semikolon"),
+            format!("{element}: the final semicolon is missing")
+        ),
+        DiagnosticCode::UnexpectedFieldCount => text!(
+            language,
+            format!("{element} hat {value} Felder"),
+            format!("{element} has {value} fields")
+        ),
+        DiagnosticCode::UnexpectedBom => text!(
+            language,
+            "Die Datei beginnt mit einer Bytereihenfolge-Marke",
+            "the file starts with a byte order mark"
+        ),
+        DiagnosticCode::ReplacementCharacter => text!(
+            language,
+            "Die Datei enthält Ersatzzeichen; vermutlich wurde sie falsch umgewandelt",
+            "the file contains replacement characters and was probably converted wrongly"
+        ),
+        DiagnosticCode::TooManyDiagnostics => text!(
+            language,
+            format!("Nicht alle Befunde sind aufgeführt ({value})"),
+            format!("not all diagnostics are listed ({value})")
+        ),
+        DiagnosticCode::ForbiddenCharacter => text!(
+            language,
+            format!("{subject}: Der Text enthält das unzulässige Zeichen {value}"),
+            format!("{subject}: the text contains the forbidden character {value}")
+        ),
+    };
+
+    if !expected.is_empty() {
+        sentence.push_str(&text!(
+            language,
+            format!(", erwartet: {expected}"),
+            format!(", expected {expected}")
+        ));
+    }
+    sentence.push('.');
+
+    match (d.line, d.path.as_deref()) {
+        (Some(line), _) => {
+            text!(language, format!("Zeile {line}: {sentence}"), format!("line {line}: {sentence}"))
+        }
+        (None, Some(path)) => format!("{path}: {sentence}"),
+        (None, None) => sentence,
+    }
+}
+
+pub(super) fn read_error(error: &ReadError, language: Language) -> String {
+    match error {
+        ReadError::Empty => text!(language, "Die Datei ist leer.", "The input is empty."),
+        ReadError::NotDsv => text!(
+            language,
+            "Das ist keine DSV-Datei: Das Element FORMAT fehlt.",
+            "This is not a DSV file: the FORMAT element is missing."
+        ),
+        ReadError::InvalidEncoding { line } => text!(
+            language,
+            format!("Zeile {line}: Die Datei ist nicht in UTF-8 geschrieben."),
+            format!("Line {line}: the file is not encoded in UTF-8.")
+        ),
+        ReadError::UnsupportedVersion { found } => text!(
+            language,
+            format!("Die Version „{found}“ wird nicht unterstützt, nur DSV7 und DSV8."),
+            format!("Version \"{found}\" is not supported, only DSV7 and DSV8 are.")
+        ),
+        ReadError::UnknownListenart { found } => text!(
+            language,
+            format!("„{found}“ ist keine Listenart der Norm."),
+            format!("\"{found}\" is not a list type of the standard.")
+        ),
+        ReadError::NotYetSupported { found } => text!(
+            language,
+            format!("Diese Vorversion liest noch keine {found}."),
+            format!("This preview does not read a {found} yet.")
+        ),
+        ReadError::WrongListenart { expected, found } => text!(
+            language,
+            format!("Erwartet war eine {expected}, die Datei ist eine {found}."),
+            format!("Expected a {expected}, but the file is a {found}.")
+        ),
+    }
+}
+
+pub(super) fn write_error(diagnostics: &[Diagnostic], language: Language) -> String {
+    let mut errors = diagnostics.iter().filter(|d| d.severity == Severity::Error);
+    let first = errors.next().map(|d| diagnostic(d, language)).unwrap_or_default();
+    let more = errors.count();
+    if more == 0 {
+        return first;
+    }
+    text!(
+        language,
+        format!("{first} Dazu {more} weitere Fehler."),
+        format!("{first} And {more} more errors.")
+    )
+}

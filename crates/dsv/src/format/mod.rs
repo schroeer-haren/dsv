@@ -1,0 +1,62 @@
+//! Übersetzung zwischen den Zeilen einer Datei und dem Modell.
+
+pub(crate) mod ergebnisliste;
+pub(crate) mod reader;
+mod writer;
+
+pub(crate) use reader::{RowSource, header};
+pub(crate) use writer::RowWriter;
+
+use alloc::{format, string::String, vec::Vec};
+
+use crate::diagnostic::{DiagnosticCode, Severity};
+use crate::schema::{FieldDef, Listenart, Note, Version};
+
+/// Ein Mangel an einem einzelnen Feldwert.
+struct CellProblem {
+    code: DiagnosticCode,
+    severity: Option<Severity>,
+    expected: String,
+}
+
+/// Prüft einen Feldwert gegen Bereich und Werteliste. Ob er überhaupt zum Datentyp passt
+/// und ob ein Pflichtfeld leer ist, wissen Leser und Schreiber selbst.
+fn check_cell(
+    def: &FieldDef,
+    raw: &str,
+    version: Version,
+    listenart: Listenart,
+    reading: bool,
+) -> Option<CellProblem> {
+    let problem = |code, severity, expected| Some(CellProblem { code, severity, expected });
+
+    if let Some((min, max)) = def.range
+        && !raw.parse().is_ok_and(|number| (min..=max).contains(&number))
+    {
+        return problem(DiagnosticCode::InvalidValue, None, format!("{min}..{max}"));
+    }
+    if def.codes.is_empty() {
+        return None;
+    }
+    let mut matching = def.codes.iter().filter(|allowed| allowed.code == raw).peekable();
+    if matching.peek().is_none() {
+        let known: Vec<_> = def
+            .codes
+            .iter()
+            .filter(|a| a.note == Note::Regular && a.applies(version, listenart))
+            .map(|a| a.code)
+            .collect();
+        return problem(DiagnosticCode::UnknownCode, None, known.join(", "));
+    }
+    match matching.find(|allowed| allowed.applies(version, listenart)) {
+        None => problem(DiagnosticCode::NotInVersion, None, String::new()),
+        Some(allowed) => match allowed.note {
+            Note::Regular => None,
+            Note::Gap => problem(DiagnosticCode::UnknownCode, Some(Severity::Info), String::new()),
+            Note::Tolerated if reading => {
+                problem(DiagnosticCode::UnknownCode, Some(Severity::Warning), String::new())
+            }
+            Note::Tolerated => problem(DiagnosticCode::UnknownCode, None, String::new()),
+        },
+    }
+}

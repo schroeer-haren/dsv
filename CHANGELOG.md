@@ -1,6 +1,82 @@
 # Changelog
 
-## Unveröffentlicht
+## 1.2.0
+
+Eine Prüfung Regel für Regel gegen beide Standards ergab, dass der Schreiber
+einige falsche Meldungen in die Vereinsmeldeliste übernahm, statt sie
+abzulehnen. Diese Lücken sind geschlossen.
+
+### Vor dem Umstieg lesen
+
+**Diese Version lehnt mehr ab als 1.1.0, und `buildVereinsmeldeliste` verlangt
+mehr.** Bestehender TypeScript-Code übersetzt deshalb womöglich nicht mehr.
+
+Seit 1.0 gilt die Zusage, dass die Oberfläche bis zur nächsten Hauptversion
+bleibt. **Für `buildVereinsmeldeliste` wird sie hier bewusst durchbrochen.** Die
+Funktion gibt es erst seit 1.1.0 vom selben Tag, und ihre bisherigen Typen liessen
+Eingaben zu, aus denen falsche Meldungen an Veranstalter entstanden. Sie bis zur
+nächsten Hauptversion so zu lassen, wäre der grössere Schaden. Für alles andere
+gilt die Zusage weiter.
+
+Betroffen sind:
+
+- **`anzahlStarter` ist Pflicht** in `MeldungWettkampfInput`, im Typ und zur
+  Laufzeit, und eine ganze Zahl ab 1: `1` bei Einzelwettkämpfen, sonst die Grösse der Staffel. Ein leeres
+  Feld bedeutet in der Datei „Einzelwettkampf"; eine Staffelmeldung darauf könnte
+  beim Veranstalter verloren gehen.
+- **`art` nimmt nur noch `'V'` und `'E'`.** Zwischenläufe, Finals, Aus- und
+  Nachschwimmen kennt die Meldeliste nicht. Sie werden abgewiesen, nicht
+  weggelassen — wer Wettkämpfe aus einer Ausschreibung übernimmt, filtert sie
+  vorher heraus.
+- **`lastschrift` und `relativeAngabe` nehmen nur `true` und `false`.** Bisher
+  galt jeder nicht leere Text als Ja; `lastschrift: 'N'`, wie es der Objektgraph
+  liefert, ergab eine Lastschrift-Erlaubnis, die es nicht gab. Auch `null` wird
+  abgewiesen. Dasselbe gilt für `gepackt` in `buildDsvFileName`.
+
+### Zusätzlich abgewiesen beim Schreiben der Vereinsmeldeliste
+
+Gilt für `writeVereinsmeldeliste` und `buildVereinsmeldeliste`.
+`checkVereinsmeldeliste` meldet dasselbe, und
+`writeVereinsmeldelistePreservingDefects` reicht es durch.
+
+- Meldungen auf einen Wettkampf, der weder Vorlauf noch Entscheidung ist. Die
+  Wettkampfzeile selbst darf `writeVereinsmeldeliste` weiter schreiben, weil echte
+  Dateien sie führen. Tragen Vorlauf und Finale dieselbe Nummer, ist der Vorlauf
+  gemeint und die Meldung zulässig.
+- Staffelmeldungen auf einen Wettkampf ohne `anzahlStarter`
+- ausländische Vereine mit Landesverband oder Kennzahl ungleich 0 und deutsche
+  mit Kennzahl, aber Landesverband 0; Auswahlmannschaften und deutsche Vereine
+  ausserhalb des DSV (`0;0;GER`) bleiben zulässig
+- eine Staffelaufstellung vor ihrem Staffelstart
+- zweimal derselbe Einsatzwunsch eines Kampfrichters für einen Abschnitt
+- eine zweite oder dritte Nationalität ohne die davor
+- Exceptions im `HANDICAP`, die nicht durch ein Leerzeichen getrennt sind
+- Abschnitte vor 1900, etwa `0026`; ebenso in `buildDsvFileName`
+
+Die Listart schreiben beide Wege jetzt immer als `Vereinsmeldeliste`, auch wenn
+die gelesene Datei sie anders schreibt.
+
+### Lesen
+
+- Ein Element hinter einem Kommentar in derselben Zeile
+  (`(* Nachmeldung *) STARTPN:11;3;;`) ging ohne Hinweis verloren. Es wird jetzt
+  gelesen, mit dem Hinweis `element-after-comment`; der Kommentar steht in
+  `DsvRecord.leadingComment`.
+- Als Element gilt nur ein bekannter Elementname ausserhalb des Kommentars. Eine
+  Zeile, die mit einem Kommentar beginnt und dahinter anderen Text trägt, bleibt
+  wie bisher ohne Wirkung, ergibt jetzt aber die Warnung `malformed-comment`.
+  Dasselbe gilt für einen nicht geschlossenen Kommentar und für verschachtelte
+  oder überzählige Klammern: `(* (* Nachmeldung *) STARTPN:1;1;; *)` ist
+  auskommentiert und wird nicht zur Meldung.
+- `projectVereinsmeldeliste` ordnet eine Meldung dem Vorlauf zu, wenn Vorlauf und
+  Finale dieselbe Nummer tragen, und nennt sie nicht mehr mehrdeutig.
+  `anzahlStarter` trägt dort `'1'`, wenn die Datei nichts angibt.
+- `DiagnosticCode` hat dafür die Varianten `element-after-comment` und
+  `malformed-comment` bekommen.
+
+Alle 142 echten Dateien werden gelesen, aufgelöst und geschrieben wie zuvor.
+
+## 1.1.0
 
 Der Schreibweg der Vereinsmeldeliste ist jetzt streng genug, um Dateien ohne
 eigene Nachprüfung zu verschicken. Die Oberfläche wächst nur; entfernt oder

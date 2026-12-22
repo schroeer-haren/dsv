@@ -870,12 +870,13 @@ schreibe('vereinsmeldung.dsv8', [
   line('HANDICAP', '1', 'DBS-4711', 'IPC-4711', 'S10', 'SB9', 'SM10', 'Regel 12'),
   line('HANDICAP', '2', '', '', 'AB', 'AB', 'AB', ''),
   line('HANDICAP', '3', '', '', 'S14', 'SB14', 'SM14', ''),
+  // Gemeldet wird nur zu Vorlauf und Entscheidung, nie zu Zwischenlauf oder Finale.
   line('STARTPN', '1', '1', '00:01:02,11'),
-  line('STARTPN', '2', '2', ''),
-  line('STARTPN', '3', '3', '00:00:31,45'),
+  line('STARTPN', '2', '5', ''),
+  line('STARTPN', '3', '5', '00:00:31,45'),
   // STMELDUNG: Jahrgangs- und Altersklassenwertung, mit und ohne obere Grenze.
   line('STMELDUNG', '1', '9001', 'JG', '2008', '2010', 'Staffel A'),
-  line('STMELDUNG', '2', '9002', 'AK', '100', '', ''),
+  line('STMELDUNG', '2', '9002', 'AK', '100+', '', ''),
   line('STARTST', '9001', '4', '00:04:12,34'),
   line('STARTST', '9002', '4', ''),
   line('STAFFELPERSON', '9001', '4', '1', '1'),

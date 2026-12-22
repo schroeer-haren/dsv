@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { lexLine } from '../../src/lexer/lex-line.js';
+import { ELEMENT_NAMES, lexLine } from '../../src/lexer/lex-line.js';
+import { VEREINSERGEBNISLISTE } from '../../src/schema/vereinsergebnisliste.js';
+import { VEREINSMELDELISTE } from '../../src/schema/vereinsmeldeliste.js';
+import { WETTKAMPFDEFINITIONSLISTE } from '../../src/schema/wettkampfdefinitionsliste.js';
+import { WETTKAMPFERGEBNISLISTE } from '../../src/schema/wettkampfergebnisliste.js';
 
 describe('lexLine — Kommentare und Leerzeilen', () => {
   it('erkennt eine Kommentarzeile', () => {
@@ -18,6 +22,69 @@ describe('lexLine — Kommentare und Leerzeilen', () => {
   it('behält die Originalzeile bei', () => {
     expect(lexLine('   (* x *)', 7).raw).toBe('   (* x *)');
     expect(lexLine('   (* x *)', 7).line).toBe(7);
+  });
+});
+
+describe('lexLine — Element hinter einem Kommentar', () => {
+  it.each([
+    ['(* Nachmeldung *) STARTPN:11;3;;', '(* Nachmeldung *) ', 'STARTPN', ['11', '3', '']],
+    ['  (* a: b; *)STARTPN: 11;3;;', '  (* a: b; *)', 'STARTPN', ['11', '3', '']],
+    ['(* a *) (* b *) STARTPN:11;3;;', '(* a *) (* b *) ', 'STARTPN', ['11', '3', '']],
+    ['(* Ende *) DATEIENDE', '(* Ende *) ', 'DATEIENDE', []],
+  ])('liest das Element: %s', (raw, leadingComment, element, fields) => {
+    expect(lexLine(raw, 3)).toMatchObject({
+      kind: 'element',
+      element,
+      fields,
+      leadingComment,
+      raw,
+      line: 3,
+    });
+  });
+
+  it('kennt daneben den Kommentar am Zeilenende', () => {
+    const l = lexLine('(* a *) STARTPN:11;3;; (* b *)', 1);
+    if (l.kind !== 'element') throw new Error('erwartet: element');
+    expect(l.fields).toEqual(['11', '3', '']);
+    expect(l.comment).toBe(' (* b *)');
+  });
+
+  it.each([
+    '(* offen',
+    '(* STARTPN:11;3;;',
+    '(* a *) bitte beachten',
+    '(* a *) Hinweis: bitte; beachten',
+    '(* a (* b *) c *)',
+    '(* a *) ACHTUNG: bitte melden; danke;',
+    '(* a *) STARTPN',
+    // Auskommentiert, mit einem Kommentar darin: kein Start.
+    '(* (* Nachmeldung *) STARTPN:1;1;; *)',
+    '(* (* Nachmeldung *) STARTPN:1;1;;',
+    '(* gestrichen *) STARTPN:1;1;; *)',
+    '(* (* a *) STARTPN:1;1;; (* b *) *)',
+    '(* a *) STARTPN:1;1;; (* b *) *)',
+    '(* a (* b *) (* c *) STARTPN:1;1;;',
+    '(* (* Ende *) DATEIENDE *)',
+    '(*)',
+  ])('rät nicht und kennzeichnet die Zeile: %s', (raw) => {
+    expect(lexLine(raw, 1)).toEqual({ kind: 'comment', raw, line: 1, malformed: true });
+  });
+
+  it('kennt genau die Elemente der vier Listenarten', () => {
+    const names = [
+      WETTKAMPFDEFINITIONSLISTE,
+      VEREINSMELDELISTE,
+      WETTKAMPFERGEBNISLISTE,
+      VEREINSERGEBNISLISTE,
+    ].flatMap((schema) => schema.elements.map(({ def }) => def.name));
+
+    expect([...ELEMENT_NAMES].sort()).toEqual([...new Set(names)].sort());
+  });
+
+  it('kennzeichnet einen gewöhnlichen Kommentar nicht', () => {
+    for (const raw of ['(* x *)', '  (* x *)  ', '(* a *) (* b *)', '(* STARTPN:11;3;; *)']) {
+      expect(lexLine(raw, 1)).toEqual({ kind: 'comment', raw, line: 1 });
+    }
   });
 });
 

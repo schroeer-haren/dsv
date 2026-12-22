@@ -1,0 +1,441 @@
+// Erzeugt von `cargo xtask generate`. Nicht von Hand ändern.
+/* oxlint-disable typescript/no-namespace */
+import type {
+  Bahnlaenge,
+  Zeitmessung,
+  Technik,
+  Ausuebung,
+  Wettkampfart,
+  Geschlecht,
+  Bestenliste,
+  Nichtwertung,
+  Enm,
+  Kampfrichterposition,
+} from './codes.js';
+
+/** Kalendertag ohne Zeitzone. */
+export type Datum = `${number}-${number}-${number}`;
+
+/** Uhrzeit auf die Minute genau. */
+export type Uhrzeit = `${number}:${number}`;
+
+/** Schwimmzeit, auf die Hundertstelsekunde genau. */
+export type Zeit = number & { readonly __einheit: 'hundertstel' };
+
+/** Geldbetrag in Euro, auf den Cent genau. */
+export type Betrag = number & { readonly __einheit: 'cent' };
+
+/** Länge eines Wettkampfs, bei Staffeln mit der Zahl der Teilnehmenden. */
+export interface Strecke {
+  /** Zahl der Teilnehmenden je Start; fehlt, wenn die Datei nichts angibt. */
+  starter?: number;
+  /** Strecke je Person in Metern; 0 steht für eine sonstige Strecke. */
+  meter: number;
+}
+
+/** Altersklasse der Norm. */
+export type Altersklasse = 'A' | 'B' | 'C' | 'D' | 'E' | 'J' | `${number}` | `${number}+`;
+
+/** Wer in einer Wertung gewertet wird. */
+export type Wertungsklasse =
+  | { typ: 'offen' }
+  | {
+      typ: 'jahrgang';
+      /** Ältester Jahrgang; fehlt bei „und älter“. */
+      von?: number;
+      /** Jüngster Jahrgang; fehlt bei „und jünger“. */
+      bis?: number;
+    }
+  | {
+      typ: 'altersklasse';
+      /** Älteste Altersklasse; fehlt bei „und älter“. */
+      von?: Altersklasse;
+      /** Jüngste Altersklasse; fehlt bei „und jünger“. */
+      bis?: Altersklasse;
+    }
+  | {
+      typ: 'unbekannt';
+      /** Code der Klassenart, sonst `JG` oder `AK`. */
+      code: string;
+      /** Untere Grenze. */
+      von: string;
+      /** Obere Grenze. */
+      bis: string;
+    };
+
+/** Die Software, die eine Datei geschrieben hat. */
+export interface Erzeuger {
+  /** Name der Software. */
+  software: string;
+  /** Version der Software. */
+  version: string;
+  /** E-Mail-Adresse des Herstellers. */
+  kontakt: string;
+}
+
+/** Eckdaten der Veranstaltung. */
+export interface Veranstaltung {
+  /** Name der Veranstaltung. */
+  bezeichnung: string;
+  /** Ort der Veranstaltung, nicht der Name des Bads. */
+  ort: string;
+  /** Bahnlänge des Wettkampfbeckens. */
+  bahnlaenge: Bahnlaenge;
+  /** Art der Zeitmessung. */
+  zeitmessung: Zeitmessung;
+}
+
+/** Ansprechperson mit Anschrift. */
+export interface Kontakt {
+  /** Nachname, Vorname. */
+  name: string;
+  /** E-Mail-Adresse. */
+  email: string;
+  /** Straße und Hausnummer. */
+  strasse?: string;
+  /** Postleitzahl. */
+  plz?: string;
+  /** Ort. */
+  ort?: string;
+  /** Land als dreistelliges Nationenkürzel. */
+  land?: string;
+  /** Telefonnummer. */
+  telefon?: string;
+  /** Faxnummer. */
+  fax?: string;
+}
+
+/** Ausrichter der Veranstaltung. */
+export interface Ausrichter {
+  /** Name des Vereins oder Verbands. */
+  name: string;
+  /** Ansprechperson. */
+  kontakt: Kontakt;
+}
+
+/** Der Lauf, über den man sich für einen Wettkampf qualifiziert. */
+export interface Qualifikation {
+  /** Nummer des Wettkampfs. */
+  nummer: number;
+  /** Art des Wettkampfs; fehlt in manchen Dateien. */
+  art?: Wettkampfart;
+}
+
+/** Eine Wertung innerhalb eines Wettkampfs. */
+export interface Wertung {
+  /** In der ganzen Veranstaltung eindeutige Kennung. */
+  id: number;
+  /** Wer gewertet wird. */
+  klasse: Wertungsklasse;
+  /** Geschlecht; nennt die Datei keins, das des Wettkampfs. */
+  geschlecht: Geschlecht;
+  /** Bezeichnung der Wertung. */
+  name: string;
+}
+
+/** Nummer und Art zusammen: Dieselbe Nummer gibt es als Vorlauf und als Finale. */
+export interface WettkampfKey {
+  /** Nummer des Wettkampfs. */
+  nummer: number;
+  /** Art des Wettkampfs. */
+  art: Wettkampfart;
+}
+
+/** Stabile Kennung eines Befunds. */
+export type DiagnosticCode =
+  | 'missing-required-field'
+  | 'missing-element'
+  | 'cardinality-violation'
+  | 'invalid-value'
+  | 'unknown-code'
+  | 'not-in-version'
+  | 'unknown-element'
+  | 'row-skipped'
+  | 'data-lost'
+  | 'not-in-listenart'
+  | 'start-without-wertung'
+  | 'dangling-reference'
+  | 'ambiguous-reference'
+  | 'duplicate-entry'
+  | 'conflicting-rows'
+  | 'unknown-verein'
+  | 'incomplete-relay'
+  | 'conditional-field-required'
+  | 'element-order-violation'
+  | 'unexpected-line-ending'
+  | 'unterminated-field-list'
+  | 'unexpected-field-count'
+  | 'unexpected-bom'
+  | 'replacement-character'
+  | 'too-many-diagnostics'
+  | 'forbidden-character';
+
+/**
+ * Eine Angabe aus der gelesenen Datei, die nicht ins Modell passt.
+ *
+ * Solange ein Modell Verluste führt, lässt es sich nicht schreiben. Wer die Angabe
+ * geprüft und nachgetragen hat, entfernt den Eintrag ausdrücklich.
+ */
+export interface Loss {
+  /** Zeile der gelesenen Datei, ab 1. */
+  line: number;
+  /** Element der Norm, etwa `PNERGEBNIS`. */
+  element: string;
+  /** Feld des Elements, etwa `endzeit`; fehlt, wenn die ganze Zeile entfiel. */
+  field?: string;
+  /** Der Rohtext des Felds oder der Zeile. */
+  value: string;
+  /** Wo der Wert im Modell stünde. */
+  path?: string;
+  /**
+   * Sammeleintrag: Zahl weiterer Verluste ab dieser Zeile, die nicht einzeln aufgeführt
+   * sind. `value` ist dann leer.
+   */
+  further?: number;
+}
+
+/** Welche der beiden Ergebnisdateien ein Modell beschreibt. */
+export type Ergebnisart = 'Wettkampfergebnisliste' | 'Vereinsergebnisliste';
+
+/** Ergebnisse einer Veranstaltung: ein Protokoll oder die Ergebnisse eines Vereins. */
+export interface Ergebnisliste {
+  /** Welche der beiden Dateien es ist. */
+  listenart: Ergebnisart;
+  /** Software, die die Datei geschrieben hat. */
+  erzeuger: Erzeuger;
+  /** Eckdaten der Veranstaltung. */
+  veranstaltung: Veranstaltung;
+  /** Name des Veranstalters. */
+  veranstalter: string;
+  /** Ausrichter; zum Schreiben Pflicht. */
+  ausrichter?: Ausrichter;
+  /** Abschnitte der Veranstaltung. */
+  abschnitte: Array<Ergebnisliste.Abschnitt>;
+  /** Kampfgericht je Abschnitt. */
+  kampfgericht: Array<Ergebnisliste.Kampfrichter>;
+  /** Wettkämpfe mit ihren Wertungen. */
+  wettkaempfe: Array<Ergebnisliste.Wettkampf>;
+  /** Teilnehmende Vereine; in der Vereinsergebnisliste genau einer. */
+  vereine: Array<Ergebnisliste.Verein>;
+  /** Personen mit ihren Einzelstarts. */
+  personen: Array<Ergebnisliste.Person>;
+  /** Staffeln mit ihren Starts. */
+  staffeln: Array<Ergebnisliste.Staffel>;
+  /** Angaben der gelesenen Datei, die im Modell fehlen. */
+  losses: Array<Loss>;
+}
+
+export namespace Ergebnisliste {
+  /** Ein Abschnitt der Veranstaltung. */
+  export interface Abschnitt {
+    /** Nummer des Abschnitts. */
+    nummer: number;
+    /** Tag; zum Schreiben Pflicht. */
+    datum?: Datum;
+    /** Beginn; zum Schreiben Pflicht. */
+    anfangszeit?: Uhrzeit;
+    /** Ob die Zeit ab dem Ende des vorigen Abschnitts zählt. */
+    relativ: boolean;
+  }
+
+  /** Ein Einsatz im Kampfgericht. */
+  export interface Kampfrichter {
+    /** Nummer des Abschnitts. */
+    abschnitt: number;
+    /** Aufgabe im Kampfgericht. */
+    position: Kampfrichterposition;
+    /** Nachname, Vorname. */
+    name: string;
+    /** Verein der Person. */
+    verein: string;
+  }
+
+  /** Ein Wettkampf mit seinen Wertungen. */
+  export interface Wettkampf {
+    /** Nummer des Wettkampfs. */
+    nummer: number;
+    /** Art des Wettkampfs. */
+    art: Wettkampfart;
+    /** Nummer des Abschnitts. */
+    abschnitt: number;
+    /** Strecke, bei Staffeln mit der Zahl der Teilnehmenden. */
+    strecke: Strecke;
+    /** Schwimmart. */
+    technik: Technik;
+    /** Welcher Teil der Schwimmart geschwommen wird. */
+    ausuebung: Ausuebung;
+    /** Wer startet. */
+    geschlecht: Geschlecht;
+    /** Zuordnung für die Bestenlisten. */
+    bestenliste: Bestenliste;
+    /** Lauf, über den man sich qualifiziert. */
+    qualifikation?: Qualifikation;
+    /** Wertungen dieses Wettkampfs. */
+    wertungen: Array<Wertung>;
+  }
+
+  /** Ein teilnehmender Verein. */
+  export interface Verein {
+    /** Name des Vereins. */
+    name: string;
+    /** Vereinskennzahl; fehlt bei Vereinen außerhalb des DSV. */
+    kennzahl?: number;
+    /** Kennzahl des Landesschwimmverbands; zum Schreiben Pflicht. */
+    landesverband?: number;
+    /** Nationenkürzel. */
+    nation: string;
+  }
+
+  /** Für welchen Verein eine Person oder Staffel startet. */
+  export interface Vereinsbezug {
+    /** Name des Vereins. */
+    name: string;
+    /** Vereinskennzahl; fehlt bei Vereinen außerhalb des DSV. */
+    kennzahl?: number;
+  }
+
+  /** Eine Person mit ihren Einzelstarts. */
+  export interface Person {
+    /** Kennung innerhalb der Veranstaltung. */
+    id: number;
+    /** Nachname, Vorname. */
+    name: string;
+    /** DSV-ID; fehlt, wenn die Datei die vorgeschriebene `0` nennt. */
+    dsvId?: number;
+    /** Geschlecht. */
+    geschlecht: Geschlecht;
+    /** Geburtsjahrgang; zum Schreiben Pflicht. */
+    jahrgang?: number;
+    /** Altersklasse, vor allem bei Masters. */
+    altersklasse?: number;
+    /** Staatsangehörigkeiten als Nationenkürzel, höchstens drei. */
+    nationen: Array<string>;
+    /** Verein der Person. */
+    verein: Ergebnisliste.Vereinsbezug;
+    /** Einzelstarts; darf in der Vereinsergebnisliste leer sein. */
+    starts: Array<Ergebnisliste.Start>;
+  }
+
+  /** Ein Einzelstart mit seinem Ergebnis. */
+  export interface Start {
+    /** Der geschwommene Wettkampf. */
+    wettkampf: WettkampfKey;
+    /** Endzeit; fehlt, wenn die Datei keine nennt. */
+    endzeit?: Zeit;
+    /** Grund, aus dem das Ergebnis nicht zählt. */
+    nichtwertung?: Nichtwertung;
+    /** Erläuterung zur Disqualifikation. */
+    bemerkung?: string;
+    /** Platz je Wertung; zum Schreiben mindestens einer. */
+    platzierungen: Array<Ergebnisliste.Platzierung>;
+    /** Kennzeichen zum erhöhten nachträglichen Meldegeld. */
+    enm?: Enm;
+    /** Zwischenzeiten in der Reihenfolge der Datei. */
+    zwischenzeiten: Array<Ergebnisliste.Zwischenzeit>;
+    /** Reaktionszeit am Start. */
+    reaktion?: Ergebnisliste.Reaktion;
+  }
+
+  /** Platz in einer Wertung. */
+  export interface Platzierung {
+    /** Kennung der Wertung. */
+    wertung: number;
+    /** Platz; fehlt, wenn das Ergebnis nicht zählt. */
+    platz?: number;
+  }
+
+  /** Eine Zwischenzeit. */
+  export interface Zwischenzeit {
+    /** Zurückgelegte Strecke in Metern. */
+    meter: number;
+    /** Zeit seit dem Start. */
+    zeit: Zeit;
+  }
+
+  /** Reaktionszeit am Start. */
+  export interface Reaktion {
+    /** Abstand zum Startsignal. */
+    zeit: Zeit;
+    /** Ob der Start vor dem Signal lag. */
+    vorSignal: boolean;
+  }
+
+  /** Eine Staffelmannschaft mit ihren Starts. */
+  export interface Staffel {
+    /** Kennung der Staffel. Im Protokoll ist sie nur je Wettkampf eindeutig. */
+    id: number;
+    /** Nummer der Mannschaft im Verein. */
+    mannschaft: number;
+    /** Verein der Staffel. */
+    verein: Ergebnisliste.Vereinsbezug;
+    /** Klasse der Staffel; gibt es nur in der Vereinsergebnisliste und ist dort Pflicht. */
+    klasse?: Wertungsklasse;
+    /** Starts der Staffel. */
+    starts: Array<Ergebnisliste.Staffelstart>;
+  }
+
+  /** Ein Staffelstart mit seinem Ergebnis. */
+  export interface Staffelstart {
+    /** Der geschwommene Wettkampf. */
+    wettkampf: WettkampfKey;
+    /** Endzeit; fehlt, wenn die Datei keine nennt. */
+    endzeit?: Zeit;
+    /** Grund, aus dem das Ergebnis nicht zählt. */
+    nichtwertung?: Nichtwertung;
+    /** Erläuterung zur Disqualifikation. */
+    bemerkung?: string;
+    /** Platz je Wertung; zum Schreiben mindestens einer. */
+    platzierungen: Array<Ergebnisliste.Platzierung>;
+    /** Kennzeichen zum erhöhten nachträglichen Meldegeld. */
+    enm?: Enm;
+    /** Wer den Fehler gemacht hat; fehlt, wenn die Datei es nicht sagt. */
+    disqualifiziert?: Ergebnisliste.Disqualifiziert;
+    /** Wer geschwommen ist. */
+    besetzung: Array<Ergebnisliste.Staffelschwimmer>;
+    /** Zwischenzeiten in der Reihenfolge der Datei. */
+    zwischenzeiten: Array<Ergebnisliste.Staffelzwischenzeit>;
+    /** Ablösezeiten in der Reihenfolge der Datei. */
+    abloesen: Array<Ergebnisliste.Abloese>;
+  }
+
+  /** Ein Mitglied einer Staffel. Die Datei verweist hier auf niemanden, sie nennt alle Angaben. */
+  export interface Staffelschwimmer {
+    /** Stelle in der Staffel, ab 1. */
+    position: number;
+    /** Nachname, Vorname. */
+    name: string;
+    /** DSV-ID; fehlt, wenn die Datei die vorgeschriebene `0` nennt. */
+    dsvId?: number;
+    /** Geschlecht. */
+    geschlecht: Geschlecht;
+    /** Geburtsjahrgang; zum Schreiben Pflicht. */
+    jahrgang?: number;
+    /** Altersklasse, vor allem bei Masters. */
+    altersklasse?: number;
+    /** Staatsangehörigkeiten als Nationenkürzel, höchstens drei. */
+    nationen: Array<string>;
+  }
+
+  /** Eine Zwischenzeit einer Staffel. */
+  export interface Staffelzwischenzeit {
+    /** Stelle in der Staffel, ab 1. */
+    position: number;
+    /** Von der Staffel zurückgelegte Strecke in Metern. */
+    meter: number;
+    /** Zeit seit dem Start. */
+    zeit: Zeit;
+  }
+
+  /** Eine Ablösezeit. */
+  export interface Abloese {
+    /** Stelle der ablösenden Person, ab 1. */
+    position: number;
+    /** Abstand zum Anschlag. */
+    zeit: Zeit;
+    /** Ob die Ablösung vor dem Anschlag lag. */
+    vorSignal: boolean;
+  }
+
+  /** Wer den Fehler gemacht hat, der zur Disqualifikation führte. */
+  export type Disqualifiziert = 'staffel' | number;
+}

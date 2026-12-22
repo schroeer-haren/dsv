@@ -1,0 +1,161 @@
+//! Elemente, ihre Häufigkeit und die Listenarten der Norm.
+
+use core::fmt;
+
+use super::{Cell, FieldDef, FieldType};
+
+/// Fassung des DSV-Standards.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[non_exhaustive]
+pub enum Version {
+    /// DSV7, zulässig bis 31.12.2026.
+    Dsv7,
+    /// DSV8, gültig ab 01.08.2026.
+    Dsv8,
+}
+
+impl Version {
+    /// Die Zahl aus dem Element `FORMAT`.
+    #[must_use]
+    pub const fn number(self) -> u8 {
+        match self {
+            Self::Dsv7 => 7,
+            Self::Dsv8 => 8,
+        }
+    }
+
+    /// Die Version zu einer Zahl; `None` bei einer nicht unterstützten.
+    #[must_use]
+    pub const fn from_number(number: u8) -> Option<Self> {
+        match number {
+            7 => Some(Self::Dsv7),
+            8 => Some(Self::Dsv8),
+            _ => None,
+        }
+    }
+}
+
+impl fmt::Display for Version {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "DSV{}", self.number())
+    }
+}
+
+/// Die vier Listenarten der Norm.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum Listenart {
+    /// Ausschreibung.
+    Wettkampfdefinitionsliste,
+    /// Meldung eines Vereins.
+    Vereinsmeldeliste,
+    /// Protokoll mit den Ergebnissen aller Vereine.
+    Wettkampfergebnisliste,
+    /// Ergebnisse eines Vereins.
+    Vereinsergebnisliste,
+}
+
+impl Listenart {
+    const ALL: [Self; 4] = [
+        Self::Wettkampfdefinitionsliste,
+        Self::Vereinsmeldeliste,
+        Self::Wettkampfergebnisliste,
+        Self::Vereinsergebnisliste,
+    ];
+
+    /// Der Name, wie er im Element `FORMAT` steht.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Wettkampfdefinitionsliste => "Wettkampfdefinitionsliste",
+            Self::Vereinsmeldeliste => "Vereinsmeldeliste",
+            Self::Wettkampfergebnisliste => "Wettkampfergebnisliste",
+            Self::Vereinsergebnisliste => "Vereinsergebnisliste",
+        }
+    }
+
+    /// Echte Dateien schreiben die Listenart auch ganz in Großbuchstaben.
+    pub(crate) fn from_name(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|art| art.name().eq_ignore_ascii_case(name))
+    }
+}
+
+impl fmt::Display for Listenart {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.name())
+    }
+}
+
+/// Ein Element der Norm mit seinen Feldern in der vorgeschriebenen Reihenfolge.
+#[derive(Debug)]
+pub(crate) struct ElementDef {
+    pub(crate) name: &'static str,
+    #[allow(dead_code, reason = "für die Formatreferenz aus Paket P2")]
+    pub(crate) doc: &'static str,
+    /// Seite in der Norm DSV8.
+    #[allow(dead_code, reason = "für die Formatreferenz aus Paket P2")]
+    pub(crate) spec: &'static str,
+    pub(crate) fields: &'static [FieldDef],
+}
+
+/// Liefert die Felder einer Zeile der Reihe nach.
+pub(crate) trait ReadCells<'a> {
+    fn read<T: FieldType>(&mut self) -> Cell<'a, T::Value<'a>>;
+}
+
+/// Nimmt die Felder einer Zeile der Reihe nach auf.
+pub(crate) trait WriteCells {
+    fn write<'a, T: FieldType>(&mut self, cell: &Cell<'a, T::Value<'a>>);
+}
+
+/// Ein Zeilentyp aus `elements!`.
+pub(crate) trait Row<'a>: Sized {
+    const DEF: &'static ElementDef;
+
+    fn read<C: ReadCells<'a>>(cells: &mut C) -> Self;
+    fn write<C: WriteCells>(&self, cells: &mut C);
+}
+
+/// Ein Element in einer Listenart samt erlaubter Häufigkeit.
+#[derive(Debug)]
+pub(crate) struct Occurrence {
+    pub(crate) def: &'static ElementDef,
+    pub(crate) min: u32,
+    /// `None` heißt beliebig oft.
+    pub(crate) max: Option<u32>,
+}
+
+impl Occurrence {
+    /// Genau einmal.
+    pub(crate) const fn once<R: Row<'static>>() -> Self {
+        Self { def: R::DEF, min: 1, max: Some(1) }
+    }
+
+    /// Mindestens `min`-mal.
+    pub(crate) const fn many<R: Row<'static>>(min: u32) -> Self {
+        Self { def: R::DEF, min, max: None }
+    }
+}
+
+/// Die Elemente einer Listenart, ohne den Rahmen aus `FORMAT` und `DATEIENDE`.
+#[derive(Debug)]
+pub(crate) struct ListDef {
+    pub(crate) listenart: Listenart,
+    pub(crate) elements: &'static [Occurrence],
+}
+
+impl ListDef {
+    /// Sucht ein Element; Groß- und Kleinschreibung zählen nicht.
+    pub(crate) fn find(&self, element: &str) -> Option<&'static ElementDef> {
+        self.elements.iter().map(|o| o.def).find(|def| def.name.eq_ignore_ascii_case(element))
+    }
+}
+
+/// Die Tabelle einer Listenart, soweit sie schon übertragen ist.
+pub(crate) fn list_def(listenart: Listenart) -> Option<&'static ListDef> {
+    match listenart {
+        Listenart::Wettkampfergebnisliste => Some(&super::ergebnisliste::WETTKAMPFERGEBNISLISTE),
+        Listenart::Vereinsergebnisliste => Some(&super::ergebnisliste::VEREINSERGEBNISLISTE),
+        Listenart::Wettkampfdefinitionsliste | Listenart::Vereinsmeldeliste => None,
+    }
+}

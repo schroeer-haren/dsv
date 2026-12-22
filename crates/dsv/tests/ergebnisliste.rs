@@ -1,0 +1,598 @@
+//! Ergebnislisten: Rundreise über alle Fixtures, Verluste und der Wechsel der Listenart.
+
+// Clippy erkennt nur Funktionen mit `#[test]` als Test, nicht ihre Helfer.
+#![allow(clippy::unwrap_used, clippy::panic)]
+
+use std::path::{Path, PathBuf};
+
+use dsv::ergebnisliste::{Disqualifiziert, Ergebnisart};
+use dsv::{
+    DiagnosticCode, Document, Ergebnisliste, Language, Listenart, ReadError, Reading, Severity,
+    Version, Wertungsklasse, Zeit,
+};
+
+const VEREIN: &str = include_str!("../../../test/fixtures/synth/vereinsergebnis.dsv8");
+const STAFFEL: &str = include_str!("../../../test/fixtures/synth/ergebnis-staffel.dsv7");
+
+fn read(text: &str) -> Reading<Ergebnisliste> {
+    dsv::read_as(text).unwrap_or_else(|error| panic!("{error}"))
+}
+
+/// Die ersten abweichenden Zeilen, denn ein ganzes Protokoll liest niemand.
+fn first_difference(expected: &Ergebnisliste, found: &Ergebnisliste) -> String {
+    let (expected, found) = (format!("{expected:#?}"), format!("{found:#?}"));
+    let position = expected.lines().zip(found.lines()).take_while(|(a, b)| a == b).count();
+    let excerpt = |text: &str| {
+        let lines: Vec<_> = text.lines().skip(position.saturating_sub(25)).take(35).collect();
+        lines.join("\n")
+    };
+    format!("erwartet\n{}\ngefunden\n{}", excerpt(&expected), excerpt(&found))
+}
+
+fn fixtures() -> Vec<PathBuf> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../test/fixtures");
+    let mut files: Vec<_> = ["real", "synth"]
+        .into_iter()
+        .flat_map(|folder| std::fs::read_dir(root.join(folder)).unwrap())
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.extension().is_some_and(|e| e != "md"))
+        .collect();
+    files.sort();
+    files
+}
+
+/// Lesen, Schreiben, Lesen ergibt dasselbe Modell, je Listenart.
+#[test]
+fn rundreise_ueber_alle_fixtures() {
+    let (mut protokolle, mut vereinslisten, mut mangelhaft) = (0, 0, Vec::new());
+    for path in fixtures() {
+        let bytes = std::fs::read(&path).unwrap();
+        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+        let gelesen = match dsv::read_as::<Ergebnisliste>(&bytes) {
+            Ok(gelesen) => gelesen,
+            Err(ReadError::UnsupportedVersion { found }) => {
+                assert_eq!(found, "6", "{name}");
+                continue;
+            }
+            Err(ReadError::NotYetSupported { .. }) => continue,
+            Err(error) => panic!("{name}: {error}"),
+        };
+
+        let geschrieben = match dsv::write(&gelesen.liste, gelesen.version) {
+            Ok(file) => file,
+            Err(error) => {
+                mangelhaft.push(format!("{name}: {error}"));
+                continue;
+            }
+        };
+        let wieder = read(geschrieben.text());
+        if wieder.liste != gelesen.liste {
+            panic!("{name}: {}", first_difference(&gelesen.liste, &wieder.liste));
+        }
+        assert!(!wieder.has_errors(), "{name}: {:?}", wieder.diagnostics);
+        match gelesen.liste.listenart {
+            Ergebnisart::Wettkampfergebnisliste => protokolle += 1,
+            Ergebnisart::Vereinsergebnisliste => vereinslisten += 1,
+        }
+    }
+    println!("{protokolle} Protokolle, {vereinslisten} Vereinslisten");
+    println!("{} nicht schreibbar:\n{}", mangelhaft.len(), mangelhaft.join("\n"));
+    assert!(protokolle >= 40);
+    assert!(vereinslisten >= 3);
+}
+
+/// Was `write` ablehnt, hat beim Lesen schon einen Befund.
+#[test]
+fn keine_ueberraschung_beim_schreiben() {
+    for path in fixtures() {
+        let bytes = std::fs::read(&path).unwrap();
+        let Ok(gelesen) = dsv::read_as::<Ergebnisliste>(&bytes) else {
+            continue;
+        };
+        if dsv::write(&gelesen.liste, gelesen.version).is_err() {
+            assert!(!gelesen.diagnostics.is_empty(), "{}", path.display());
+        }
+    }
+}
+
+#[test]
+fn dokumente_bleiben_bytegleich() {
+    for path in fixtures() {
+        let bytes = std::fs::read(&path).unwrap();
+        let document = Document::parse(&bytes).unwrap();
+        let joined: String = document.lines().flat_map(|line| [line.text, line.ending]).collect();
+        assert_eq!(joined.as_bytes(), bytes, "{}", path.display());
+        assert_eq!(document.as_bytes(), bytes, "{}", path.display());
+    }
+}
+
+/// Beide Dateien füllen dasselbe Modell.
+#[test]
+fn ein_modell_fuer_beide_dateien() {
+    let verein = read(VEREIN).liste;
+    assert_eq!(verein.listenart.listenart(), Listenart::Vereinsergebnisliste);
+    assert_eq!(verein.personen.len(), 3);
+    assert_eq!(verein.personen[0].verein.name, "SV Musterstadt");
+    assert_eq!(verein.personen[0].nationen, ["GER", "POL", "UKR"]);
+    assert_eq!(verein.staffeln[0].klasse, Some(Wertungsklasse::jahrgang(2008, 2010)));
+    assert_eq!(verein.staffeln[0].starts[0].platzierungen.len(), 2);
+    assert_eq!(verein.staffeln[0].starts[0].besetzung.len(), 4);
+    assert_eq!(verein.staffeln[2].starts[0].disqualifiziert, Some(Disqualifiziert::Position(3)));
+    assert_eq!(verein.staffeln[1].starts[0].disqualifiziert, Some(Disqualifiziert::Staffel));
+
+    let protokoll = read(STAFFEL).liste;
+    assert_eq!(protokoll.listenart.listenart(), Listenart::Wettkampfergebnisliste);
+    assert!(protokoll.staffeln.iter().all(|staffel| staffel.klasse.is_none()));
+    assert!(protokoll.staffeln.iter().any(|staffel| !staffel.starts[0].abloesen.is_empty()));
+}
+
+/// Beim Wechsel der Listenart meldet `write` jede Angabe ohne Platz.
+#[test]
+fn wechsel_der_listenart_meldet_verluste() {
+    let mut liste = read(VEREIN).liste;
+    liste.personen[1].starts.clear();
+    assert!(dsv::write(&liste, Version::Dsv8).is_ok());
+
+    liste.listenart = Ergebnisart::Wettkampfergebnisliste;
+    let paths = |liste: &Ergebnisliste| -> Vec<(DiagnosticCode, String)> {
+        dsv::check(liste, Version::Dsv8)
+            .into_iter()
+            .filter(|d| d.severity == Severity::Error)
+            .map(|d| (d.code, d.path.unwrap_or_default()))
+            .collect()
+    };
+    assert_eq!(
+        paths(&liste),
+        [
+            (DiagnosticCode::NotInListenart, "personen[1]".to_owned()),
+            (DiagnosticCode::NotInListenart, "staffeln[0].klasse.typ".to_owned()),
+            (DiagnosticCode::NotInListenart, "staffeln[1].klasse.typ".to_owned()),
+            (DiagnosticCode::NotInListenart, "staffeln[2].klasse.typ".to_owned()),
+        ]
+    );
+
+    // Zurück bleibt eine Datei, die sich als Protokoll schreiben lässt.
+    liste.personen.remove(1);
+    for staffel in &mut liste.staffeln {
+        staffel.klasse = None;
+    }
+    let datei = dsv::write(&liste, Version::Dsv8).unwrap();
+    assert_eq!(read(datei.text()).liste, liste);
+
+    // Andersherum fehlen die Klassen, und fremde Vereine haben keinen Platz.
+    let mut liste = read(STAFFEL).liste;
+    liste.listenart = Ergebnisart::Vereinsergebnisliste;
+    let codes = paths(&liste);
+    assert!(codes.iter().any(|(code, path)| {
+        *code == DiagnosticCode::MissingRequiredField && path == "staffeln[0].klasse.typ"
+    }));
+    let mut fremd = read(VEREIN).liste;
+    fremd.personen[0].verein.kennzahl = Some(99);
+    assert_eq!(paths(&fremd), [(DiagnosticCode::NotInListenart, "personen[0].verein".to_owned())]);
+}
+
+/// Jedes Feld einmal verfälscht: Entweder steht der Rohtext unter `losses`, oder `write`
+/// verweigert aus einem anderen Grund. Still verloren geht nichts.
+#[test]
+fn verfaelschte_felder_gehen_nicht_still_verloren() {
+    for original in [VEREIN, STAFFEL] {
+        let lines: Vec<&str> = original.lines().collect();
+        for (number, line) in lines.iter().enumerate().skip(1) {
+            let Some((name, fields)) = line.split_once(':') else {
+                continue;
+            };
+            if name == "FORMAT" {
+                continue;
+            }
+            let fields: Vec<&str> = fields.strip_suffix(';').unwrap().split(';').collect();
+            for position in 0..fields.len() {
+                let mut fields = fields.clone();
+                fields[position] = "§§§";
+                let changed = format!("{name}:{};", fields.join(";"));
+                let mut lines = lines.clone();
+                lines[number] = &changed;
+
+                let gelesen = read(&lines.join("\n"));
+                match dsv::write(&gelesen.liste, gelesen.version) {
+                    Err(_) => assert!(!gelesen.diagnostics.is_empty(), "{changed}"),
+                    // Freier Text darf alles enthalten, muss dann aber wieder dastehen.
+                    Ok(file) => assert!(file.text().contains("§§§"), "{changed}"),
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn leeres_pflichtfeld_wird_kein_unterlassungswert() {
+    let text = VEREIN.replace("PERSON:Muster, Mia;100010;", "PERSON:Muster, Mia;;");
+    let gelesen = read(&text);
+    assert_eq!(gelesen.liste.personen[0].dsv_id, None);
+    assert_eq!(gelesen.liste.losses.len(), 1);
+    assert_eq!(gelesen.liste.losses[0].path.as_deref(), Some("personen[0].dsvId"));
+    let befund = gelesen.diagnostics.iter().find(|d| d.severity == Severity::Error).unwrap();
+    assert_eq!(befund.code, DiagnosticCode::MissingRequiredField);
+    assert!(befund.data_lost);
+
+    // Eine ausdrückliche 0 heißt „nicht bekannt“ und ist in Ordnung.
+    let gelesen = read(&VEREIN.replace("PERSON:Muster, Mia;100010;", "PERSON:Muster, Mia;0;"));
+    assert_eq!(gelesen.liste.personen[0].dsv_id, None);
+    assert!(gelesen.is_complete());
+}
+
+#[test]
+fn widerspruechliche_zeilen() {
+    let text = VEREIN.replace(
+        "STAFFELERGEBNIS:9001;4;E;8;1;00:04:30,84",
+        "STAFFELERGEBNIS:9001;4;E;8;1;00:04:30,85",
+    );
+    let gelesen = read(&text);
+    assert!(
+        gelesen
+            .diagnostics
+            .iter()
+            .any(|d| d.code == DiagnosticCode::ConflictingRows && d.data_lost)
+    );
+    assert_eq!(gelesen.liste.staffeln[0].starts[0].platzierungen.len(), 1);
+    assert_eq!(gelesen.liste.losses[0].field, None);
+}
+
+/// Codes ab DSV8 lassen sich nicht als DSV7 schreiben.
+#[test]
+fn dsv8_codes_in_dsv7() {
+    let liste = read(VEREIN).liste;
+    let fehler = dsv::write(&liste, Version::Dsv7).unwrap_err();
+    let codes: Vec<_> = fehler
+        .diagnostics()
+        .iter()
+        .filter(|d| d.severity == Severity::Error)
+        .map(|d| (d.code, d.path.as_deref().unwrap_or_default()))
+        .collect();
+    assert!(codes.contains(&(DiagnosticCode::NotInVersion, "wettkaempfe[6].ausuebung")));
+    assert!(codes.iter().all(|(code, _)| *code == DiagnosticCode::NotInVersion), "{codes:?}");
+}
+
+#[test]
+fn viele_befunde_bleiben_begrenzt() {
+    let mut text = String::from("FORMAT:Vereinsergebnisliste;8;\n");
+    text.push_str(&"QUATSCH:1;\n".repeat(5000));
+    let gelesen = read(&text);
+    assert!(gelesen.diagnostics.len() < 2100);
+    // Tausend einzelne und ein Sammeleintrag für den Rest.
+    assert_eq!(gelesen.liste.losses.len(), 1001);
+    assert!(gelesen.has_errors() && !gelesen.is_complete());
+    assert_eq!(
+        gelesen.diagnostics.last().map(|d| d.code),
+        Some(DiagnosticCode::TooManyDiagnostics)
+    );
+}
+
+#[cfg(feature = "serde")]
+#[test]
+fn json_ergibt_dasselbe_modell() {
+    for text in [VEREIN, STAFFEL] {
+        let liste = read(text).liste;
+        let json = serde_json::to_string(&liste).unwrap();
+        assert!(!json.contains("null"));
+        assert_eq!(serde_json::from_str::<Ergebnisliste>(&json).unwrap(), liste);
+    }
+    // Ein inzwischen bekannter Code bekommt seinen Namen.
+    let technik: dsv::Technik = serde_json::from_str("\"unbekannt:R\"").unwrap();
+    assert_eq!(technik, dsv::Technik::Ruecken);
+    assert!(serde_json::from_str::<dsv::Technik>("\"rueken\"").is_err());
+}
+
+/// Wer die aufgeführten Verluste abarbeitet, stößt noch auf den Rest.
+#[test]
+fn abgeschnittene_verluste_verhindern_das_schreiben() {
+    let mut text = VEREIN.to_owned();
+    text.push_str(&"QUATSCH:1;\r\n".repeat(1500));
+    let mut liste = read(&text).liste;
+    let rest = liste.losses.last().unwrap();
+    assert_eq!((rest.further, rest.value.as_str()), (Some(500), ""));
+
+    liste.losses.retain(|loss| loss.further.is_some());
+    let fehler = dsv::write(&liste, Version::Dsv8).unwrap_err();
+    let befund = &fehler.diagnostics()[0];
+    assert_eq!(befund.code, DiagnosticCode::DataLost);
+    assert!(befund.message(Language::De).contains("500 weitere Angaben"));
+
+    liste.losses.clear();
+    assert!(dsv::write(&liste, Version::Dsv8).is_ok());
+}
+
+/// Was in FORMAT und DATEIENDE zu viel steht, hat im Modell keinen Platz.
+#[test]
+fn inhalt_im_rahmen_geht_nicht_verloren() {
+    let format = "FORMAT:Vereinsergebnisliste;8;";
+    for (from, to, lost) in [
+        (format, "FORMAT:Vereinsergebnisliste;8;rest;", "rest"),
+        ("DATEIENDE", "DATEIENDE:rest;", "rest"),
+        ("DATEIENDE", "FORMAT:Vereinsergebnisliste;7;\r\nDATEIENDE", "Vereinsergebnisliste;7"),
+    ] {
+        let gelesen = read(&VEREIN.replace(from, to));
+        assert_eq!(gelesen.liste.losses.len(), 1, "{to}");
+        assert_eq!(gelesen.liste.losses[0].value, lost);
+        assert!(gelesen.diagnostics.iter().any(|d| d.severity != Severity::Info), "{to}");
+    }
+    // Ohne Inhalt sagt der Doppelpunkt nichts.
+    assert!(read(&VEREIN.replace("DATEIENDE", "DATEIENDE:")).is_complete());
+}
+
+/// Eine Datei, deren Zeilen nur mit CR enden, ist für den Leser eine einzige Zeile.
+#[test]
+fn reine_cr_zeilenenden_fallen_auf() {
+    let has_code = |gelesen: &Reading<Ergebnisliste>| {
+        gelesen.diagnostics.iter().any(|d| d.code == DiagnosticCode::UnexpectedLineEnding)
+    };
+    let gelesen = read(&VEREIN.replace("\r\n", "\r"));
+    assert!(has_code(&gelesen) && gelesen.has_errors() && !gelesen.is_complete());
+
+    // Auch hinter einem Kommentar verschwindet nichts.
+    let gelesen =
+        read(&VEREIN.replace("DATEIENDE", "(* x *)\rPERSON:Neu, Pia;1;9;W;2012;;;;;\r\nDATEIENDE"));
+    assert!(has_code(&gelesen) && !gelesen.is_complete());
+    // Ein überzähliges CR am Zeilenende schadet nicht.
+    assert!(!has_code(&read(&VEREIN.replace("\r\n", "\r\r\n"))));
+}
+
+/// Die Fehler, die `write` meldet, als Code und Pfad.
+fn write_errors(liste: &Ergebnisliste) -> Vec<(DiagnosticCode, String)> {
+    dsv::check(liste, Version::Dsv8)
+        .into_iter()
+        .filter(|d| d.severity == Severity::Error)
+        .map(|d| (d.code, d.path.unwrap_or_default()))
+        .collect()
+}
+
+#[test]
+fn platz_ohne_zeit_ist_eine_vergessene_zeit() {
+    let mut liste = read(VEREIN).liste;
+    let start = &mut liste.personen[0].starts[0];
+    assert_eq!((start.platzierungen[0].platz, &start.nichtwertung), (Some(1), &None));
+    start.endzeit = None;
+    let path = "personen[0].starts[0].endzeit".to_owned();
+    assert_eq!(write_errors(&liste), [(DiagnosticCode::ConditionalFieldRequired, path.clone())]);
+    liste.personen[0].starts[0].endzeit = Zeit::from_hundredths(0);
+    assert_eq!(write_errors(&liste), [(DiagnosticCode::ConditionalFieldRequired, path.clone())]);
+
+    // In einer fremden Datei ist es ein Hinweis auf ihren Mangel, kein Verlust.
+    let gelesen = read(&VEREIN.replace("1;1;V;1;1;00:01:02,11", "1;1;V;1;1;00:00:00,00"));
+    let befund = gelesen.diagnostics.iter().find(|d| d.path.as_ref() == Some(&path)).unwrap();
+    assert_eq!(
+        (befund.severity, befund.line, befund.data_lost),
+        (Severity::Warning, Some(49), false)
+    );
+}
+
+#[test]
+fn fehlender_platz_ohne_grund_ist_eine_warnung() {
+    let mut liste = read(VEREIN).liste;
+    for platz in [None, Some(0)] {
+        liste.personen[0].starts[0].platzierungen[0].platz = platz;
+        let datei = dsv::write(&liste, Version::Dsv8).unwrap();
+        let befund = datei
+            .diagnostics()
+            .iter()
+            .find(|d| d.path.as_deref() == Some("personen[0].starts[0].platzierungen[0].platz"));
+        assert_eq!(befund.map(|d| d.severity), Some(Severity::Warning));
+    }
+    // Mit Grund ist die 0 genau richtig.
+    liste.personen[0].starts[1].platzierungen[0].platz = Some(0);
+    assert!(dsv::write(&liste, Version::Dsv8).is_ok());
+}
+
+/// Was der eigene Leser als Widerspruch verwürfe, schreibt `write` nicht.
+#[test]
+fn doppelte_und_unmoegliche_angaben() {
+    let original = read(VEREIN).liste;
+    let errors = |change: &dyn Fn(&mut Ergebnisliste)| {
+        let mut liste = original.clone();
+        change(&mut liste);
+        write_errors(&liste)
+    };
+    let staffel = |list: &str, field: &str| format!("staffeln[0].starts[0].{list}[1].{field}");
+    let duplicate = |path: String| vec![(DiagnosticCode::DuplicateEntry, path)];
+    let invalid = |path: String| vec![(DiagnosticCode::InvalidValue, path)];
+
+    assert_eq!(
+        errors(&|l| l.staffeln[0].starts[0].besetzung[1].position = 1),
+        duplicate(staffel("besetzung", "position"))
+    );
+    assert_eq!(
+        errors(&|l| l.staffeln[0].starts[0].abloesen[1].position = 2),
+        duplicate(staffel("abloesen", "position"))
+    );
+    assert_eq!(
+        errors(&|l| {
+            let zeiten = &mut l.staffeln[0].starts[0].zwischenzeiten;
+            zeiten[1] = zeiten[0].clone();
+        }),
+        duplicate(staffel("zwischenzeiten", "meter"))
+    );
+    assert_eq!(
+        errors(&|l| {
+            let zeiten = &mut l.personen[0].starts[0].zwischenzeiten;
+            zeiten.push(zeiten[0].clone());
+        }),
+        duplicate("personen[0].starts[0].zwischenzeiten[1].meter".to_owned())
+    );
+
+    for position in [0, 5, 99] {
+        assert_eq!(
+            errors(&|l| l.staffeln[0].starts[0].besetzung[1].position = position),
+            invalid(staffel("besetzung", "position"))
+        );
+        assert_eq!(
+            errors(&|l| {
+                let start = &mut l.staffeln[2].starts[0];
+                start.disqualifiziert = Some(Disqualifiziert::Position(position));
+            }),
+            invalid("staffeln[2].starts[0].disqualifiziert".to_owned())
+        );
+    }
+}
+
+/// In der Vereinsergebnisliste steht der Verein nur einmal; schon ein anderer Name ginge
+/// verloren.
+#[test]
+fn abweichender_vereinsname_in_der_vereinsliste() {
+    let mut liste = read(VEREIN).liste;
+    liste.personen[1].verein.name = "SV Anders".to_owned();
+    assert_eq!(
+        write_errors(&liste),
+        [(DiagnosticCode::NotInListenart, "personen[1].verein".to_owned())]
+    );
+}
+
+/// Ein überzähliges Feld macht aus den übrigen Befunden der Zeile keine Verluste.
+#[test]
+fn nur_die_verlorene_angabe_gilt_als_verloren() {
+    let gelesen = read(&VEREIN.replace(
+        "KAMPFGERICHT:1;SCH;Richter, R1;SV Musterstadt;",
+        "KAMPFGERICHT:1;XYZ;Richter, R1;SV Musterstadt;rest;",
+    ));
+    let lost = |code| gelesen.diagnostics.iter().find(|d| d.code == code).unwrap().data_lost;
+    assert!(lost(DiagnosticCode::UnexpectedFieldCount));
+    assert!(!lost(DiagnosticCode::UnknownCode));
+}
+
+/// Viermal so viele Zeilen dürfen nicht sechzehnmal so lange dauern.
+#[test]
+fn laufzeit_waechst_mit_der_groesse_nicht_mit_ihrem_quadrat() {
+    type Rows = fn(usize) -> String;
+    // Unbekannte Wettkampfarten umgehen die Grenze von 999 Nummern.
+    let cases: [(&str, Rows); 5] = [
+        ("Starts einer Person", |i| {
+            format!(
+                "PNERGEBNIS:{};X{};1;1;;A, B;1;1;W;2000;;V;1;00:01:00,00;;;;;;",
+                i % 999,
+                i / 999
+            )
+        }),
+        ("Personen mit gleicher Kennung", |i| {
+            format!("PNERGEBNIS:1;V;1;1;;Person {i};1;1;W;2000;;V;1;00:01:00,00;;;;;;")
+        }),
+        ("Zwischenzeiten eines Starts", |i| format!("PNZWISCHENZEIT:1;1;V;{i};00:00:30,00;")),
+        ("Wertungen eines Starts", |i| {
+            format!("PNERGEBNIS:1;V;{i};1;;A, B;1;1;W;2000;;V;1;00:01:00,00;;;;;;")
+        }),
+        ("Verweise ohne Art", |i| format!("WETTKAMPF:1;X{i};1;1;50;F;GL;W;SW;{};;", 2 + i % 900)),
+    ];
+    let seconds = |rows: Rows, count: usize| {
+        let mut text =
+            String::from("FORMAT:Wettkampfergebnisliste;8;\nWETTKAMPF:1;V;1;1;50;F;GL;W;SW;;;\n");
+        text.push_str("PNERGEBNIS:1;V;0;1;;A, B;1;1;W;2000;;V;1;00:01:00,00;;;;;;\n");
+        for i in 1..=count {
+            text.push_str(&rows(i));
+            text.push('\n');
+        }
+        // Der schnellste von mehreren Läufen ist am wenigsten gestört.
+        let run = || {
+            let start = std::time::Instant::now();
+            assert!(dsv::read(&text).is_ok());
+            start.elapsed().as_secs_f64()
+        };
+        (0..5).map(|_| run()).fold(f64::INFINITY, f64::min)
+    };
+    for (name, rows) in cases {
+        let (small, large) = (seconds(rows, 2_000), seconds(rows, 8_000));
+        let factor = large / small;
+        println!("{name}: {:.0} ms, Faktor {factor:.1}", large * 1000.0);
+        assert!(factor < 9.0, "{name}: viermal so viele Zeilen dauern {factor:.1}-mal so lange");
+    }
+}
+
+/// Verändert gültige Dateien und prüft: Was `write` annimmt, liest sich fehlerfrei und mit
+/// demselben Modell wieder. Der Zufall ist fest, damit ein Fund wiederkommt.
+#[test]
+fn veraenderte_dateien_ueberstehen_die_rundreise() {
+    // Ohne `0000` als Grenze einer Wertungsklasse: Das ist ein bekannter Fehler (P3).
+    const VALUES: [&str; 24] = [
+        "",
+        "0",
+        "1",
+        "2",
+        "3",
+        "4",
+        "10",
+        "25",
+        "100+",
+        "2008",
+        "9999",
+        "A",
+        "J",
+        "JG",
+        "AK",
+        "V",
+        "E",
+        "F",
+        "N",
+        "DS",
+        "GER",
+        "00:00:00,00",
+        "00:01:00,50",
+        "SV Änders & Co. (*",
+    ];
+    let mut state = 0x2545_f491_4f6c_dd1d_u64;
+    let mut random = move |limit: usize| {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        usize::try_from(state >> 33).unwrap() % limit
+    };
+
+    let (mut written, runs) = (0, 6000);
+    for run in 0..runs {
+        let original = if run % 2 == 0 { VEREIN } else { STAFFEL };
+        let mut lines: Vec<String> = original.lines().map(str::to_owned).collect();
+        for _ in 0..=random(3) {
+            let (at, other) = (random(lines.len()), random(lines.len()));
+            match random(8) {
+                0 => drop(lines.remove(at)),
+                1 => lines.insert(other, lines[at].clone()),
+                2 => lines.swap(at, other),
+                _ => {
+                    let mut fields: Vec<&str> = lines[at].split(';').collect();
+                    let field = random(fields.len());
+                    if field > 0 {
+                        fields[field] = VALUES[random(VALUES.len())];
+                        lines[at] = fields.join(";");
+                    }
+                }
+            }
+        }
+        let text = lines.join("\r\n");
+        let Ok(gelesen) = dsv::read_as::<Ergebnisliste>(&text) else { continue };
+        let Ok(datei) = dsv::write(&gelesen.liste, gelesen.version) else { continue };
+        written += 1;
+        let wieder = read(datei.text());
+        assert!(!wieder.has_errors() && wieder.is_complete(), "{:?}\n{text}", wieder.diagnostics);
+        if wieder.liste != gelesen.liste {
+            panic!("{}\n{text}", first_difference(&gelesen.liste, &wieder.liste));
+        }
+    }
+    println!("{written} von {runs} veränderten Dateien geschrieben");
+    assert!(written > runs / 5, "nur {written} von {runs} geschrieben");
+}
+
+mod beliebige_eingabe {
+    use proptest::prelude::*;
+
+    proptest! {
+        /// Beliebige Bytes führen nie zu einem Absturz.
+        #[test]
+        fn bytes(data in proptest::collection::vec(any::<u8>(), 0..2000)) {
+            let _ = dsv::read(&data);
+            let _ = dsv::Document::parse(&data);
+        }
+
+        /// Zeilen, die nach DSV aussehen, auch nicht.
+        #[test]
+        fn zeilen(rows in proptest::collection::vec("[A-Z]{0,3}(PERSON|WERTUNG|WETTKAMPF|STAFFEL|PNREAKTION|PERSONENERGEBNIS|ABSCHNITT)?:([0-9A-Z:,.;()* ü-]{0,40});?", 0..30)) {
+            let text = format!("FORMAT:Vereinsergebnisliste;8;\n{}\nDATEIENDE", rows.join("\n"));
+            let gelesen = dsv::read(&text).unwrap();
+            let _ = dsv::write(&gelesen.liste, gelesen.version);
+        }
+    }
+}
