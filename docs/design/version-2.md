@@ -2109,6 +2109,23 @@ dort erkennbar ein Element, das wegen unklarer Klammern nicht gelesen wird, steh
 `losses`. Schließt die äußere Klammer erst am Zeilenende, ist alles gestrichen und bleibt
 Kommentar.
 
+**Prüfprogramm, unveränderte Fassung.** Ein Zwischenstand von Paket 4 besteht 526 von 2.769
+geprüften Regeln: 480 der 534 Regeln zur Ausschreibung und 46 allgemeine. Das Programm vergleicht
+geschriebene Dateien Zeichen für Zeichen. Weil das Modell Zeilen ordnet und
+Unterlassungswerte einsetzt, scheitern daran alle Regeln der beiden Ergebnislisten; bei der
+Meldeliste fehlen `bauen` und der Dateiname (Paket 5). An etwas anderem scheitern 190 Regeln.
+Danach kamen Hinweise auf Verweise vor ihrem Ziel in den Ergebnislisten dazu; der Lauf auf dem
+Endstand steht aus. Offen sind vor allem:
+
+- Reihenfolge beim Schreiben von Ausschreibung und Meldeliste: Sie stellt erst das Modell her.
+- Plausible Klassengrenzen: vertauschte Jahrgänge, `AK;2010`, `JG;10`, Staffeln ohne `+`.
+- Gemischte Wettkämpfe ohne Zahl der Teilnehmenden, ein Nachweiszeitraum, der vor seinem Beginn
+  endet, und Zwischenzeiten jenseits der Strecke.
+
+**Gemessen** (`messen.yml`, gegen 1.2.0): Alle acht Ziele bauen, auch macOS ARM, zusammen 10,2 MB
+und 4,5 MB gepackt. Im Browser lädt `init()` 241 KB. `read()` braucht 0,54 der Zeit von 1.2.0, vor
+Paket 4 waren es 0,48.
+
 ## 14. Risiken
 
 | Risiko                                                                                                      | Umgang                                                                                                                |
