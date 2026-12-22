@@ -173,8 +173,16 @@ DATEIENDE
 #[test]
 fn felder_ab_dsv8_in_dsv7() {
     assert!(dsv::write(&meldung(), Version::Dsv7).is_ok());
+    // „Keine Erlaubnis“ gilt auch ohne das Feld; eine Erlaubnis ginge verloren.
     let mut liste = meldung();
     liste.verein.lastschrift = Some(false);
+    let datei = dsv::write(&liste, Version::Dsv7).unwrap();
+    assert!(datei.text().contains("VEREIN:SV Musterstadt;0123;9;GER;\r\n"));
+    assert_eq!(datei.text(), dsv::write(&meldung(), Version::Dsv7).unwrap().text());
+    let datei = dsv::write(&liste, Version::Dsv8).unwrap();
+    assert!(datei.text().contains("VEREIN:SV Musterstadt;0123;9;GER;N;\r\n"));
+
+    liste.verein.lastschrift = Some(true);
     liste.trainer.push(Trainer::new(1, "Coach, Kai").geschlecht(Geschlecht::Weiblich));
     liste.wettkaempfe[0].geschlecht = Geschlecht::Divers;
     liste.wettkaempfe[0].technik = Technik::Schmetterling;

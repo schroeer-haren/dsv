@@ -35,14 +35,12 @@ impl<'r> RowWriter<'r> {
         let version = self.report.version;
         let position = self.list.elements.iter().position(|o| o.def.name == R::DEF.name);
         let found = position.and_then(|p| self.list.elements.get(p).zip(self.counts.get_mut(p)));
+        let mut is_missing = false;
         if let Some((occurrence, count)) = found {
             *count += 1;
-            if !occurrence.exists_in(version) {
-                let finding =
-                    Finding::new(DiagnosticCode::NotInVersion).place(place).element(R::DEF.name);
-                self.report.push(finding);
-            }
+            is_missing = !occurrence.exists_in(version);
         }
+        let row_start = self.text.len();
         self.text.push_str(R::DEF.name);
         self.text.push(':');
         let start = self.text.len();
@@ -53,10 +51,29 @@ impl<'r> RowWriter<'r> {
             text: &mut self.text,
             report: self.report,
         });
+        if is_missing {
+            let list = self.text.get(start..).unwrap_or_default();
+            let mut values = R::DEF.fields.iter().zip(list.split(';'));
+            if values.all(|(def, value)| def.is_same_as_missing(value)) {
+                // Ohne das Element gilt in dieser Version dasselbe.
+                self.text.truncate(row_start);
+                if let Some(count) = position.and_then(|p| self.counts.get_mut(p)) {
+                    *count -= 1;
+                }
+                return;
+            }
+            let code = DiagnosticCode::NotInVersion;
+            self.report.push(Finding::new(code).place(place).element(R::DEF.name));
+        }
         if let Some((position, list)) = position.zip(self.text.get(start..)) {
             self.rules.row(position, R::DEF, list, Origin::Place(place), self.report);
         }
         self.text.push_str("\r\n");
+    }
+
+    #[cfg(test)]
+    pub(crate) fn text(&self) -> &str {
+        &self.text
     }
 
     /// Schließt die Datei ab und prüft die Häufigkeiten.
@@ -129,12 +146,13 @@ impl WriteCells for CellWriter<'_> {
 
         if !def.exists_in(version) {
             // Auch `Unbekannt("")` und bloßer Leerraum sind Angaben, die hier verschwänden.
-            let empty_code = matches!(cell, Cell::Value(_)) && !T::CODES.is_empty();
-            if empty_code || self.text.len() > start || forbidden.is_some() {
+            let empty_code =
+                value.is_empty() && matches!(cell, Cell::Value(_)) && !T::CODES.is_empty();
+            if empty_code || forbidden.is_some() || !def.is_same_as_missing(value) {
                 let finding = self.finding(DiagnosticCode::NotInVersion, def.name).value(value);
                 self.report.push(finding);
-                self.text.truncate(start);
             }
+            self.text.truncate(start);
             return;
         }
         if let Some(finding) = self.problem::<T>(def, cell, value, forbidden) {
