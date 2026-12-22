@@ -229,6 +229,7 @@ struct Ergebnis {
 /// Was Einzel- und Staffelstart gemeinsam haben.
 trait Gewertet {
     fn new(ergebnis: &Ergebnis) -> Self;
+    fn wettkampf(&self) -> &WettkampfKey;
     /// Ob die Zeile dasselbe Ergebnis nennt, abgesehen von der Platzierung.
     fn matches(&self, ergebnis: &Ergebnis) -> bool;
     fn platzierungen(&mut self) -> &mut Vec<Platzierung>;
@@ -246,6 +247,10 @@ impl Gewertet for Start {
             zwischenzeiten: Vec::new(),
             reaktion: None,
         }
+    }
+
+    fn wettkampf(&self) -> &WettkampfKey {
+        &self.wettkampf
     }
 
     fn matches(&self, ergebnis: &Ergebnis) -> bool {
@@ -276,6 +281,10 @@ impl Gewertet for Staffelstart {
         }
     }
 
+    fn wettkampf(&self) -> &WettkampfKey {
+        &self.wettkampf
+    }
+
     fn matches(&self, ergebnis: &Ergebnis) -> bool {
         self.endzeit == ergebnis.endzeit
             && self.nichtwertung == ergebnis.nichtwertung
@@ -289,24 +298,68 @@ impl Gewertet for Staffelstart {
     }
 }
 
-/// Findet Starts und Platzierungen wieder. Ohne Verzeichnis wüchse die Laufzeit mit dem
-/// Quadrat der Zeilen, und eine kleine Datei könnte einen Server lange aufhalten.
-#[derive(Default)]
-struct StartIndex {
-    /// Start zu Person oder Staffel und Wettkampf.
-    starts: BTreeMap<(usize, WettkampfKey), usize>,
-    /// Erster Start zu Kennung und Wettkampf. So verweisen Zeiten und Besetzung.
-    by_id: BTreeMap<(u32, WettkampfKey), StartPosition>,
-    /// Platzierung zu Start und Wertung.
-    platzierungen: BTreeMap<(StartPosition, u32), usize>,
+/// Bis zu dieser Länge ist Durchsuchen schneller als ein Verzeichnis. Echte Listen sind fast
+/// immer kürzer.
+const SHORT_LIST: usize = 32;
+
+/// Sucht den Eintrag zu `key` und hängt ihn an, wenn es ihn noch nicht gibt. Liefert seine
+/// Stelle und ob er neu ist.
+///
+/// Lange Listen bekommen ein Verzeichnis. Ohne es wüchse die Laufzeit mit dem Quadrat der
+/// Zeilen, und eine kleine Datei könnte einen Server lange aufhalten. `index` darf für viele
+/// Listen gelten; der Schlüssel muss dann die Liste mit nennen.
+fn find_or_push<T, K: Ord>(
+    list: &mut Vec<T>,
+    index: &mut BTreeMap<K, usize>,
+    key: K,
+    key_of: impl Fn(&T) -> K,
+    entry: impl FnOnce() -> T,
+) -> (usize, bool) {
+    let new = list.len();
+    if new < SHORT_LIST {
+        if let Some(known) = list.iter().position(|item| key_of(item) == key) {
+            return (known, false);
+        }
+    } else {
+        if new == SHORT_LIST {
+            index.extend(list.iter().enumerate().map(|(at, item)| (key_of(item), at)));
+        }
+        match index.entry(key) {
+            Entry::Occupied(known) => return (*known.get(), false),
+            Entry::Vacant(vacant) => vacant.insert(new),
+        };
+    }
+    list.push(entry());
+    (new, true)
 }
 
 /// Index der Person oder Staffel und ihres Starts.
 type StartPosition = (usize, usize);
 
+/// Findet Starts und Platzierungen wieder.
+#[derive(Default)]
+struct StartIndex {
+    /// Erster Start zu Kennung und Wettkampf. So verweisen Zeiten und Besetzung.
+    by_id: BTreeMap<(u32, WettkampfKey), StartPosition>,
+    /// Der zuletzt gesuchte Start: Zeiten eines Starts stehen fast immer beieinander.
+    last: Option<(u32, WettkampfKey, StartPosition)>,
+    /// Verzeichnisse für lange Listen, siehe [`find_or_push`].
+    starts: BTreeMap<(usize, WettkampfKey), usize>,
+    platzierungen: BTreeMap<(StartPosition, u32), usize>,
+}
+
 impl StartIndex {
-    fn find(&self, id: Option<u32>, key: Option<WettkampfKey>) -> Option<StartPosition> {
-        self.by_id.get(&(id?, key?)).copied()
+    fn find(&mut self, id: Option<u32>, key: Option<WettkampfKey>) -> Option<StartPosition> {
+        let (id, key) = (id?, key?);
+        if let Some((last_id, last_key, position)) = &self.last
+            && *last_id == id
+            && *last_key == key
+        {
+            return Some(*position);
+        }
+        let position = *self.by_id.get(&(id, key.clone()))?;
+        self.last = Some((id, key, position));
+        Some(position)
     }
 }
 
@@ -327,13 +380,17 @@ fn add_result<S: Gewertet>(
     row: SourceRow<'_>,
     report: &mut Report,
 ) {
-    let key = ergebnis.wettkampf.clone();
-    let number = *index.starts.entry((owner.index, key.clone())).or_insert_with(|| {
-        starts.push(S::new(&ergebnis));
-        starts.len() - 1
-    });
+    let (number, new) = find_or_push(
+        starts,
+        &mut index.starts,
+        (owner.index, ergebnis.wettkampf.clone()),
+        |start| (owner.index, start.wettkampf().clone()),
+        || S::new(&ergebnis),
+    );
     let position = (owner.index, number);
-    index.by_id.entry((owner.id, key)).or_insert(position);
+    if new {
+        index.by_id.entry((owner.id, ergebnis.wettkampf.clone())).or_insert(position);
+    }
     let Some(start) = starts.get_mut(number) else {
         return;
     };
@@ -343,50 +400,48 @@ fn add_result<S: Gewertet>(
     }
     let place = Place::ROOT.at(owner.list, owner.index).at("starts", number);
     let platzierungen = start.platzierungen();
-    let known = index.platzierungen.entry((position, ergebnis.platzierung.wertung));
-    match known {
-        Entry::Vacant(entry) => {
-            report.locate(row.line, place.at("platzierungen", platzierungen.len()));
-            entry.insert(platzierungen.len());
-            platzierungen.push(ergebnis.platzierung);
-        }
-        Entry::Occupied(entry)
-            if platzierungen.get(*entry.get()) == Some(&ergebnis.platzierung) =>
-        {
-            report.push(
-                Finding::new(DiagnosticCode::DuplicateEntry)
-                    .line(row.line)
-                    .place(place.at("platzierungen", *entry.get()))
-                    .element(row.def.name)
-                    .value(row.text),
-            );
-        }
-        Entry::Occupied(_) => conflict(row, report),
+    let platzierung = ergebnis.platzierung;
+    let (at, new) = find_or_push(
+        platzierungen,
+        &mut index.platzierungen,
+        (position, platzierung.wertung),
+        |known| (position, known.wertung),
+        || platzierung.clone(),
+    );
+    let place = place.at("platzierungen", at);
+    if new {
+        report.locate(row.line, place);
+    } else if platzierungen.get(at) == Some(&platzierung) {
+        report.push(
+            Finding::new(DiagnosticCode::DuplicateEntry)
+                .line(row.line)
+                .place(place)
+                .element(row.def.name)
+                .value(row.text),
+        );
+    } else {
+        conflict(row, report);
     }
 }
 
 /// Hängt einen Eintrag an, den die Datei je Wertung wiederholen darf.
 ///
-/// `key` erkennt Einträge zur selben Sache, `seen` merkt sich ihre Stelle. Steht dort
-/// dasselbe, ist die Zeile eine bloße Wiederholung; steht dort etwas anderes, widerspricht
-/// sie.
-fn add_repeated<T: PartialEq, K: Ord>(
+/// `key_of` erkennt Einträge zur selben Sache. Steht dort dasselbe, ist die Zeile eine bloße
+/// Wiederholung; steht dort etwas anderes, widerspricht sie.
+fn add_repeated<T: PartialEq + Clone, K: Ord>(
     list: &mut Vec<T>,
-    seen: &mut BTreeMap<K, usize>,
-    key: K,
-    entry: T,
+    index: &mut BTreeMap<K, usize>,
+    entry: &T,
+    key_of: impl Fn(&T) -> K,
     place: impl FnOnce(usize) -> Place,
     row: SourceRow<'_>,
     report: &mut Report,
 ) {
-    match seen.entry(key) {
-        Entry::Vacant(vacant) => {
-            report.locate(row.line, place(list.len()));
-            vacant.insert(list.len());
-            list.push(entry);
-        }
-        Entry::Occupied(known) if list.get(*known.get()) == Some(&entry) => {}
-        Entry::Occupied(_) => conflict(row, report),
+    let (at, new) = find_or_push(list, index, key_of(entry), &key_of, || entry.clone());
+    if new {
+        report.locate(row.line, place(at));
+    } else if list.get(at) != Some(entry) {
+        conflict(row, report);
     }
 }
 
@@ -807,8 +862,8 @@ impl Builder {
             add_repeated(
                 &mut start.zwischenzeiten,
                 &mut seen,
-                (at, meter),
-                Zwischenzeit::new(meter, zeit),
+                &Zwischenzeit::new(meter, zeit),
+                |zeit| (at, zeit.meter),
                 |index| place.at("zwischenzeiten", index),
                 source,
                 report,
@@ -1017,8 +1072,8 @@ impl Builder {
             add_repeated(
                 &mut start.besetzung,
                 &mut seen,
-                (at, position),
-                schwimmer,
+                &schwimmer,
+                |schwimmer| (at, schwimmer.position),
                 |index| place.at("besetzung", index),
                 source,
                 report,
@@ -1048,8 +1103,8 @@ impl Builder {
             add_repeated(
                 &mut start.zwischenzeiten,
                 &mut seen,
-                (at, position, meter),
-                Staffelzwischenzeit::new(position, meter, zeit),
+                &Staffelzwischenzeit::new(position, meter, zeit),
+                |zeit| (at, zeit.position, zeit.meter),
                 |index| place.at("zwischenzeiten", index),
                 source,
                 report,
@@ -1079,8 +1134,8 @@ impl Builder {
             add_repeated(
                 &mut start.abloesen,
                 &mut seen,
-                (at, position),
-                Abloese::new(position, zeit, vor_signal),
+                &Abloese::new(position, zeit, vor_signal),
+                |abloese| (at, abloese.position),
                 |index| place.at("abloesen", index),
                 source,
                 report,

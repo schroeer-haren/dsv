@@ -525,9 +525,10 @@ fn laufzeit_waechst_mit_der_groesse_nicht_mit_ihrem_quadrat() {
 #[test]
 fn veraenderte_dateien_ueberstehen_die_rundreise() {
     // Ohne `0000` als Grenze einer Wertungsklasse: Das ist ein bekannter Fehler (P3).
-    const VALUES: [&str; 24] = [
+    const VALUES: [&str; 25] = [
         "",
         "0",
+        "0000",
         "1",
         "2",
         "3",

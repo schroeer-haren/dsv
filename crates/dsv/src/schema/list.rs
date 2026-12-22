@@ -56,7 +56,7 @@ pub enum Listenart {
 }
 
 impl Listenart {
-    const ALL: [Self; 4] = [
+    pub(crate) const ALL: [Self; 4] = [
         Self::Wettkampfdefinitionsliste,
         Self::Vereinsmeldeliste,
         Self::Wettkampfergebnisliste,
@@ -90,10 +90,11 @@ impl fmt::Display for Listenart {
 #[derive(Debug)]
 pub(crate) struct ElementDef {
     pub(crate) name: &'static str,
-    #[allow(dead_code, reason = "für die Formatreferenz aus Paket P2")]
+    /// Nur für die Formatreferenz; die Texte kämen sonst mit in jede Binärdatei.
+    #[cfg(feature = "tooling")]
     pub(crate) doc: &'static str,
-    /// Seite in der Norm DSV8.
-    #[allow(dead_code, reason = "für die Formatreferenz aus Paket P2")]
+    /// Seiten in der Norm DSV8, eine je Listenart.
+    #[cfg(feature = "tooling")]
     pub(crate) spec: &'static str,
     pub(crate) fields: &'static [FieldDef],
 }
@@ -123,17 +124,33 @@ pub(crate) struct Occurrence {
     pub(crate) min: u32,
     /// `None` heißt beliebig oft.
     pub(crate) max: Option<u32>,
+    /// Das Element gibt es erst ab dieser Version.
+    pub(crate) since: Option<Version>,
 }
 
 impl Occurrence {
     /// Genau einmal.
     pub(crate) const fn once<R: Row<'static>>() -> Self {
-        Self { def: R::DEF, min: 1, max: Some(1) }
+        Self { def: R::DEF, min: 1, max: Some(1), since: None }
+    }
+
+    /// Höchstens einmal.
+    pub(crate) const fn at_most_once<R: Row<'static>>() -> Self {
+        Self { def: R::DEF, min: 0, max: Some(1), since: None }
     }
 
     /// Mindestens `min`-mal.
     pub(crate) const fn many<R: Row<'static>>(min: u32) -> Self {
-        Self { def: R::DEF, min, max: None }
+        Self { def: R::DEF, min, max: None, since: None }
+    }
+
+    pub(crate) const fn since(self, version: Version) -> Self {
+        Self { since: Some(version), ..self }
+    }
+
+    /// Ob es das Element in dieser Version gibt.
+    pub(crate) fn exists_in(&self, version: Version) -> bool {
+        self.since.is_none_or(|since| since <= version)
     }
 }
 
@@ -151,11 +168,45 @@ impl ListDef {
     }
 }
 
-/// Die Tabelle einer Listenart, soweit sie schon übertragen ist.
+/// Die Tabelle einer Listenart. Heute gibt es jede; `None` bleibt für künftige.
 pub(crate) fn list_def(listenart: Listenart) -> Option<&'static ListDef> {
     match listenart {
         Listenart::Wettkampfergebnisliste => Some(&super::ergebnisliste::WETTKAMPFERGEBNISLISTE),
         Listenart::Vereinsergebnisliste => Some(&super::ergebnisliste::VEREINSERGEBNISLISTE),
-        Listenart::Wettkampfdefinitionsliste | Listenart::Vereinsmeldeliste => None,
+        Listenart::Wettkampfdefinitionsliste => {
+            Some(&super::wettkampfdefinitionsliste::WETTKAMPFDEFINITIONSLISTE)
+        }
+        Listenart::Vereinsmeldeliste => Some(&super::vereinsmeldeliste::VEREINSMELDELISTE),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use alloc::collections::BTreeSet;
+
+    use super::*;
+    use crate::schema::ergebnisliste::ErgebnisRow;
+    use crate::schema::vereinsmeldeliste::MeldungRow;
+    use crate::schema::wettkampfdefinitionsliste::DefinitionRow;
+
+    /// Ein Element ohne Zeilentyp in der Aufzählung würde still überlesen.
+    #[test]
+    fn jede_aufzaehlung_kennt_alle_elemente_ihrer_listen() {
+        let enums: [(&[Listenart], &[&str]); 3] = [
+            (
+                &[Listenart::Wettkampfergebnisliste, Listenart::Vereinsergebnisliste],
+                ErgebnisRow::ELEMENTS,
+            ),
+            (&[Listenart::Wettkampfdefinitionsliste], DefinitionRow::ELEMENTS),
+            (&[Listenart::Vereinsmeldeliste], MeldungRow::ELEMENTS),
+        ];
+        for (lists, elements) in enums {
+            let expected: BTreeSet<_> = lists
+                .iter()
+                .flat_map(|&list| list_def(list).unwrap().elements)
+                .map(|occurrence| occurrence.def.name)
+                .collect();
+            assert_eq!(elements.iter().copied().collect::<BTreeSet<_>>(), expected);
+        }
     }
 }

@@ -236,7 +236,7 @@ export namespace Ergebnisliste {
     datum?: Datum;
     /** Beginn; zum Schreiben Pflicht. */
     anfangszeit?: Uhrzeit;
-    /** Ob die Zeit ab dem Ende des vorigen Abschnitts zählt. */
+    /** Ob die Uhrzeit den Abstand zum vorherigen Abschnitt angibt. */
     relativ: boolean;
   }
 

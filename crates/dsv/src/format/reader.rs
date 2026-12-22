@@ -121,6 +121,12 @@ impl<'a> RowSource<'a> {
             };
             *count += 1;
             let def = occurrence.def;
+            // Der Inhalt kommt trotzdem ins Modell; verloren geht er so nicht.
+            if !occurrence.exists_in(report.version) {
+                report.push(
+                    Finding::new(DiagnosticCode::NotInVersion).line(line.number).element(def.name),
+                );
+            }
             if !raw.terminated {
                 report.push(
                     Finding::new(DiagnosticCode::UnterminatedFieldList)
@@ -301,7 +307,7 @@ impl<'a> ReadCells<'a> for CellReader<'a, '_> {
             return Cell::Empty;
         }
 
-        let value = T::decode(raw, version);
+        let value = T::decode(def.spelling(raw), version);
         let listenart = self.report.listenart;
         let problem = check_cell(def, raw, version, listenart, true);
         let in_range = def.range.is_none() || problem.is_none();

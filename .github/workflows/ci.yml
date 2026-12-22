@@ -46,6 +46,9 @@ jobs:
       - name: Check generated schema types
         run: npm run generate:check
 
+      - name: Check schema snapshot for the Rust crates
+        run: npm run schema-snapshot:check
+
       - name: Check API surface snapshot
         run: npm run api-surface:check
 

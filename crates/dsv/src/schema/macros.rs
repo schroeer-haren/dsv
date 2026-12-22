@@ -1,6 +1,6 @@
 //! Die Tabellensprache des Schemas.
 //!
-//! Beide Makros reichen die Angaben der Tabelle unverändert an gewöhnliche Funktionen weiter.
+//! Die Makros reichen die Angaben der Tabelle unverändert an gewöhnliche Funktionen weiter.
 //! Ein Tippfehler ist deshalb ein Fehler an seiner Stelle in der Tabelle und nicht im Makro.
 
 /// Beschreibt Elemente der Norm und erzeugt je Element einen Zeilentyp.
@@ -14,22 +14,19 @@
 /// - `default("N")`: Unterlassungswert, wenn das Feld leer ist
 /// - `range(0..=99)`: zulässiger Zahlenbereich
 /// - `since(Dsv8)`: Feld gibt es erst ab dieser Version
+/// - `any_case`: Codes gelten beim Lesen auch in anderer Groß- und Kleinschreibung
 macro_rules! elements {
-    (
-        $(#[$rows_attribute:meta])*
-        enum $rows:ident;
-        $(
-            $(#[doc = $element_doc:literal])+
-            $element:literal as $row:ident, spec $spec:literal {
-                $(
-                    $(#[doc = $field_doc:literal])+
-                    $field:ident: $name:literal
-                        => $ty:ident $([$($code:ident $(.$rule:ident($($value:tt)*))*),+])?
-                        $(, $option:ident $(($($argument:tt)*))?)*;
-                )+
-            }
-        )+
-    ) => {
+    ($(
+        $(#[doc = $element_doc:literal])+
+        $element:literal as $row:ident, spec $spec:literal {
+            $(
+                $(#[doc = $field_doc:literal])+
+                $field:ident: $name:literal
+                    => $ty:ident $([$($code:ident $(.$rule:ident($($value:tt)*))*),+])?
+                    $(, $option:ident $(($($argument:tt)*))?)*;
+            )+
+        }
+    )+) => {
         $(
             $(#[doc = $element_doc])+
             #[derive(Debug)]
@@ -43,15 +40,20 @@ macro_rules! elements {
             impl<'a> Row<'a> for $row<'a> {
                 const DEF: &'static ElementDef = &ElementDef {
                     name: $element,
+                    #[cfg(feature = "tooling")]
                     doc: concat!($($element_doc),+),
+                    #[cfg(feature = "tooling")]
                     spec: $spec,
-                    fields: &[$(
-                        FieldDef::new::<$ty>($name, concat!($($field_doc),+))
+                    fields: &[$({
+                        let field = FieldDef::new::<$ty>($name);
+                        #[cfg(feature = "tooling")]
+                        let field = field.doc(concat!($($field_doc),+));
+                        field
                             $(.only(const { &[
                                 $(Allowed::new($ty::code(&$ty::$code)) $(.$rule($($value)*))*),+
                             ] }))?
                             $(.$option($($($argument)*)?))*
-                    ),+],
+                    }),+],
                 };
 
                 fn read<C: ReadCells<'a>>(cells: &mut C) -> Self {
@@ -64,29 +66,41 @@ macro_rules! elements {
                 }
             }
         )+
+    };
+}
 
-        $(#[$rows_attribute])*
+/// Nennt die Zeilentypen einer Liste und macht daraus eine Aufzählung.
+///
+/// Gleich gebaute Elemente stehen so nur einmal in einer Tabelle und trotzdem in jeder Liste.
+macro_rules! rows {
+    ($(#[$attribute:meta])* enum $rows:ident { $($row:ident),+ $(,)? }) => {
+        $(#[$attribute])*
         #[allow(clippy::enum_variant_names, reason = "die Varianten heißen wie ihre Zeilentypen")]
         #[derive(Debug)]
         pub(crate) enum $rows<'a> {
-            $($(#[doc = $element_doc])+ $row($row<'a>)),+
+            $($row($row<'a>)),+
         }
 
         impl<'a> $rows<'a> {
-            /// Liest die Zeile eines Elements; `None`, wenn es hier nicht beschrieben ist.
+            /// Liest die Zeile eines Elements; `None`, wenn es nicht zu dieser Liste gehört.
             pub(crate) fn read<C: ReadCells<'a>>(element: &str, cells: &mut C) -> Option<Self> {
-                match element {
-                    $($element => Some(Self::$row($row::read(cells))),)+
-                    _ => None,
-                }
+                $(if element == $row::DEF.name {
+                    return Some(Self::$row($row::read(cells)));
+                })+
+                None
             }
+
+            /// Namen der Elemente, für den Vergleich mit den Listen.
+            #[cfg(test)]
+            pub(crate) const ELEMENTS: &'static [&'static str] = &[$($row::DEF.name),+];
         }
     };
 }
 
 /// Beschreibt die Codes der Norm: Code, Name, Name in JSON, Klartext.
 ///
-/// `tolerated` nennt eine abweichende Schreibweise aus echten Dateien. Sie wird
+/// Heißt ein Code ab einer Version etwas anderes, steht er zweimal da: zuerst mit `since`,
+/// danach ohne. `tolerated` nennt eine abweichende Schreibweise aus echten Dateien; sie wird
 /// gelesen, aber nie geschrieben.
 macro_rules! codes {
     ($(
@@ -126,11 +140,19 @@ macro_rules! codes {
 
             /// Deutet einen Code. Die Version zählt, weil derselbe Code Verschiedenes
             /// heißen kann.
-            pub fn from_code(code: &str, _version: Version) -> Self {
+            pub fn from_code(code: &str, version: Version) -> Self {
+                let _ = version;
                 match code {
-                    $($code => Self::$variant,)+
+                    $($code $(if version >= $since)? => Self::$variant,)+
                     $($alias => Self::$target,)*
-                    _ => Self::Unbekannt(code.to_owned()),
+                    _ => {
+                        // Ein Code aus einer späteren Version behält seinen Namen; dass er hier
+                        // nicht gilt, meldet die Feldprüfung.
+                        $($(if code == $code && version < $since {
+                            return Self::$variant;
+                        })?)+
+                        Self::Unbekannt(code.to_owned())
+                    }
                 }
             }
 
@@ -146,6 +168,8 @@ macro_rules! codes {
                 $(Allowed::new($code)$(.since($since))?,)+
                 $(Allowed::new($alias).tolerated(),)*
             ];
+            #[cfg(feature = "tooling")]
+            const CODE_TYPE: Option<&'static str> = Some(stringify!($name));
             type Value<'a> = Self;
 
             fn decode(raw: &str, version: Version) -> Option<Self> {
@@ -154,6 +178,16 @@ macro_rules! codes {
 
             fn encode(value: &Self, out: &mut String) {
                 out.push_str(value.code());
+            }
+
+            fn conflict(value: &Self, version: Version) -> Option<DiagnosticCode> {
+                if Self::from_code(value.code(), version) == *value {
+                    return None;
+                }
+                Some(match value {
+                    Self::Unbekannt(_) => DiagnosticCode::InvalidValue,
+                    _ => DiagnosticCode::NotInVersion,
+                })
             }
         }
 
@@ -202,8 +236,11 @@ macro_rules! codes {
 
         #[cfg(feature = "tooling")]
         impl crate::tooling::CodeTable for $name {
-            const ROWS: &'static [(&'static str, &'static str, &'static str)] =
-                &[$(($code, $json, $label)),+];
+            const ROWS: &'static [crate::tooling::CodeRow] = &[$({
+                let row = crate::tooling::CodeRow::new($code, $json, $label);
+                $(let row = row.since($since);)?
+                row
+            }),+];
             const ALIASES: &'static [(&'static str, &'static str)] =
                 &[$(($alias, Self::code(&Self::$target))),*];
         }

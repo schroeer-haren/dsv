@@ -4,6 +4,7 @@ use alloc::string::String;
 use core::ops::RangeInclusive;
 
 use super::{Listenart, Version};
+use crate::diagnostic::DiagnosticCode;
 
 /// Inhalt eines Felds in einem Zeilentyp.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -47,16 +48,30 @@ pub(crate) trait FieldType {
     const KIND: &'static str;
     /// Zulässige Codes; leer bei Typen ohne Werteliste.
     const CODES: &'static [Allowed] = &[];
+    /// Name des Code-Typs, unter dem die Formatreferenz die Klartexte nennt.
+    #[cfg(feature = "tooling")]
+    const CODE_TYPE: Option<&'static str> = None;
+    /// Größte Zahl, falls der Typ weniger fasst als die 32 Bit der Norm.
+    #[cfg(feature = "tooling")]
+    const LIMIT: Option<u32> = None;
     type Value<'a>;
 
     /// Liest den Wert ohne umgebende Leerzeichen; `None`, wenn er nicht lesbar ist.
     fn decode(raw: &str, version: Version) -> Option<Self::Value<'_>>;
     fn encode(value: &Self::Value<'_>, out: &mut String);
+
+    /// Warum die Schreibweise des Werts in dieser Version nicht diesen Wert meint; `None`,
+    /// wenn sie es tut. Am Text allein sieht man es nicht: Bei manchen Codes hängt die
+    /// Bedeutung an der Version, und ein `Unbekannt` kann einen bekannten Code enthalten.
+    fn conflict(_value: &Self::Value<'_>, _version: Version) -> Option<DiagnosticCode> {
+        None
+    }
 }
 
 /// Besonderheit eines Codes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Note {
+pub enum Note {
+    /// Steht so in der Norm.
     Regular,
     /// Kommt in echten Dateien vor, steht aber nicht in der Norm: lesen ja, schreiben nein.
     Tolerated,
@@ -104,8 +119,13 @@ impl Allowed {
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct FieldDef {
     pub(crate) name: &'static str,
-    #[allow(dead_code, reason = "für die Formatreferenz aus Paket P2")]
+    /// Nur für die Formatreferenz; die Texte kämen sonst mit in jede Binärdatei.
+    #[cfg(feature = "tooling")]
     pub(crate) doc: &'static str,
+    #[cfg(feature = "tooling")]
+    pub(crate) code_type: Option<&'static str>,
+    #[cfg(feature = "tooling")]
+    pub(crate) limit: Option<u32>,
     pub(crate) kind: &'static str,
     pub(crate) required: bool,
     pub(crate) none: Option<&'static str>,
@@ -113,13 +133,20 @@ pub(crate) struct FieldDef {
     pub(crate) range: Option<(u32, u32)>,
     pub(crate) since: Option<Version>,
     pub(crate) codes: &'static [Allowed],
+    /// Codes gelten beim Lesen auch in anderer Groß- und Kleinschreibung, mit Warnung.
+    pub(crate) any_case: bool,
 }
 
 impl FieldDef {
-    pub(crate) const fn new<T: FieldType>(name: &'static str, doc: &'static str) -> Self {
+    pub(crate) const fn new<T: FieldType>(name: &'static str) -> Self {
         Self {
             name,
-            doc,
+            #[cfg(feature = "tooling")]
+            doc: "",
+            #[cfg(feature = "tooling")]
+            code_type: T::CODE_TYPE,
+            #[cfg(feature = "tooling")]
+            limit: T::LIMIT,
             kind: T::KIND,
             required: false,
             none: None,
@@ -127,7 +154,13 @@ impl FieldDef {
             range: None,
             since: None,
             codes: T::CODES,
+            any_case: false,
         }
+    }
+
+    #[cfg(feature = "tooling")]
+    pub(crate) const fn doc(self, doc: &'static str) -> Self {
+        Self { doc, ..self }
     }
 
     pub(crate) const fn required(self) -> Self {
@@ -146,9 +179,12 @@ impl FieldDef {
         Self { range: Some((*range.start(), *range.end())), ..self }
     }
 
-    #[allow(dead_code, reason = "die Felder ab DSV8 kommen mit Paket P2")]
     pub(crate) const fn since(self, version: Version) -> Self {
         Self { since: Some(version), ..self }
+    }
+
+    pub(crate) const fn any_case(self) -> Self {
+        Self { any_case: true, ..self }
     }
 
     pub(crate) const fn only(self, codes: &'static [Allowed]) -> Self {
@@ -161,6 +197,15 @@ impl FieldDef {
         self.none.is_some_and(|none| {
             raw == none || (none == "0" && !raw.is_empty() && raw.bytes().all(|b| b == b'0'))
         })
+    }
+
+    /// Die Schreibweise der Norm, falls das Feld auch andere annimmt; sonst der Text selbst.
+    pub(crate) fn spelling<'a>(&self, raw: &'a str) -> &'a str {
+        if !self.any_case {
+            return raw;
+        }
+        let known = self.codes.iter().find(|allowed| allowed.code.eq_ignore_ascii_case(raw));
+        known.map_or(raw, |allowed| allowed.code)
     }
 
     /// Ob es das Feld in dieser Version gibt.
@@ -187,9 +232,11 @@ impl FieldType for Text {
 
 /// `Zahl`: nur Ziffern, ohne Vorzeichen. Führende Nullen sind zulässig.
 macro_rules! zahl {
-    ($($ty:ty),+) => {$(
+    ($($ty:ty: $limit:expr),+) => {$(
         impl FieldType for $ty {
             const KIND: &'static str = "Zahl";
+            #[cfg(feature = "tooling")]
+            const LIMIT: Option<u32> = $limit;
             type Value<'a> = Self;
 
             fn decode(raw: &str, _: Version) -> Option<Self> {
@@ -205,7 +252,7 @@ macro_rules! zahl {
         }
     )+};
 }
-zahl!(u8, u16, u32);
+zahl!(u8: Some(u8::MAX as u32), u16: Some(u16::MAX as u32), u32: None);
 
 /// Vereinskennzahl: vierstellig, mit führenden Nullen. Auswahlmannschaften der
 /// Landesverbände haben Kennzahlen wie `0100`.
