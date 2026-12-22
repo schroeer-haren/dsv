@@ -66,7 +66,7 @@ fn types() -> String {
     declare::<dsv::Wertung>(&mut out);
     declare::<dsv::WettkampfKey>(&mut out);
 
-    declare::<dsv::Code>(&mut out);
+    declare::<dsv::DiagnosticCode>(&mut out);
     declare::<dsv::Loss>(&mut out);
 
     declare::<erg::Ergebnisart>(&mut out);

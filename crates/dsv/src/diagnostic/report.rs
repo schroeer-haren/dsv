@@ -1,6 +1,11 @@
-use alloc::{borrow::ToOwned, string::String, vec::Vec};
+use alloc::collections::{BTreeMap, BTreeSet};
+use alloc::{
+    borrow::ToOwned,
+    string::{String, ToString},
+    vec::Vec,
+};
 
-use super::{Code, Diagnostic, Loss, Place, Severity};
+use super::{Diagnostic, DiagnosticCode, Loss, Place, Severity};
 use crate::schema::{Listenart, Version};
 
 /// Höchstzahl der Befunde je Stufe und der Verluste. Eine feindliche Datei soll nicht
@@ -17,7 +22,7 @@ pub(crate) enum Direction {
 /// Ein Befund, bevor Schwere, Zeile und Pfad feststehen.
 #[derive(Debug, Clone)]
 pub(crate) struct Finding {
-    code: Code,
+    code: DiagnosticCode,
     severity: Option<Severity>,
     line: Option<u32>,
     place: Option<Place>,
@@ -28,7 +33,7 @@ pub(crate) struct Finding {
 }
 
 impl Finding {
-    pub(crate) const fn new(code: Code) -> Self {
+    pub(crate) const fn new(code: DiagnosticCode) -> Self {
         Self {
             code,
             severity: None,
@@ -91,9 +96,14 @@ pub(crate) struct Report {
     /// Gemeldete Befunde je Stufe, auch die nicht aufgeführten.
     counts: [usize; 3],
     losses: Vec<Loss>,
-    lost: usize,
-    /// Je Zeile ihre Stelle im Modell; nur beim Lesen gefüllt.
-    places: Vec<Option<Place>>,
+    /// Verluste jenseits von `LIMIT`: je Zeile Element und Zahl.
+    more_losses: BTreeMap<u32, (String, u32)>,
+    /// Zeilen, die im Modell ganz fehlen.
+    skipped: BTreeSet<u32>,
+    /// Stelle im Modell zu jeder Zeile; nur beim Lesen gefüllt.
+    places: BTreeMap<u32, Place>,
+    /// Umgekehrt die erste Zeile zu jeder Stelle. Entsteht erst, wenn eine Regel sie braucht.
+    lines: Option<BTreeMap<Place, u32>>,
 }
 
 impl Report {
@@ -111,8 +121,10 @@ impl Report {
             diagnostics: Vec::new(),
             counts: [0; 3],
             losses: Vec::new(),
-            lost: 0,
-            places: Vec::new(),
+            more_losses: BTreeMap::new(),
+            skipped: BTreeSet::new(),
+            places: BTreeMap::new(),
+            lines: None,
         }
     }
 
@@ -122,13 +134,8 @@ impl Report {
 
     /// Merkt sich, wo eine Zeile im Modell steht.
     pub(crate) fn locate(&mut self, line: u32, place: Place) {
-        let index = line as usize;
-        if self.places.len() <= index {
-            self.places.resize(index + 1, None);
-        }
-        if let Some(slot) = self.places.get_mut(index) {
-            *slot = Some(place);
-        }
+        self.places.insert(line, place);
+        self.lines = None;
     }
 
     pub(crate) fn push(&mut self, finding: Finding) {
@@ -145,11 +152,14 @@ impl Report {
         }
 
         let path = finding.place.and_then(|place| self.path(place, finding.element, finding.field));
-        let line = finding.line.or_else(|| self.line_of(finding.place?));
+        let line = match (finding.line, finding.place) {
+            (None, Some(place)) => self.line_of(place),
+            (line, _) => line,
+        };
         self.diagnostics.push(Diagnostic {
             code: finding.code,
             severity,
-            data_lost: finding.code == Code::DataLost,
+            data_lost: finding.code == DiagnosticCode::DataLost,
             line,
             path,
             element: finding.element.map(ToOwned::to_owned),
@@ -161,7 +171,6 @@ impl Report {
 
     /// Verzeichnet eine Angabe, die nicht ins Modell passt. Den Pfad ergänzt `finish`.
     pub(crate) fn lose(&mut self, line: u32, element: &str, field: Option<&str>, value: &str) {
-        self.lost += 1;
         if self.losses.len() < LIMIT {
             self.losses.push(Loss {
                 line,
@@ -169,28 +178,48 @@ impl Report {
                 field: field.map(ToOwned::to_owned),
                 value: value.to_owned(),
                 path: None,
+                further: None,
             });
+        } else {
+            let (_, count) =
+                self.more_losses.entry(line).or_insert_with(|| (element.to_owned(), 0));
+            *count += 1;
         }
+    }
+
+    /// Verzeichnet eine Zeile, die im Modell ganz fehlt. Verluste einzelner Felder gehen
+    /// darin auf.
+    pub(crate) fn lose_row(&mut self, line: u32, element: &str, text: &str) {
+        self.losses.retain(|loss| loss.line != line);
+        self.more_losses.remove(&line);
+        self.skipped.insert(line);
+        self.lose(line, element, None, text);
+    }
+
+    /// Meldet eine Zeile, die sich nicht zuordnen lässt, und verwirft sie.
+    pub(crate) fn skip(
+        &mut self,
+        line: u32,
+        element: &'static str,
+        text: &str,
+        code: DiagnosticCode,
+    ) {
+        self.push(Finding::new(code).line(line).element(element).value(text));
+        self.lose_row(line, element, text);
     }
 
     /// Meldet beim Schreiben eine Angabe, die beim Lesen verloren ging.
     pub(crate) fn push_loss(&mut self, loss: &Loss) {
+        let value = loss.further.map_or_else(|| loss.value.clone(), |count| count.to_string());
         let before = self.diagnostics.len();
-        self.push(Finding::new(Code::DataLost).line(loss.line).value(loss.value.as_str()));
-        if let Some(diagnostic) = self.diagnostics.get_mut(before) {
+        self.push(Finding::new(DiagnosticCode::DataLost).line(loss.line).value(value));
+        if let Some(diagnostic) = self.diagnostics.get_mut(before)
+            && loss.further.is_none()
+        {
             diagnostic.element = Some(loss.element.clone());
             diagnostic.field = loss.field.clone();
             diagnostic.path = loss.path.clone();
         }
-    }
-
-    /// Verwirft eine ganze Zeile. Verluste einzelner Felder gehen darin auf.
-    pub(crate) fn skip(&mut self, line: u32, element: &'static str, text: &str, code: Code) {
-        self.push(Finding::new(code).line(line).element(element).value(text));
-        let before = self.losses.len();
-        self.losses.retain(|loss| loss.line != line);
-        self.lost -= before - self.losses.len();
-        self.lose(line, element, None, text);
     }
 
     /// Ob ein Fehler gemeldet ist.
@@ -214,7 +243,7 @@ impl Report {
                 let Some(line) = diagnostic.line else {
                     continue;
                 };
-                diagnostic.data_lost = is_lost(&losses, line, diagnostic.field.as_deref());
+                diagnostic.data_lost = self.is_lost(&losses, line, diagnostic);
                 if diagnostic.path.is_none() {
                     diagnostic.path = self.place_of(line).and_then(|place| {
                         self.path(place, diagnostic.element.as_deref(), diagnostic.field.as_deref())
@@ -225,16 +254,28 @@ impl Report {
             diagnostics.sort_by_key(|d| d.line);
         }
 
-        let hidden = self.counts.iter().any(|&count| count > LIMIT) || self.lost > LIMIT;
-        if hidden {
+        let more: u32 = self.more_losses.values().map(|(_, count)| count).sum();
+        if let Some((&line, (element, _))) = self.more_losses.first_key_value() {
+            // Wer die einzelnen Einträge abarbeitet, soll den Rest nicht übersehen.
+            losses.push(Loss {
+                line,
+                element: element.clone(),
+                field: None,
+                value: String::new(),
+                path: None,
+                further: Some(more),
+            });
+        }
+
+        if more > 0 || self.counts.iter().any(|&count| count > LIMIT) {
             let [infos, warnings, errors] = self.counts;
+            let lost = LIMIT.min(losses.len()) + more as usize;
             let total = alloc::format!(
-                "{errors} errors, {warnings} warnings, {infos} infos, {} losses",
-                self.lost
+                "{errors} errors, {warnings} warnings, {infos} infos, {lost} losses"
             );
             diagnostics.push(Diagnostic {
-                code: Code::TooManyDiagnostics,
-                severity: Code::TooManyDiagnostics.severity(self.direction),
+                code: DiagnosticCode::TooManyDiagnostics,
+                severity: DiagnosticCode::TooManyDiagnostics.severity(self.direction),
                 data_lost: false,
                 line: None,
                 path: None,
@@ -248,12 +289,34 @@ impl Report {
     }
 
     fn place_of(&self, line: u32) -> Option<Place> {
-        self.places.get(line as usize).copied().flatten()
+        self.places.get(&line).copied()
     }
 
-    fn line_of(&self, place: Place) -> Option<u32> {
-        let index = self.places.iter().position(|p| *p == Some(place))?;
-        u32::try_from(index).ok()
+    fn line_of(&mut self, place: Place) -> Option<u32> {
+        let places = &self.places;
+        let lines = self.lines.get_or_insert_with(|| {
+            // Rückwärts, damit die erste Zeile gewinnt.
+            places.iter().rev().map(|(&line, &place)| (place, line)).collect()
+        });
+        lines.get(&place).copied()
+    }
+
+    /// Ob die beanstandete Angabe im Modell fehlt.
+    fn is_lost(&self, losses: &[Loss], line: u32, diagnostic: &Diagnostic) -> bool {
+        if self.skipped.contains(&line) {
+            return true;
+        }
+        let mut in_line = losses.iter().filter(|loss| loss.line == line);
+        match &diagnostic.field {
+            Some(field) => in_line.any(|loss| loss.field.as_ref() == Some(field)),
+            // Überzählige Felder haben keinen Namen; nur ihr eigener Befund meint sie.
+            None => {
+                matches!(
+                    diagnostic.code,
+                    DiagnosticCode::UnexpectedFieldCount | DiagnosticCode::UnexpectedLineEnding
+                ) && in_line.any(|loss| loss.field.is_none())
+            }
+        }
     }
 
     /// Ein Feld ohne Gegenstück im Modell zeigt auf den Eintrag selbst.
@@ -261,12 +324,4 @@ impl Report {
         let field = element.zip(field).and_then(|(e, f)| (self.model_field)(self.listenart, e, f));
         place.path(field)
     }
-}
-
-/// Ob zu Zeile und Feld ein Verlust verzeichnet ist. `losses` ist nicht sortiert, aber
-/// durch `LIMIT` begrenzt.
-fn is_lost(losses: &[Loss], line: u32, field: Option<&str>) -> bool {
-    losses
-        .iter()
-        .any(|loss| loss.line == line && (loss.field.is_none() || loss.field.as_deref() == field))
 }

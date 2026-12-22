@@ -9,7 +9,7 @@ pub(crate) use writer::RowWriter;
 
 use alloc::{format, string::String, vec::Vec};
 
-use crate::diagnostic::{Code, Severity};
+use crate::diagnostic::{DiagnosticCode, Severity};
 use crate::schema::{FieldDef, Listenart, Note, Version};
 
 /// Feldname im Modell zu einem Feld der Norm, siehe `model_field` der Listen.
@@ -28,7 +28,7 @@ pub(crate) fn model_field(
 
 /// Ein Mangel an einem einzelnen Feldwert.
 struct CellProblem {
-    code: Code,
+    code: DiagnosticCode,
     severity: Option<Severity>,
     expected: String,
 }
@@ -47,7 +47,7 @@ fn check_cell(
     if let Some((min, max)) = def.range
         && !raw.parse().is_ok_and(|number| (min..=max).contains(&number))
     {
-        return problem(Code::InvalidValue, None, format!("{min}..{max}"));
+        return problem(DiagnosticCode::InvalidValue, None, format!("{min}..{max}"));
     }
     if def.codes.is_empty() {
         return None;
@@ -63,17 +63,17 @@ fn check_cell(
             .collect();
         // Ein Code mit zwei Bedeutungen je nach Version steht zweimal in der Tabelle.
         known.dedup();
-        return problem(Code::UnknownCode, None, known.join(", "));
+        return problem(DiagnosticCode::UnknownCode, None, known.join(", "));
     }
     match matching.find(|allowed| allowed.applies(version, listenart)) {
-        None => problem(Code::NotInVersion, None, String::new()),
+        None => problem(DiagnosticCode::NotInVersion, None, String::new()),
         Some(allowed) => match allowed.note {
             Note::Regular if code == raw => None,
-            Note::Gap => problem(Code::UnknownCode, Some(Severity::Info), String::new()),
+            Note::Gap => problem(DiagnosticCode::UnknownCode, Some(Severity::Info), String::new()),
             Note::Regular | Note::Tolerated if reading => {
-                problem(Code::UnknownCode, Some(Severity::Warning), String::new())
+                problem(DiagnosticCode::UnknownCode, Some(Severity::Warning), String::new())
             }
-            Note::Regular | Note::Tolerated => problem(Code::UnknownCode, None, String::new()),
+            Note::Regular | Note::Tolerated => problem(DiagnosticCode::UnknownCode, None, String::new()),
         },
     }
 }
@@ -130,7 +130,7 @@ mod tests {
     const LISTE: Listenart = Listenart::Wettkampfdefinitionsliste;
 
     /// Liest eine einzelne Zeile und nennt die Befunde zu ihr.
-    fn read_row(line: &str, version: Version) -> (DefinitionRow<'_>, Vec<(Code, Severity)>) {
+    fn read_row(line: &str, version: Version) -> (DefinitionRow<'_>, Vec<(DiagnosticCode, Severity)>) {
         let mut report = Report::new(Direction::Read, version, LISTE, model_field);
         let mut rows = Vec::new();
         RowSource::new(line, LISTE).unwrap().for_each(&mut report, |source, report| {
@@ -143,13 +143,13 @@ mod tests {
     }
 
     /// Schreibt eine einzelne Zeile und nennt die Fehler zu ihrem Inhalt.
-    fn write_row<'a>(row: &impl Row<'a>, version: Version) -> Vec<Code> {
+    fn write_row<'a>(row: &impl Row<'a>, version: Version) -> Vec<DiagnosticCode> {
         let mut report = Report::new(Direction::Write, version, LISTE, model_field);
         let mut writer = RowWriter::new(list_def(LISTE).unwrap(), &mut report);
         writer.row(Place::ROOT, row);
         writer.finish();
         let codes = report.finish().0.into_iter().map(|d| d.code);
-        codes.filter(|code| *code != Code::MissingElement).collect()
+        codes.filter(|code| *code != DiagnosticCode::MissingElement).collect()
     }
 
     fn meldegeld(typ: Meldegeldtyp) -> MeldegeldRow<'static> {
@@ -175,28 +175,28 @@ mod tests {
             assert_eq!((typ(row), found), (Some(value.clone()), Vec::new()));
             assert_eq!(write_row(&meldegeld(value), version), []);
         }
-        assert_eq!(write_row(&meldegeld(PauschaleJeMeldung), Dsv8), [Code::NotInVersion]);
-        assert_eq!(write_row(&meldegeld(PauschaleJeVerein), Dsv7), [Code::NotInVersion]);
+        assert_eq!(write_row(&meldegeld(PauschaleJeMeldung), Dsv8), [DiagnosticCode::NotInVersion]);
+        assert_eq!(write_row(&meldegeld(PauschaleJeVerein), Dsv7), [DiagnosticCode::NotInVersion]);
     }
 
     #[test]
     fn meldegeldtyp_liest_jede_schreibung_und_schreibt_die_der_norm() {
         let (row, found) = read_row("MELDEGELD:WKMELDEGELD;5,00;1;", Dsv8);
-        assert_eq!(found, [(Code::UnknownCode, Severity::Warning)]);
+        assert_eq!(found, [(DiagnosticCode::UnknownCode, Severity::Warning)]);
         assert_eq!(typ(row), Some(Meldegeldtyp::Wettkampfmeldegeld));
         let wrong = Meldegeldtyp::Unbekannt("WKMELDEGELD".into());
-        assert_eq!(write_row(&meldegeld(wrong), Dsv8), [Code::UnknownCode]);
+        assert_eq!(write_row(&meldegeld(wrong), Dsv8), [DiagnosticCode::UnknownCode]);
     }
 
     #[test]
     fn lastschrift_gibt_es_erst_ab_dsv8() {
         let row = LastschriftRow { hinweis: Cell::Value(true) };
         assert_eq!(write_row(&row, Dsv8), []);
-        assert_eq!(write_row(&row, Dsv7), [Code::NotInVersion]);
+        assert_eq!(write_row(&row, Dsv7), [DiagnosticCode::NotInVersion]);
 
         assert_eq!(read_row("LASTSCHRIFT:J;", Dsv8).1, []);
         let (row, found) = read_row("LASTSCHRIFT:J;", Dsv7);
-        assert_eq!(found, [(Code::NotInVersion, Severity::Error)]);
+        assert_eq!(found, [(DiagnosticCode::NotInVersion, Severity::Error)]);
         // Gemeldet, aber nicht verloren.
         let DefinitionRow::LastschriftRow(row) = row else { panic!("{row:?}") };
         assert_eq!(row.hinweis, Cell::Value(true));

@@ -9,11 +9,11 @@ macro_rules! diagnostic_codes {
         /// Stabile Kennung eines Befunds.
         #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
         #[non_exhaustive]
-        pub enum Code {
+        pub enum DiagnosticCode {
             $($(#[doc = $doc])+ $variant,)+
         }
 
-        impl Code {
+        impl DiagnosticCode {
             /// Die Kennung als Text, etwa `missing-required-field`.
             #[must_use]
             pub const fn as_str(self) -> &'static str {
@@ -33,7 +33,7 @@ macro_rules! diagnostic_codes {
         }
 
         #[cfg(feature = "tooling")]
-        impl ts_rs::TS for Code {
+        impl ts_rs::TS for DiagnosticCode {
             type WithoutGenerics = Self;
             type OptionInnerType = Self;
 
@@ -101,6 +101,9 @@ diagnostic_codes! {
     ConditionalFieldRequired = "conditional-field-required", read Warning, write Warning;
     /// Die Reihenfolge der Elemente stimmt nicht.
     ElementOrderViolation = "element-order-violation", read Warning, write Never;
+    /// Ein einzelnes CR steht mitten in einer Zeile. Vermutlich trennt die Datei ihre Zeilen
+    /// damit; zulässig sind CRLF und LF.
+    UnexpectedLineEnding = "unexpected-line-ending", read Error, write Never;
     /// Die Feldliste endet nicht mit einem Semikolon.
     UnterminatedFieldList = "unterminated-field-list", read Warning, write Never;
     /// Die Zeile hat zu viele oder zu wenige Felder.
@@ -115,14 +118,14 @@ diagnostic_codes! {
     ForbiddenCharacter = "forbidden-character", read Never, write Error;
 }
 
-impl fmt::Display for Code {
+impl fmt::Display for DiagnosticCode {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(self.as_str())
     }
 }
 
 #[cfg(feature = "serde")]
-impl serde::Serialize for Code {
+impl serde::Serialize for DiagnosticCode {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         serializer.serialize_str(self.as_str())
     }

@@ -2,7 +2,7 @@
 
 use alloc::{borrow::ToOwned, format, string::String};
 
-use super::{Code, Diagnostic, Language, ReadError, Severity};
+use super::{Diagnostic, DiagnosticCode, Language, ReadError, Severity};
 
 /// Wählt den Text der Sprache; ausgewertet wird nur der gewählte.
 macro_rules! text {
@@ -24,123 +24,134 @@ pub(super) fn diagnostic(d: &Diagnostic, language: Language) -> String {
     let expected = d.expected.as_deref().unwrap_or("");
 
     let mut sentence = match d.code {
-        Code::MissingRequiredField => {
+        DiagnosticCode::MissingRequiredField => {
             text!(language, format!("{subject} fehlt"), format!("{subject} is missing"))
         }
-        Code::MissingElement => text!(
+        DiagnosticCode::MissingElement => text!(
             language,
             format!("Das Element {element} fehlt"),
             format!("element {element} is missing")
         ),
-        Code::CardinalityViolation => text!(
+        DiagnosticCode::CardinalityViolation => text!(
             language,
             format!("{element} kommt {value}-mal vor"),
             format!("{element} occurs {value} times")
         ),
-        Code::InvalidValue => text!(
+        DiagnosticCode::InvalidValue => text!(
             language,
             format!("{subject}: „{value}“ ist nicht zulässig"),
             format!("{subject}: \"{value}\" is not valid")
         ),
-        Code::UnknownCode => text!(
+        DiagnosticCode::UnknownCode => text!(
             language,
             format!("{subject}: Der Code „{value}“ ist unbekannt"),
             format!("{subject}: unknown code \"{value}\"")
         ),
-        Code::NotInVersion => text!(
+        DiagnosticCode::NotInVersion => text!(
             language,
             format!("{subject}: „{value}“ gibt es in dieser Version nicht"),
             format!("{subject}: \"{value}\" does not exist in this version")
         ),
-        Code::UnknownElement => text!(
+        DiagnosticCode::UnknownElement => text!(
             language,
             format!("„{value}“ gehört nicht zu dieser Listenart"),
             format!("\"{value}\" does not belong to this kind of list")
         ),
-        Code::RowSkipped => text!(
+        DiagnosticCode::RowSkipped => text!(
             language,
             format!("{element} ließ sich nicht zuordnen: „{value}“"),
             format!("{element} could not be assigned: \"{value}\"")
         ),
-        Code::DataLost => text!(
+        // Der Sammeleintrag nennt kein Element, nur eine Zahl.
+        DiagnosticCode::DataLost if d.element.is_none() => text!(
+            language,
+            format!("{value} weitere Angaben waren nicht lesbar und fehlen im Modell"),
+            format!("{value} more items could not be read and are missing from the model")
+        ),
+        DiagnosticCode::DataLost => text!(
             language,
             format!("{subject}: „{value}“ war nicht lesbar und fehlt im Modell"),
             format!("{subject}: \"{value}\" could not be read and is missing from the model")
         ),
-        Code::NotInListenart => text!(
+        DiagnosticCode::NotInListenart => text!(
             language,
             format!("{subject}: Dafür ist in dieser Listenart kein Platz"),
             format!("{subject}: this kind of list has no room for it")
         ),
-        Code::StartWithoutWertung => {
+        DiagnosticCode::StartWithoutWertung => {
             text!(language, "Der Start hat keine Platzierung", "the start has no placement")
         }
-        Code::DanglingReference => text!(
+        DiagnosticCode::DanglingReference => text!(
             language,
             format!("{subject}: „{value}“ gibt es nicht"),
             format!("{subject}: \"{value}\" does not exist")
         ),
-        Code::AmbiguousReference => text!(
+        DiagnosticCode::AmbiguousReference => text!(
             language,
             format!("{subject}: „{value}“ ist mehrfach vergeben"),
             format!("{subject}: \"{value}\" is used more than once")
         ),
-        Code::DuplicateEntry => text!(
+        DiagnosticCode::DuplicateEntry => text!(
             language,
             format!("{subject}: „{value}“ steht doppelt da"),
             format!("{subject}: \"{value}\" appears twice")
         ),
-        Code::ConflictingRows => text!(
+        DiagnosticCode::ConflictingRows => text!(
             language,
             format!("{element} widerspricht einer früheren Zeile, die gilt"),
             format!("{element} contradicts an earlier row, which wins")
         ),
-        Code::UnknownVerein => text!(
+        DiagnosticCode::UnknownVerein => text!(
             language,
             format!("{subject}: Der Verein „{value}“ steht nicht in der Liste der Vereine"),
             format!("{subject}: club \"{value}\" is not in the list of clubs")
         ),
-        Code::IncompleteRelay => text!(
+        DiagnosticCode::IncompleteRelay => text!(
             language,
             format!("Die Staffel nennt nur {value} Mitglieder"),
             format!("the relay names only {value} members")
         ),
-        Code::ConditionalFieldRequired => text!(
+        DiagnosticCode::ConditionalFieldRequired => text!(
             language,
             format!("{subject} sollte hier angegeben sein"),
             format!("{subject} should be given here")
         ),
-        Code::ElementOrderViolation => text!(
+        DiagnosticCode::ElementOrderViolation => text!(
             language,
             format!("{element} steht an der falschen Stelle"),
             format!("{element} is in the wrong position")
         ),
-        Code::UnterminatedFieldList => text!(
+        DiagnosticCode::UnexpectedLineEnding => text!(
+            language,
+            "Mitten in der Zeile steht ein einzelnes CR; zulässig ist CRLF oder LF",
+            "there is a single CR within the line; lines must end with CRLF or LF"
+        ),
+        DiagnosticCode::UnterminatedFieldList => text!(
             language,
             format!("{element}: Am Zeilenende fehlt das Semikolon"),
             format!("{element}: the final semicolon is missing")
         ),
-        Code::UnexpectedFieldCount => text!(
+        DiagnosticCode::UnexpectedFieldCount => text!(
             language,
             format!("{element} hat {value} Felder"),
             format!("{element} has {value} fields")
         ),
-        Code::UnexpectedBom => text!(
+        DiagnosticCode::UnexpectedBom => text!(
             language,
             "Die Datei beginnt mit einer Bytereihenfolge-Marke",
             "the file starts with a byte order mark"
         ),
-        Code::ReplacementCharacter => text!(
+        DiagnosticCode::ReplacementCharacter => text!(
             language,
             "Die Datei enthält Ersatzzeichen; vermutlich wurde sie falsch umgewandelt",
             "the file contains replacement characters and was probably converted wrongly"
         ),
-        Code::TooManyDiagnostics => text!(
+        DiagnosticCode::TooManyDiagnostics => text!(
             language,
             format!("Nicht alle Befunde sind aufgeführt ({value})"),
             format!("not all diagnostics are listed ({value})")
         ),
-        Code::ForbiddenCharacter => text!(
+        DiagnosticCode::ForbiddenCharacter => text!(
             language,
             format!("{subject}: Der Text enthält das unzulässige Zeichen {value}"),
             format!("{subject}: the text contains the forbidden character {value}")

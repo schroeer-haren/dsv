@@ -7,7 +7,7 @@ use alloc::vec::Vec;
 
 use crate::check as rules;
 use crate::diagnostic::{
-    Code, Diagnostic, Direction, Finding, Loss, ReadError, Report, Severity, WriteError,
+    Diagnostic, DiagnosticCode, Direction, Finding, Loss, ReadError, Report, Severity, WriteError,
 };
 use crate::document::lexer;
 use crate::file::{DsvFile, FileName, NameError};
@@ -283,7 +283,7 @@ impl WriteOptions {
                     NameError::Verein => ("VEREIN", "vereinsbezeichnung"),
                 };
                 report.push(
-                    Finding::new(Code::InvalidValue)
+                    Finding::new(DiagnosticCode::InvalidValue)
                         .element(element)
                         .field(field)
                         .expected("A-Z, a-z, 0-9"),
