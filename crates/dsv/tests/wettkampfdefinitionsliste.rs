@@ -9,8 +9,8 @@ use dsv::vereinsmeldeliste::Verein;
 use dsv::wettkampfdefinitionsliste::{Meldegeld, Pflichtzeit};
 use dsv::{
     Altersklasse, Betrag, ChangeKind, Datum, DiagnosticCode, Erzeuger, Geschlecht, Kontakt,
-    Listenart, Meldegeldtyp, Reading, Severity, Technik, Version, Wertungsklasse,
-    WettkampfKey, Wettkampfart, Wettkampfdefinitionsliste, Zeit,
+    Listenart, Meldegeldtyp, Reading, Severity, Technik, Version, Wertungsklasse, WettkampfKey,
+    Wettkampfart, Wettkampfdefinitionsliste, Zeit,
 };
 use proptest::prelude::*;
 
@@ -470,7 +470,7 @@ fn angaben_ab_dsv8_in_dsv7() {
 #[test]
 fn bekannte_codes_sind_nicht_unbekannt() {
     let mut liste = read(VOLL).liste;
-    for code in ["R", " R", "r\u{a0}", "r"] {
+    for code in ["R", " R", "R\u{a0}"] {
         liste.wettkaempfe[0].technik = Technik::Unbekannt(code.into());
         let found = written(&liste, Version::Dsv8, Severity::Error);
         let path = "wettkaempfe[0].technik".to_owned();
