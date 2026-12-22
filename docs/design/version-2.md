@@ -1983,20 +1983,15 @@ verstehen: klein (S), mittel (M), groß (L).
 
 Aus der Prüfung der Pakete 1 und 2 kommt hinzu:
 
-- **P5 und P6, Regeln:** Verweise, Kennungen, Formen und Bedingungen innerhalb einer Zeile
+- **P6, Regeln:** Verweise, Kennungen, Formen und Bedingungen innerhalb einer Zeile
   gelten schon (Abschnitt 13.3). Das Modell ruft nur `check::check_klasse` für seine
   Wertungsklassen auf, und die Liste verlässt `PENDING` in `format/mod.rs`.
-- **P5, Vereinsmeldeliste:**
-  - Gemeldet wird nur auf Vorlauf und Entscheidung, eine Staffel nur auf einen Wettkampf mit
-    `anzahlStarter`. Masters-Staffeln haben gleiche Unter- und Obergrenze.
-  - Die übrigen Prüfungen aus dem Changelog von 1.2.0: Landesverband und Kennzahl passend zur
-    Nation, Aufstellung nicht vor dem Staffelstart.
 - **P6, Ausschreibung und Umwandlung:**
   - Beide Meldegeldpauschalen überstehen die Rundreise über JSON.
   - `convert` behandelt Pauschale, `LASTSCHRIFT` und Kontoinhaber.
   - `ABSCHNITT` hat hier zwei Felder mehr als in den anderen Listen: Einlass und
     Kampfrichtersitzung. `WETTKAMPF` und `WERTUNG` sind dieselben Zeilentypen wie dort.
-- **P5 und P6:** die eigene Liste aus `PENDING` (`format/mod.rs`) und dem Zweig
+- **P6:** die eigene Liste aus `PENDING` (`format/mod.rs`) und dem Zweig
   `NotYetSupported` (`api.rs`) streichen, ebenso das `allow(dead_code)` in `schema/mod.rs`, und
   die Pfade der Felder in `model_field` ergänzen.
 - **P7:** `read`, `check` und `write` weisen falsche Eingabetypen als `invalid-input` ab, etwa
@@ -2135,6 +2130,33 @@ Endstand steht aus. Offen sind vor allem:
 **Gemessen** (`messen.yml`, gegen 1.2.0): Alle acht Ziele bauen, auch macOS ARM, zusammen 10,2 MB
 und 4,5 MB gepackt. Im Browser lädt `init()` 241 KB. `read()` braucht 0,54 der Zeit von 1.2.0, vor
 Paket 4 waren es 0,48.
+
+### 13.4 Was Paket 5 ergeben hat
+
+**Eine Eingabe statt zweier.** `buildVereinsmeldeliste` hatte eigene Eingabetypen neben denen zum
+Lesen. Jetzt ist das gelesene Modell auch die Eingabe. In Rust verlangt `new`, was die Norm
+verlangt, alles Weitere kommt mit gleichnamigen Methoden dazu; in TypeScript ist es ein
+Objekt vom Typ `Input<Vereinsmeldeliste>`. Beide nennen zu jedem Fehler den Pfad.
+
+**Bewusst anders als 1.2.0:**
+
+- Angaben, die es erst ab DSV8 gibt, sind in DSV7 ein Fehler (`not-in-version`). 1.2.0 ließ
+  Lastschrift und Geschlecht still weg.
+- Zwischenlauf und Finale dürfen im Modell stehen, denn echte Meldelisten führen sie. 1.2.0
+  lehnte sie beim Bauen ab. Eine Meldung darauf lehnt auch Version 2 ab.
+- Fehlt einem Kampfrichter die Nummer, vergibt der Schreiber die nächste freie.
+- Eine fehlende Zahl der Teilnehmenden bleibt leer. Bei einem gemischten Wettkampf ist das ein
+  Fehler: Das leere Feld hieße Einzelwettkampf, und den nennen echte Dateien dort ausdrücklich.
+- Die Listenart in anderer Schreibweise ergibt eine Warnung.
+
+**Verglichen mit 1.2.0** (`npm/tests/meldung.ts`, in jedem Lauf): dieselben Bytes wie
+`buildVereinsmeldeliste` in beiden Versionen, dieselben Zeilen für alle 34 echten Meldelisten, und
+bei 8.000 zufällig veränderten Dateien nimmt Version 2 nichts an, was 1.2.0 ablehnt.
+
+**Gepackte Dateien** erkennt `read` am Inhalt. Entpackt werden höchstens 16 MiB, gezählt nach der
+Angabe und nach der tatsächlichen Menge. Pfade, mehrere Dateien, Verschlüsselung und falsche
+Prüfsummen sind ein `ReadError`. Gelesen wird auch eine gepackte DSV7-Datei, geschrieben nicht: Die
+Norm erlaubt das Packen erst seit DSV8.
 
 ## 14. Risiken
 
