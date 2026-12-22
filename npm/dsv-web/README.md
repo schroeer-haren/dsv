@@ -88,9 +88,6 @@ script-src 'self' 'wasm-unsafe-eval'
 | `load-failed`     | eine Datei fehlt, passt nicht oder das Netz ist weg; ein neuer Aufruf versucht es noch einmal |
 | `internal`        | der Aufruf ist abgebrochen, etwa weil der Speicher nicht reicht; weitere gehen wieder         |
 
-Manche Browser merken sich ein Skript, dessen Laden gescheitert ist. Bleibt `load-failed` bestehen,
-hilft Neuladen der Seite.
-
 ## In einem Web Worker
 
 `read` und `write` rechnen im selben Thread. Bei üblichen Dateien sind das Millisekunden; bei

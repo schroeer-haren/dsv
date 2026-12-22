@@ -189,7 +189,6 @@ await test('Ausfall der mitgelieferten Fassung', async () => {
         () => 'geladen',
         (error) => error.code,
       );
-      if (second !== 'geladen') await dsv.init('/eigene.wasm');
       return { first, second };
     },
     async (page) => {
@@ -200,8 +199,7 @@ await test('Ausfall der mitgelieferten Fassung', async () => {
       });
     },
   );
-  // Ob ein Browser einen gescheiterten Import wiederholt, ist seine Sache.
-  console.log(`${browserName}: zweiter Versuch ohne Adresse: ${found.second}`);
+  assert.equal(found.second, 'geladen');
   assert.equal(found.first, 'load-failed');
 });
 

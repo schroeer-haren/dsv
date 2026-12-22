@@ -2174,6 +2174,13 @@ Fassungen, die jeweils nur eine Sache anders machen:
 - Danach treiben vor allem das Lesen des Modells aus JSON (rund 100 KB entpackt) und je Listenart
   Leser und Schreiber die Größe; beides wächst mit jeder Listenart.
 
+**Geprüft** in Chromium 161, Firefox 162 und WebKit 27 auf GitHub: 172 Dateien ergeben dasselbe wie
+nativ, darunter 83, deren Listenart noch nicht gelesen wird und denselben Fehler ergibt. `init()`
+dauert dort 24 bis 37 ms ohne Netz.
+
+**Vite und Worker:** Vite baut Worker ohne `worker: { format: 'es' }` laut seiner Dokumentation in
+einem Format, das keine nachgeladenen Teile kennt. Das steht in der LIESMICH und im Beispiel.
+
 ## 14. Risiken
 
 | Risiko                                                                                                      | Umgang                                                                                                                |
