@@ -1,5 +1,6 @@
 //! Übersetzung zwischen den Zeilen einer Datei und dem Modell.
 
+pub(crate) mod common;
 pub(crate) mod ergebnisliste;
 pub(crate) mod reader;
 mod writer;
