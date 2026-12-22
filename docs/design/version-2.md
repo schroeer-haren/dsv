@@ -2,8 +2,9 @@
 
 Aufbau und Schnittstelle der DSV-Bibliothek als Rust-Kern mit dünnen Hüllen für
 Node.js und den Browser. Entwurf zu #15, Stand 22.12.2026, **festgelegt** nach einer
-unabhängigen Durchsicht. Gebaut oder gemessen ist noch nichts; wo eine Zahl geschätzt
-ist, steht das dabei.
+unabhängigen Durchsicht und durch Paket 1 geprüft: Die beiden Ergebnislisten laufen vom
+Lesen bis zum TypeScript-Typ und zurück, die Messwerte stehen in Abschnitt 13.1. Wo eine
+Zahl geschätzt ist, steht das dabei.
 
 Zahlen über echte Dateien stammen aus `test/fixtures/real` (142 anonymisierte
 Dateien) und aus [`architecture.md`](../architecture.md).
@@ -28,23 +29,23 @@ Dateien) und aus [`architecture.md`](../architecture.md).
 
 ## 1. Entscheidungen auf einen Blick
 
-| Frage            | Entscheidung                                                                                                                 |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| Kern             | Ein Crate, reines Rust, `no_std` mit `alloc`, `#![forbid(unsafe_code)]`                                                      |
-| Schema           | Tabellen im Kern über `macro_rules!`; Rückfallweg ist TOML mit kleinem Generator. Paket 1 vergleicht beide an zwei Elementen |
-| Ebenen           | Das Modell für den Inhalt, `Document` für die Datei. Zwei getrennte Einstiege, keiner hängt am anderen                       |
-| Datenverlust     | Was beim Lesen nicht ins Modell passt, steht **im Modell** unter `losses`. Solange dort etwas steht, verweigert `write`      |
-| Modell           | Drei statt vier: Die beiden Ergebnislisten teilen sich `Ergebnisliste`                                                       |
-| Bezüge           | Besitz ist geschachtelt, Bezug ist eine Nummer. Keine Zeiger, keine Zyklen                                                   |
-| Lesen            | `read` liefert Modell und Befunde; ein Fehler entsteht nur, wenn nichts Verwertbares da ist                                  |
-| Schreiben        | `write` prüft vollständig und liefert Dateiname, Text und auf Wunsch das ZIP                                                 |
-| DSV7 und DSV8    | `convert` wandelt um und nennt jede Änderung; `write` ändert nie still eine Bedeutung                                        |
-| Übergabe nach JS | Ein JSON-Text je Aufruf, reine Funktionen, keine nativen Klassen                                                             |
-| Node.js          | `@schroeer-haren/dsv` mit allen acht Binärdateien, höchstens 5 MB gepackt und 12 MB entpackt; sonst Plattformpakete          |
-| Browser          | `@schroeer-haren/dsv-web`: WebAssembly **ohne Threads** (`wasm32-unknown-unknown`), gleiche Schnittstelle, Teil von 2.0.0    |
-| Rust-Nutzer      | Git-Abhängigkeit mit Tag; crates.io vorerst nicht, der Crate ist aber dafür vorbereitet                                      |
-| Mindestversionen | Rust 1.88, Node.js 22.12                                                                                                     |
-| 1.x              | Bleibt auf `main`, bis die erste Vorversion steht; 2.0 entsteht auf dem Zweig `v2`                                           |
+| Frage            | Entscheidung                                                                                                              |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| Kern             | Ein Crate, reines Rust, `no_std` mit `alloc`, `#![forbid(unsafe_code)]`                                                   |
+| Schema           | Tabellen im Kern über `macro_rules!`. Paket 1 hat sie gegen TOML mit Generator verglichen                                 |
+| Ebenen           | Das Modell für den Inhalt, `Document` für die Datei. Zwei getrennte Einstiege, keiner hängt am anderen                    |
+| Datenverlust     | Was beim Lesen nicht ins Modell passt, steht **im Modell** unter `losses`. Solange dort etwas steht, verweigert `write`   |
+| Modell           | Drei statt vier: Die beiden Ergebnislisten teilen sich `Ergebnisliste`                                                    |
+| Bezüge           | Besitz ist geschachtelt, Bezug ist eine Nummer. Keine Zeiger, keine Zyklen                                                |
+| Lesen            | `read` liefert Modell und Befunde; ein Fehler entsteht nur, wenn nichts Verwertbares da ist                               |
+| Schreiben        | `write` prüft vollständig und liefert Dateiname, Text und auf Wunsch das ZIP                                              |
+| DSV7 und DSV8    | `convert` wandelt um und nennt jede Änderung; `write` ändert nie still eine Bedeutung                                     |
+| Übergabe nach JS | Ein JSON-Text je Aufruf, reine Funktionen, keine nativen Klassen                                                          |
+| Node.js          | `@schroeer-haren/dsv` mit allen acht Binärdateien, höchstens 5 MB gepackt und 12 MB entpackt; sonst Plattformpakete       |
+| Browser          | `@schroeer-haren/dsv-web`: WebAssembly **ohne Threads** (`wasm32-unknown-unknown`), gleiche Schnittstelle, Teil von 2.0.0 |
+| Rust-Nutzer      | Git-Abhängigkeit mit Tag; crates.io vorerst nicht, der Crate ist aber dafür vorbereitet                                   |
+| Mindestversionen | Rust 1.88, Node.js 22.12                                                                                                  |
+| 1.x              | Bleibt auf `main`, bis die erste Vorversion steht; 2.0 entsteht auf dem Zweig `v2`                                        |
 
 ## 2. Drei Weichenstellungen mit Alternativen
 
@@ -68,6 +69,17 @@ um. A gewinnt, wenn
 
 Verfehlt A einen dieser Punkte, wird es B. In beiden Fällen schreibt ein einmaliges
 Skript das geprüfte Schema aus 1.1.0 um; **niemand tippt die Felder ab**.
+
+**Ergebnis aus Paket 1: Es bleibt bei A.** Drei Punkte haben sich dabei geändert:
+
+- Das Makro deutet die Angaben nicht selbst, sondern ruft Methoden auf: `required` wird zu
+  `.required()`. In der ersten Fassung zeigte ein vertipptes `requird` auf das Makro; jetzt
+  zeigen alle acht erprobten Tippfehler in die Tabelle, ein fehlendes Semikolon auf die
+  Zeile danach und alle übrigen auf ihre eigene.
+- `elements!` hat 74 Zeilen, `codes!` mit JSON, TypeScript und Doku 121. Zusammen bleiben sie
+  unter der Grenze von 200.
+- Der Generator für TOML wäre mit 118 Zeilen ebenfalls klein. Einen vertippten Datentyp
+  bemerkt er aber nicht; der Fehler erscheint erst im erzeugten Code.
 
 ### 2.2 Was ist das Modell: Zeilen, Graph oder fachliche Objekte?
 
@@ -97,11 +109,9 @@ der Art meldet `write` jede Angabe, für die in der Zieldatei kein Platz ist.
 | **C. Ein JSON-Text, `JSON.parse` auf der JS-Seite** (gewählt) | Eine Übergabe je Datei; normale Objekte; **derselbe Code für Node.js und Browser**; die Hüllen kennen keine Struktur | Der Text wird zweimal angefasst; nur JSON-Werte (kein `Date`, kein `Map`)                   |
 
 Die napi-rs-Doku nennt die Umwandlung zwischen `Array` und `Vec<T>` ausdrücklich
-teuer. Ob C wirklich schneller ist als A, **ist eine Vermutung** und wird in
-Paket 1 an der größten echten Datei (0,9 MB) gemessen. Auch bei Gleichstand bleibt
-es bei C, weil die Verdopplung aller Strukturen entfällt; wann neu entschieden wird,
-steht in Abschnitt 13.1. Die öffentliche Schnittstelle hängt
-nicht daran.
+teuer, und so ist es: **C ist auch schneller als A**, und A braucht für die Ergebnisliste
+500 Zeilen, die jede Struktur ein zweites Mal beschreiben (Messung in Abschnitt 13.1). Die
+öffentliche Schnittstelle hängt nicht daran.
 
 ## 3. Aufbau des Repositorys
 
@@ -123,13 +133,14 @@ crates/
   dsv-bridge/               JSON hinein, JSON heraus; für beide Hüllen
   dsv-node/                 napi-rs-Hülle
   dsv-wasm/                 wasm-bindgen-Hülle
-  xtask/                    TypeScript-Typen und Formatreferenz erzeugen, Vergleich mit 1.1.0, Messung
+  xtask/                    TypeScript-Typen und Formatreferenz erzeugen, Vergleich mit 1.1.0, Adapter für das Prüfprogramm
 npm/
   shared/                   gemeinsamer TypeScript-Code: Schnittstelle, Werttypen, Fehler; generated/
   dsv/                      Paket @schroeer-haren/dsv (Node.js)
   dsv-web/                  Paket @schroeer-haren/dsv-web (Browser)
 examples/react/             kleines Beispiel mit Vite, wird in der CI geprüft
 fixtures/                   real/ und synth/, gemeinsam für alle Sprachen
+probes/                     Messungen und Proben am fertigen Paket: Dauer, Chromium, Next.js im Container
 fuzz/                       eigener Workspace, damit er niemanden beim Bauen stört
 docs/                       architecture.md, format/ (erzeugte Referenz), migration-2.md
 Cargo.toml                  Workspace
@@ -146,6 +157,11 @@ diagnostic: von allen benutzbar, benutzt selbst nichts
 `model` und `document` kennen einander nicht. Die Trennung trägt auch dann, wenn
 ein künftiger Standard gar kein Zeilenformat mehr wäre: `model` und `check`
 blieben, neben `format/` käme ein zweites Format hinzu.
+
+Je Listenart gibt es eine Datei oder einen Ordner gleichen Namens in `schema/`, `model/`,
+`format/` und `check/`. Dazwischen liegen drei feste Stellen: `FieldType` (wie ein Datentyp
+gelesen und geschrieben wird), der Zeilentyp aus `elements!` und `Report` (sammelt Befunde,
+Verluste und die Stelle jeder Zeile im Modell).
 
 **Ein Kern-Crate statt mehrerer.** Ein eigener Crate für Lexer oder Schema hätte
 keinen eigenen Nutzer, wohl aber eine eigene Version. Module genügen.
@@ -255,51 +271,59 @@ Sie gelten ab 2.0.0 für Rust, TypeScript und gespeichertes JSON.
 ### 4.1 Form
 
 ```rust
-// schema/vereinsmeldeliste.rs (Auszug)
+// schema/ergebnisliste.rs (Auszug)
 elements! {
-    /// Ein gemeldeter Kampfrichter.
-    "KARIMELDUNG" as KampfrichterRow, 0.., spec "S. 21" {
-        /// Kennung innerhalb der Datei.
-        nummer_kampfrichter: "nummerKampfrichter" => Zahl, required;
-        /// Nachname, Vorname.
-        name: "name" => Text, required;
-        /// Einsatzgruppe.
-        kampfrichtergruppe: "kampfrichtergruppe" => Kampfrichtergruppe, required;
-        /// Geschlecht der Person.
-        geschlecht: "geschlecht" => Geschlecht, only [M, W, D], since 8;
-    }
-    /// Ein Abschnitt, für den die Person bereitsteht.
-    "KARIABSCHNITT" as EinsatzRow, 0.., spec "S. 21" {
-        /// Der Kampfrichter.
-        nummer_kampfrichter: "nummerKampfrichter" => Zahl, required;
-        /// Der Abschnitt.
-        abschnittsnummer: "abschnittsnummer" => Zahl, required, range 0..=99;
-        /// Gewünschte Aufgabe.
-        einsatzwunsch: "einsatzwunsch" => Kampfrichterposition;
+    /// Ein Wettkampfabschnitt.
+    "ABSCHNITT" as AbschnittRow, spec "S. 40" {
+        /// Nummer des Abschnitts, maximal zweistellig.
+        abschnittsnr: "abschnittsnr" => u8, required, range(0..=99);
+        /// Datum, an dem der Abschnitt stattfindet.
+        abschnittsdatum: "abschnittsdatum" => Datum, required;
+        /// Uhrzeit, zu der der Abschnitt beginnt.
+        anfangszeit: "anfangszeit" => Uhrzeit, required;
+        /// J, wenn die Zeit relativ zum Ende des Vorabschnitts zu verstehen ist.
+        relative_angabe: "relativeAngabe" => JaNein, default("N");
     }
 }
+
+// Welche Elemente eine Listenart hat und wie oft, steht getrennt davon:
+pub(crate) static VEREINSERGEBNISLISTE: ListDef = ListDef {
+    listenart: Listenart::Vereinsergebnisliste,
+    elements: &[
+        Occurrence::many::<AbschnittRow>(1),
+        Occurrence::once::<VereinRow>(),
+        // …
+    ],
+};
 ```
 
 ```rust
-// schema/codes.rs (Auszug)
+// schema/codes.rs (Auszug): Code, Name, Name in JSON, Klartext
 codes! {
     /// Schwimmart.
     Technik {
-        "F" => Freistil,      "Freistil";
-        "R" => Ruecken,       "Rücken";
-        "S" => Schmetterling, "Schmetterling";
+        "F" => Freistil, "freistil", "Freistil";
+        "R" => Ruecken, "ruecken", "Rücken";
+        "S" => Schmetterling, "schmetterling", "Schmetterling";
     }
     /// Aufgabe im Kampfgericht.
     Kampfrichterposition {
-        "SP"  => Sprecher, "Sprecher";
-        "SPR" => Sprecher, tolerated;     // kommt in echten Dateien vor
+        "SP" => Sprecher, "sprecher", "Sprecher*in";
+        tolerated "SPR" => Sprecher;      // kommt in echten Dateien vor
     }
 }
 ```
 
-**Nur Schlüssel mit heutigem Bedarf.** Es gibt `required`, `default`, `range`,
-`only`, `since` und an Codes `tolerated` und `gap` (heute `tolerated` und
-`specGap`). Ein `until`, ein nach Versionen aufgeschlüsseltes `required` oder eine
+**Vorkommen stehen bei der Liste, nicht am Element.** Von 20 Elementen der beiden
+Ergebnislisten sind 14 Feld für Feld gleich. Sie stehen einmal da und lassen sich mit
+einem Stück Code übersetzen. Wo sich Listen in einem Code unterscheiden, sagt es das Feld:
+`Geschlecht[Maennlich, Weiblich, Divers.only_in(Wettkampfergebnisliste), Divers.since(Dsv8)]`.
+
+**Nur Schlüssel mit heutigem Bedarf.** Es gibt `required`, `default`, `range`, `since` und
+`none`, dazu an Codes `since`, `only_in`, `tolerated` und `gap` (heute `tolerated` und
+`specGap`). `none("0")` nennt die Schreibweise für „keine Angabe“, etwa bei DSV-ID, Platz und
+Endzeit; daraus folgt auch, welches leere Pflichtfeld ein Verlust ist (Abschnitt 5.1). Ein
+`until`, ein nach Versionen aufgeschlüsseltes `required` oder eine
 Sprache für Bezüge gibt es nicht: Beide Normen brauchen sie nicht. Bezüge sind
 Regeln und stehen in `check/`. Ein DSV9, das Felder entfernt, bekommt den Schlüssel
 dann.
@@ -314,6 +338,9 @@ Erklärende Texte sind eigene Formulierungen, keine Abschrift der Norm.
 | Tabellen für Feldzahl, Pflicht, Bereich, Vorkommen | Das fachliche Modell mit seinen Doku-Kommentaren |
 | Zeilentypen samt Lesen und Schreiben eines Felds   | Übersetzung Zeilen ↔ Modell (`format/`)          |
 | Code-Aufzählungen mit Klartext                     | Regeln über mehrere Felder (`check/`), Werttypen |
+
+Den Namen in JSON nennt die Tabelle ausdrücklich, statt ihn aus dem Rust-Namen abzuleiten:
+Er ist Teil der Schnittstelle und soll sich nicht mit einer Umbenennung ändern.
 
 `cargo xtask generate` erzeugt nur, was nicht Rust ist: die TypeScript-Typen und die
 Formatreferenz `docs/format/*.md`. Die Modelltypen kommen **aus den
@@ -498,7 +525,7 @@ pub enum Wertungsklasse {
     /// Von der ältesten bis zur jüngsten Altersklasse.
     Altersklasse { von: Option<Altersklasse>, bis: Option<Altersklasse> },
     /// Nicht deutbar; Rohwerte aus der Datei. Lässt sich nicht schreiben.
-    Unbekannt { typ: String, von: String, bis: String },
+    Unbekannt { code: String, von: String, bis: String },      // `typ` ist in JSON schon vergeben
 }
 pub enum Altersklasse { A, B, C, D, E, J, Masters(u16), MastersStaffel(u16) }
 
@@ -509,6 +536,9 @@ impl Wertungsklasse {
 }
 ```
 
+- **In JSON und TypeScript** ist eine Altersklasse der Text der Norm: `'A'`, `'25'`, `'100+'`.
+- **Vereinskennzahlen** werden vierstellig geschrieben, mit führenden Nullen: Landesverbände
+  haben Kennzahlen wie `0100`. Gelesen gilt auch `0000` als „keine Angabe“.
 - **Altersklassen** beantwortet `umfasst` mit `None`: Welche Jahrgänge hinter `A` bis
   `E` und `J` stehen, sagt die Norm nicht. Wer Vorschläge macht, zeigt solche
   Wertungen als „bitte prüfen“ und verschweigt sie nicht.
@@ -769,6 +799,14 @@ pub struct Diagnostic {
   Code legt eine Tabelle die Stufe für beide Richtungen fest; ein neuer Code ohne
   beide Angaben übersetzt nicht. Beim Lesen laufen damit auch die Prüfungen, die in
   1.x nur `checkVereinsmeldeliste` kannte.
+- **Jede Regel gilt in jeder Liste, in der sie zutreffen kann.** Bezüge, doppelte Angaben,
+  Häufigkeiten und Feldbereiche prüft auch der Schreiber aller vier Listen. Das war die
+  größte Schwäche von 1.x: Dort kannte nur die Vereinsmeldeliste diese Prüfungen, und
+  unmögliche Protokolle ließen sich schreiben. Die Reihenfolge der Elemente kann beim
+  Schreiben nicht falsch sein, weil allein der Schreiber sie bestimmt.
+- **Zeile und Pfad gehören zusammen.** Beim Lesen merkt sich `Report` zu jeder Zeile ihre
+  Stelle im Modell. Eine Regel, die nur das Modell sieht, nennt so auch die Zeile, und ein
+  unlesbares Feld auch den Pfad.
 - **Neue Regeln beginnen als Warnung** und werden erst mit der nächsten Hauptversion
   zum Fehler (Abschnitt 3.4). Sonst scheiterte nach einem kleinen Update eine
   Meldung, die gestern noch durchging.
@@ -789,14 +827,15 @@ pub struct Diagnostic {
 | `not-in-listenart`, `start-without-wertung`                                           | –        | error     |
 | `dangling-reference`, `ambiguous-reference`, `duplicate-entry`                        | warning  | error     |
 | `start-type-mismatch`, `implausible-value`                                            | warning  | error     |
-| `unknown-verein`                                                                      | warning  | warning   |
+| `unknown-verein`, `incomplete-relay`                                                  | warning  | warning   |
 | `conditional-field-required`                                                          | warning¹ | warning¹  |
 | `element-order-violation`, `unterminated-field-list`, `unexpected-field-count`        | warning  | –         |
 | `unexpected-bom`, `replacement-character`, `conflicting-rows`, `too-many-diagnostics` | warning  | –         |
 | `forbidden-character`, `invalid-input`, `unknown-field`                               | –        | error     |
 | `missing-dsv-id`                                                                      | –        | info      |
 
-¹ Einzelne Regeln und Werte weichen ab, wie heute im Schema vermerkt. Beispiel:
+¹ Einzelne Regeln und Werte weichen ab, wie heute im Schema vermerkt. Ein `tolerated`-Code
+ist beim Lesen eine Warnung, ein `gap`-Code in beiden Richtungen ein Hinweis. Beispiel:
 Gemischte Wettkämpfe ohne Zuordnung `SW` sind in echten Dateien häufig und bleiben
 in beiden Richtungen eine Warnung.
 
@@ -869,6 +908,7 @@ pub enum ReadError {
     InvalidEncoding { line: u32 },
     UnsupportedVersion { found: String },                  // DSV6 und älter, Unbekanntes
     UnknownListenart { found: String },
+    NotYetSupported { found: Listenart },                  // nur bis Paket 6
     WrongListenart { expected: &'static str, found: Listenart },
     TooLarge { limit: usize },
     InvalidArchive { reason: ArchiveProblem },
@@ -1320,17 +1360,16 @@ export type Input<T> = T extends Skalar
   ? T
   : T extends readonly (infer E)[]
     ? readonly Input<E>[]
-    : { [K in Exclude<keyof T, Weglassbar<T>>]: Input<T[K]> } & {
-        [K in Weglassbar<T>]?: Input<NonNullable<T[K]>> | null;
+    : { [K in keyof T as K extends Weglassbar<T> ? never : K]: Input<T[K]> } & {
+        [K in keyof T as K extends Weglassbar<T> ? K : never]?: Input<NonNullable<T[K]>> | null;
       };
 ```
 
 Jedes gelesene Modell ist eine gültige Eingabe. Ein neues Feld erscheint von selbst in
-beiden Typen. (Diese Ableitung ist als einziger Teil des Entwurfs schon erprobt: Sie
-übersetzt mit TypeScript 7 im strengen Modus und weist falsche Feldnamen, fehlende
-Pflichtangaben und nackte Zahlen statt einer `Zeit` ab.) Ein Typtest hält beides fest; Paket 1 prüft, ob Editoren die
-Doku-Kommentare durch die Ableitung noch zeigen. Tun sie es nicht, erzeugt `xtask`
-denselben Typ ausgeschrieben.
+beiden Typen. Die Umbenennung mit `as` ist wesentlich: Mit `Exclude` im Schlüssel, wie zuerst
+entworfen, zeigen Editoren keine Doku-Kommentare mehr. Typtests halten fest, was die
+Ableitung annimmt und ablehnt; ein weiterer Test fragt den Sprachdienst von TypeScript, was
+er zu einem Feld anzeigt.
 
 ```ts
 export interface Vereinsmeldeliste {
@@ -1577,8 +1616,8 @@ brauchen kein `init`; sie sind reines TypeScript.
 
 ## 10. Hüllen für Node.js und Browser
 
-`dsv-bridge` enthält acht Funktionen und keine Fachlogik: `read`, `check`,
-`write`, `convert`, `pack`, `document_text`, `document_lines`, `document_set_field`. Jede
+`dsv-bridge` enthält sieben Funktionen und keine Fachlogik: `read`, `check`,
+`write`, `convert`, `pack`, `document`, `document_set_fields`. Jede
 nimmt Bytes und JSON-Text und gibt JSON-Text (bei `pack` Bytes) zurück. Die beiden
 Hüllen reichen sie nur weiter:
 
@@ -1604,7 +1643,9 @@ pub fn read(data: &[u8], options: &str) -> String { dsv_bridge::read(data, optio
   gemeinsame TypeScript-Code geht die Eingabe deshalb einmal durch und weist `NaN`,
   `Infinity`, `BigInt`, `Date`, `Map`, `Set`, Funktionen, Lücken in Listen, Kreisbezüge
   und einzelne Surrogate ab: `invalid-input` mit `path`, alle Stellen auf einmal.
-- **Danach prüft `serde`** Feldnamen und Typen; auch diese Befunde tragen einen `path`.
+- **Danach prüft `serde`** Feldnamen und Typen; auch diese Befunde tragen einen `path`. Den
+  Pfad ermittelt die Brücke selbst aus der Fehlerstelle im JSON-Text. Der fertige Crate dafür,
+  `serde_path_to_error`, machte ein Sechstel des nativen Codes aus.
 - **Typen**: Die von napi-rs und wasm-bindgen erzeugten Deklarationen bleiben
   intern, sie kennen nur Zeichenketten. Öffentlich sind die Typen aus
   Abschnitt 4.2, für beide Pakete aus derselben Quelle.
@@ -1619,7 +1660,8 @@ pub fn read(data: &[u8], options: &str) -> String { dsv_bridge::read(data, optio
   entsteht erst, wenn eine Messung sie verlangt; `JSON.parse` bliebe ohnehin im
   Hauptthread.
 - **Bundler auf dem Server**: Native Module dürfen nicht eingebündelt werden. In
-  Next.js gehört `@schroeer-haren/dsv` in `serverExternalPackages`.
+  Next.js gehört `@schroeer-haren/dsv` in `serverExternalPackages`; ohne den Eintrag
+  scheitert `next build`. Mit ihm nimmt auch `output: 'standalone'` das native Modul mit.
 - **Electron** ist nicht zugesagt und wird nicht geprüft. Die Binärdateien benutzen nur
   Node-API und sollten im Hauptprozess laden; die `.node`-Datei muss dafür außerhalb des
   `asar`-Archivs liegen. Im Fenster ist `@schroeer-haren/dsv-web` der passende Weg.
@@ -1650,10 +1692,11 @@ Paketname im Import.
 **Laden ohne Einstellungen am Bundler.** Der übliche Weg über
 `new URL('./dsv.wasm', import.meta.url)` scheitert im Entwicklungsmodus von Vite,
 weil das Vorbündeln den Pfad verschiebt; Nutzer müssten das Paket ausnehmen.
-Deshalb liegt das WebAssembly als Base64 in einer eigenen JS-Datei, die `init()`
-mit `import()` nachlädt. Das funktioniert überall, wo dynamische Importe
-funktionieren, und belastet den ersten Seitenaufbau nicht. Wer die `.wasm`-Datei
-selbst ausliefern will, gibt sie an:
+Deshalb liegt das WebAssembly in einer eigenen JS-Datei, die `init()` mit `import()`
+nachlädt: **erst mit gzip gepackt, dann als Base64**, ausgepackt mit `DecompressionStream`.
+Base64 allein ließe sich schlecht packen und wüchse beim Übertragen um ein Drittel. Das
+funktioniert überall, wo dynamische Importe funktionieren, und belastet den ersten
+Seitenaufbau nicht. Wer die `.wasm`-Datei selbst ausliefern will, gibt sie an:
 
 ```ts
 export function init(source?: string | URL | Response | BufferSource): Promise<void>;
@@ -1661,10 +1704,10 @@ export function init(source?: string | URL | Response | BufferSource): Promise<v
 
 Sie liegt dafür unter `@schroeer-haren/dsv-web/dsv.wasm` bei.
 
-**Größe.** Geschätzt 150 bis 250 KB komprimiert übertragen, einmalig und erst bei
-Bedarf. Grenze: **300 KB (gzip)** für alles, was `init()` lädt, und 20 KB für den
-Teil davor. Die CI bricht darüber ab. Gebaut wird mit Größenoptimierung und
-`wasm-opt`.
+**Größe.** Mit den beiden Ergebnislisten lädt `init()` 213 KB. Die zwei übrigen Listenarten kommen
+hinzu; **geschätzt** werden es 270 bis 330 KB. Grenze: **300 KB (gzip)** für alles, was `init()` lädt, und 20 KB für den
+Teil davor. Die CI bricht darüber ab. Übersetzt wird mit `opt-level = "z"`. `wasm-opt`
+entfällt: Es verkleinert die Datei, vergrößert aber, was gepackt übertragen wird.
 
 **Voraussetzungen.** Aktuelle Fassungen von Chrome, Edge, Firefox und Safari. Der
 Import ist auch beim Rendern auf dem Server unschädlich, solange `init()` erst im
@@ -1731,15 +1774,19 @@ Stand der npm-Dokumentation vom 22.12.2026:
 | Von Hand einzurichten | **nichts**: Paket und Verknüpfung mit `release.yml` bestehen | acht Pakete anlegen, acht Verknüpfungen, erste Veröffentlichung binnen zwei Tagen           |
 | Veröffentlichung      | ein Schritt, ganz oder gar nicht                             | neun Schritte; bricht einer ab, ist die Version halb da                                     |
 | Installation          | nichts Besonderes                                            | hängt an optionalen Abhängigkeiten; npm verliert sie bisweilen aus Lockfiles (npm/cli#4828) |
-| Installierte Größe    | alle acht Dateien, **geschätzt** 5 bis 8 MB                  | eine Datei, geschätzt unter 1 MB                                                            |
+| Installierte Größe    | alle acht Dateien, mit zwei von vier Listenarten 9,1 MB      | eine Datei, gut 1 MB                                                                        |
 
 Große Projekte teilen auf, weil ihre Binärdateien zweistellige Megabyte messen.
 Diese Bibliothek ist ein kleiner Parser für Server und Kommandozeile; wenige
 Megabyte wiegen acht zusätzliche Pakete nicht auf. Die Forderung aus #15, dass
 niemand eine Version ohne ihre Binärdatei installiert, ist so von selbst erfüllt.
 
-**Grenze:** 5 MB gepackt und 12 MB entpackt, für alle acht zusammen. Paket 1 misst,
-danach prüft jeder Release-Lauf. Darüber wird aufgeteilt. Der Wechsel ist auch später
+**Grenze:** 5 MB gepackt und 12 MB entpackt, für alle acht zusammen. Mit zwei von vier
+Listenarten ist sie eingehalten, aber nicht
+sicher: Für alle vier sind **geschätzt** 12 bis 14 MB entpackt und 5 bis 6 MB gepackt zu
+erwarten, weil gut die Hälfte des Codes an den Listen hängt. Entschieden wird nach Paket 6 mit dem
+gemessenen Wert, vor der ersten Vorversion; bis dahin entsteht nichts, was daran hängt.
+Danach prüft jeder Release-Lauf. Darüber wird aufgeteilt. Der Wechsel ist auch später
 möglich, ohne dass Nutzer etwas ändern: Der von napi-rs erzeugte Lader sucht erst die
 Datei neben sich, dann das Plattformpaket.
 
@@ -1811,6 +1858,14 @@ DSV8:
 - Je Listenart und Version eine vollständige Datei, die jedes Feld und jeden Code
   benutzt.
 
+**Unabhängiger Prüfmaßstab.** Neben dem Repository entsteht eine Regelliste aus beiden Normen
+mit gültigen und ungültigen Beispielen, dazu ein Prüfprogramm, das sie auf eine beliebige
+Umsetzung anwendet. `cargo xtask adapter` beantwortet dessen Anfragen: eine JSON-Zeile hinein,
+eine heraus, mit den Methoden `info`, `lesen`, `schreiben`, `rundlauf`; `dateiname`, `packen`,
+`entpacken` und `bauen` folgen mit Paket 5. Regeln und Normtexte bleiben außerhalb des
+öffentlichen Repositorys. Der Schreiber ordnet Zeilen und setzt Unterlassungswerte ein; ein
+Vergleich muss das wie eine gleiche Datei werten.
+
 Offen bleibt, was kein Test zeigt: Es gibt weder eine echte DSV8-Datei noch eine
 echte Vereinsergebnisliste im Bestand. Eine geschriebene DSV8-Meldung sollte vor
 2.0.0 in einem fremden Programm eingelesen werden.
@@ -1836,7 +1891,15 @@ P1 ─┬─ P2 ─┬─ P4 ─┬─ P5 ─┬─ P7 ── P8 ── P9
 ```
 
 Alles entsteht auf dem Zweig `v2` (Abschnitt 3.3). Parallel laufen P2 mit P3 und P5 mit
-P6. P7 kann beginnen, sobald P5 oder P6 ein Modell liefert. Der Umfang ist relativ zu
+P6. P2 und P3 berühren verschiedene Dateien:
+
+| Paket | Ändert                                                                                                                 | Benutzt, ohne es zu ändern               |
+| ----- | ---------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
+| P2    | `schema/codes.rs`, neue Dateien in `schema/`, `list_def` in `schema/list.rs`, `tooling.rs`, `crates/xtask/src/main.rs` | `FieldType`, alle Werttypen aus `value/` |
+| P3    | `document/`, `value/`, `fuzz/`, `npm/shared/src/values.ts` und `DsvDocument` in `api.ts`                               | `FieldType`, `list_def`                  |
+
+`schema/field.rs`, `schema/macros.rs` und die Signaturen in `value/` sind die Naht. Wer dort
+etwas ändern muss, stimmt es ab. Einen neuen Datentyp legt P3 in `value/` an. P7 kann beginnen, sobald P5 oder P6 ein Modell liefert. Der Umfang ist relativ zu
 verstehen: klein (S), mittel (M), groß (L).
 
 | Paket                                        | Umfang | Inhalt                                                                                                                                                                                                                                                                             | Fertig, wenn                                                                                                                                                                          |
@@ -1854,25 +1917,55 @@ verstehen: klein (S), mittel (M), groß (L).
 Die übertragenen Tests aus 1.x stehen in einer Liste (Datei, Fall, neuer Ort oder Grund
 des Wegfalls), die mit P5 bis P7 abgearbeitet wird.
 
-### 13.1 Was Paket 1 entscheidet
+### 13.1 Was Paket 1 entschieden hat
 
-Jede Annahme, auf der der Entwurf ruht, bekommt eine Messung und eine vorher festgelegte
-Folge. Gemessen wird mit der größten echten Datei (0,9 MB), jeweils als Median aus 50
-Läufen nach dem Aufwärmen.
+Jede Annahme, auf der der Entwurf ruht, hatte eine Messung und eine vorher festgelegte
+Folge. Gemessen wurde auf GitHub-Runnern (`ubuntu-24.04`, x64, Node.js 26) mit der größten
+echten Datei (915 KB, 1.118 Personen), als Median aus 50 Läufen nach dem Aufwärmen.
 
-| Frage                            | Gut, wenn                                                                                                                                                            | Sonst                                                                                                                                                                       |
-| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Übergabe als JSON (2.3)          | ganzer Aufruf höchstens so lange wie Lesen und Projizieren in 1.1.0                                                                                                  | `#[napi(object)]` messen. Ist es mehr als doppelt so schnell, wird gewechselt. Sind beide langsamer als das Anderthalbfache von 1.1.0: anhalten und den Nutzen neu bewerten |
-| Gemeinsames Ergebnismodell (2.2) | Lesen, Schreiben, Lesen ergibt je Listenart dasselbe Modell; beim Wechsel der Art wird jede verlorene Angabe gemeldet; höchstens drei Felder gelten nur für eine Art | zwei Modelle mit gemeinsamen Bausteinen                                                                                                                                     |
-| Schema als Makro (2.1)           | die drei Bedingungen aus 2.1 sind erfüllt                                                                                                                            | TOML mit Generator unter 600 Zeilen                                                                                                                                         |
-| Laden im Zielcontainer           | Next.js 16 mit Node 26 in `node:26-slim`: `next build` und eine Route, die eine Datei liest, laufen allein mit `serverExternalPackages`                              | Ursache beheben; gelingt das nicht, WebAssembly auch auf dem Server erwägen                                                                                                 |
-| Größe nativ (11.3)               | alle acht zusammen höchstens 5 MB gepackt, 12 MB entpackt                                                                                                            | Plattformpakete                                                                                                                                                             |
-| Größe im Browser (10.2)          | höchstens 300 KB mit gzip                                                                                                                                            | Texte nachladen, danach JSON-Bibliothek ersetzen; erst dann die Grenze ändern                                                                                               |
-| WebAssembly ohne Threads (10.2)  | derselbe Kern liest dieselbe Datei in Chromium mit gleichem JSON wie nativ                                                                                           | anhalten                                                                                                                                                                    |
-| Typen aus Rust (4.2, 9.2)        | Marken, Namensräume, Doku und `Input<T>` kommen im Editor richtig an                                                                                                 | eigener Schritt in `xtask`                                                                                                                                                  |
+| Frage                            | Gut, wenn                                                                                                                                                            | Gemessen                                                                                                                                                                                                                                     | Entscheidung                                                                    |
+| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| Übergabe als JSON (2.3)          | ganzer Aufruf höchstens so lange wie Lesen und Projizieren in 1.1.0                                                                                                  | 24 ms gegen 63 ms, also 0,39-mal so lange; bei 177 KB 4,4 gegen 9,6 ms. `#[napi(object)]` ist nicht schneller, siehe unten                                                                                                                   | **JSON**, wie entworfen                                                         |
+| Gemeinsames Ergebnismodell (2.2) | Lesen, Schreiben, Lesen ergibt je Listenart dasselbe Modell; beim Wechsel der Art wird jede verlorene Angabe gemeldet; höchstens drei Felder gelten nur für eine Art | Rundreise gleich bei 51 Protokollen und 4 Vereinslisten; weitere 29 lassen sich wegen eigener Mängel nicht schreiben. Beim Wechsel wird jede Angabe ohne Platz mit Pfad gemeldet. **Ein** Feld gilt nur für eine Art: die Klasse der Staffel | **ein Modell**                                                                  |
+| Schema als Makro (2.1)           | die drei Bedingungen aus 2.1 sind erfüllt                                                                                                                            | Tippfehler: acht von acht an der richtigen Stelle; `elements!` 74 Zeilen; rust-analyzer schlägt die Felder samt Typ vor. Ein neues Feld in der Tabelle übersetzt erst, wenn Leser und Schreiber es behandeln                                 | **Makro**, umgebaut (Abschnitt 2.1)                                             |
+| Laden im Zielcontainer           | Next.js 16 mit Node 26 in `node:26-slim`: `next build` und eine Route, die eine Datei liest, laufen allein mit `serverExternalPackages`                              | läuft mit `next start` und mit `output: 'standalone'`; ohne den Eintrag scheitert `next build`                                                                                                                                               | **wie entworfen**                                                               |
+| Größe nativ (11.3)               | alle acht zusammen höchstens 5 MB gepackt, 12 MB entpackt                                                                                                            | 4,0 MB gepackt, 9,1 MB entpackt, mit zwei von vier Listenarten. Hochgerechnet auf alle vier: 5 bis 6 und 12 bis 14 MB                                                                                                                        | **ein Paket, unter Vorbehalt**: nach Paket 6 neu messen                         |
+| Größe im Browser (10.2)          | höchstens 300 KB mit gzip                                                                                                                                            | 213 KB, mit zwei von vier Listenarten; hochgerechnet 270 bis 330 KB                                                                                                                                                                          | **wie entworfen**, gepackt vor Base64                                           |
+| WebAssembly ohne Threads (10.2)  | derselbe Kern liest dieselbe Datei in Chromium mit gleichem JSON wie nativ                                                                                           | gleich bei drei Dateien, ohne COOP und COEP (`crossOriginIsolated` ist `false`)                                                                                                                                                              | **wie entworfen**                                                               |
+| Typen aus Rust (4.2, 9.2)        | Marken, Namensräume, Doku und `Input<T>` kommen im Editor richtig an                                                                                                 | ja, geprüft mit Typtests und dem Sprachdienst von TypeScript; `Input<T>` brauchte eine andere Form (Abschnitt 9.2)                                                                                                                           | **aus Rust**, `xtask` ordnet sie in Namensräume und kürzt Rust-Beispiele heraus |
 
-Paket 1 ist ein Versuch, kein Fundament um jeden Preis: Was die Probe widerlegt, wird
-hier geändert, bevor P2 beginnt.
+**Übergabe im Einzelnen**, alles gleich übersetzt (`opt-level = 3`), die größte und eine kleinere
+echte Datei. Der native Weg enthält keine Befunde und ist damit eher im Vorteil:
+
+| Weg                                     | 915 KB   | 177 KB |
+| --------------------------------------- | -------- | ------ |
+| 1.1.0, lesen und projizieren            | 63 ms    | 9,4 ms |
+| Kern allein                             | 10–12 ms | 1,8 ms |
+| Kern, JSON erzeugen und übergeben       | 12–14 ms | 2,3 ms |
+| **`read()` ganz, JSON als Text**        | 18–20 ms | 3,6 ms |
+| JSON als Bytes, erst in JavaScript Text | 20–22 ms | 3,6 ms |
+| `#[napi(object)]`                       | 26–29 ms | 5,0 ms |
+
+**Größe gegen Tempo.** Gebaut wird nativ mit `opt-level = "s"`: ein Fünftel kleiner als `3`, und
+`read()` braucht 24 statt 19 ms. `z` spart nur weitere 6 Prozent und kostet 32 ms. Der eigene
+Pfadfinder statt `serde_path_to_error` spart 8 Prozent (Abschnitt 10). In Chromium dauert
+`read()` mit `z` 31 ms, `init()` 28 ms.
+
+**Prüfprogramm.** Gegen die Regelliste aus Abschnitt 12 bestehen die beiden Ergebnislisten 1.344
+von 1.572 geprüften Regeln, 1.1.0 bestand 1.310. Zeilenfolge und eingesetzte
+Unterlassungswerte zählten dabei als gleich. Was fehlt, sind vor allem Hinweise beim Lesen:
+Formate wie die Länge der DSV-ID und die Form des Nationenkürzels, Bezüge auf Zeilen, die
+erst später kommen, und bloße Wiederholungen. Das gehört zu Paket 4. **Geschrieben** werden
+trotz Regelverstoß nur vier Fälle, jeder mit Befund und mit Absicht: Finale ohne
+Qualifikation, Wertung zu Aus- und Nachschwimmen in der Vereinsliste, unvollständige Staffel
+und ein Verein, der nicht in der Liste steht.
+
+Zwei Folgerungen für die nächsten Pakete:
+
+- **Die Codegröße ist ein Budget.** Das Lesen von JSON kostet je Struktur mehr als das Lesen
+  der DSV-Zeilen. Neue Abhängigkeiten in Kern und Brücke misst `messen.yml`, bevor sie bleiben.
+- **`none` im Schema trägt die Verlustregel.** Ein Feld, für dessen leeren Wert die Norm eine
+  eigene Schreibweise hat, braucht `none(…)`. Fehlt es, wird aus einer Lücke still eine Aussage.
 
 ## 14. Risiken
 
@@ -1882,6 +1975,7 @@ hier geändert, bevor P2 beginnt.
 | **DSV8 ohne echte Dateien.** DSV7 ist nur bis 31.12.2026 zulässig                                           | Die ersten echten DSV8-Dateien ab Januar anonymisiert aufnehmen, vor 2.0.0                                            |
 | **Das gemeinsame Ergebnismodell** ruht für die Vereinsliste allein auf der Norm                             | P1 prüft es zuerst, mit festgelegter Folge                                                                            |
 | **`losses` wird aus Gewohnheit geleert**                                                                    | Die Meldung nennt Zeile und Wert; die Doku zeigt, wie man nachträgt statt löscht                                      |
+| **Das Paket wird für acht Binärdateien zu groß**                                                            | Nach Paket 5 und 6 messen; der Wechsel zu Plattformpaketen ändert für Nutzer nichts, braucht aber acht Namen bei npm  |
 | **Zwei Hüllen, drei Browser, acht Ziele** sind mehr Bau- und Prüfaufwand als ein TypeScript-Paket           | Keine Logik in den Hüllen, eine gemeinsame Testreihe, volle Matrix nur vor Releases und wöchentlich                   |
 | **`v2` und `main` laufen auseinander**                                                                      | `main` bekommt nur Korrekturen an 1.x; jede wird als Testfall nach `v2` übernommen                                    |
 | **Native Module in fremden Umgebungen** (Bundler, Container, gehärtete Systeme)                             | Klare Meldung beim Laden, Probe im Zielcontainer schon in P1                                                          |
