@@ -29,7 +29,6 @@ impl CodeRow {
     }
 }
 
-
 /// Tabelle eines Code-Typs, dazu abweichende Schreibweisen mit der Variante, für die sie
 /// stehen.
 pub trait CodeTable: ts_rs::TS {

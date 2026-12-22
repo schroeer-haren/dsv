@@ -5,13 +5,13 @@ und DSV8, so wie die Bibliothek es prüft. Die Seiten entstehen aus dem Schema i
 `crates/dsv/src/schema/`; nur dieser Überblick ist von Hand geschrieben. Verbindlich bleibt der
 [DSV-Standard](https://www.dsv.de/de/service/formulare/schwimmen/) selbst.
 
-| Seite | Inhalt |
-| --- | --- |
-| [Wettkampfdefinitionsliste](wettkampfdefinitionsliste.md) | Ausschreibung |
-| [Vereinsmeldeliste](vereinsmeldeliste.md) | Meldung eines Vereins |
-| [Vereinsergebnisliste](vereinsergebnisliste.md) | Ergebnisse eines Vereins |
-| [Wettkampfergebnisliste](wettkampfergebnisliste.md) | Protokoll mit den Ergebnissen aller Vereine |
-| [Codes](codes.md) | Alle Codes mit Klartext und Namen in JSON |
+| Seite                                                     | Inhalt                                      |
+| --------------------------------------------------------- | ------------------------------------------- |
+| [Wettkampfdefinitionsliste](wettkampfdefinitionsliste.md) | Ausschreibung                               |
+| [Vereinsmeldeliste](vereinsmeldeliste.md)                 | Meldung eines Vereins                       |
+| [Vereinsergebnisliste](vereinsergebnisliste.md)           | Ergebnisse eines Vereins                    |
+| [Wettkampfergebnisliste](wettkampfergebnisliste.md)       | Protokoll mit den Ergebnissen aller Vereine |
+| [Codes](codes.md)                                         | Alle Codes mit Klartext und Namen in JSON   |
 
 ## Aufbau einer Datei
 
@@ -24,16 +24,16 @@ und DSV8, so wie die Bibliothek es prüft. Die Seiten entstehen aus dem Schema i
 
 ## Datentypen
 
-| Datentyp | Schreibweise |
-| --- | --- |
-| Text | Beliebige Zeichen außer Semikolon und Zeilenumbruch |
-| Zahl | Ziffern ohne Vorzeichen |
-| Zeit HH:MM:SS,hh | `00:01:02,45` |
-| Datum TT.MM.JJJJ | `10.01.2027` |
-| Uhrzeit HH:MM | `09:00` |
-| Betrag 0,00 | Euro und Cent mit Komma, `7,50` |
+| Datentyp                   | Schreibweise                                                              |
+| -------------------------- | ------------------------------------------------------------------------- |
+| Text                       | Beliebige Zeichen außer Semikolon und Zeilenumbruch                       |
+| Zahl                       | Ziffern ohne Vorzeichen                                                   |
+| Zeit HH:MM:SS,hh           | `00:01:02,45`                                                             |
+| Datum TT.MM.JJJJ           | `10.01.2027`                                                              |
+| Uhrzeit HH:MM              | `09:00`                                                                   |
+| Betrag 0,00                | Euro und Cent mit Komma, `7,50`                                           |
 | Jahrgang oder Altersklasse | `2012`; `A` bis `E`, `J`; Masters `25`, in Staffeln `100+`; `0` für offen |
-| Code | Einer der Werte beim Feld |
+| Code                       | Einer der Werte beim Feld                                                 |
 
 ## Zeichen in den Tabellen
 

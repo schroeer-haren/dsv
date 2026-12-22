@@ -201,13 +201,12 @@ pub fn read_as<L: Model>(data: impl AsRef<[u8]>) -> Result<Reading<L>, ReadError
     let source = RowSource::new(text, listenart)?;
 
     let mut report = Report::new(Direction::Read, version, listenart, format::model_field);
-    let mut liste = L::read(&source, listenart, &mut report)
-        .ok_or(match listenart {
-            Listenart::Wettkampfdefinitionsliste | Listenart::Vereinsmeldeliste => {
-                ReadError::NotYetSupported { found: listenart }
-            }
-            _ => ReadError::WrongListenart { expected: L::NAME, found: listenart },
-        })?;
+    let mut liste = L::read(&source, listenart, &mut report).ok_or(match listenart {
+        Listenart::Wettkampfdefinitionsliste | Listenart::Vereinsmeldeliste => {
+            ReadError::NotYetSupported { found: listenart }
+        }
+        _ => ReadError::WrongListenart { expected: L::NAME, found: listenart },
+    })?;
     liste.check(&mut report);
     let (diagnostics, losses) = report.finish();
     liste.set_losses(losses);
@@ -260,7 +259,8 @@ impl WriteOptions {
     /// Wenn mindestens ein Befund ein Fehler ist.
     pub fn write<L: Model>(&self, liste: &L) -> Result<DsvFile, WriteError> {
         let listenart = liste.listenart();
-        let mut report = Report::new(Direction::Write, self.version, listenart, format::model_field);
+        let mut report =
+            Report::new(Direction::Write, self.version, listenart, format::model_field);
         for loss in liste.losses() {
             report.push_loss(loss);
         }
