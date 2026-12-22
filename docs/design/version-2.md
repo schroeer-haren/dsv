@@ -2159,6 +2159,9 @@ Objekt vom Typ `Input<Vereinsmeldeliste>`. Beide nennen zu jedem Fehler den Pfad
 - Eine fehlende Zahl der Teilnehmenden bleibt leer. Bei einem gemischten Wettkampf ist das ein
   Fehler: Das leere Feld hieße Einzelwettkampf, und den nennen echte Dateien dort ausdrücklich.
 - Die Listenart in anderer Schreibweise ergibt eine Warnung.
+- Eine DSV-ID unter 100000 lehnt `write` ab, auch eine mit führender Null. Aufgefüllt sähe eine
+  vertippte ID richtig aus und könnte jemand anderem gehören. In den Ergebnislisten bleibt sie
+  unverändert stehen, mit einer Warnung.
 
 **Verglichen mit 1.2.0** (`npm/tests/meldung.ts`, in jedem Lauf): dieselben Bytes wie
 `buildVereinsmeldeliste` in beiden Versionen, dieselben Zeilen für alle 34 echten Meldelisten, und

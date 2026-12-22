@@ -11,7 +11,7 @@ use dsv::vereinsmeldeliste::{
 };
 use dsv::{
     Altersklasse, Ausuebung, Bahnlaenge, ChangeKind, DiagnosticCode, Erzeuger, Geschlecht,
-    Kampfrichtergruppe, Kampfrichterposition, Kontakt, Reading, Severity, Startklasse,
+    Kampfrichtergruppe, Kampfrichterposition, Kontakt, Language, Reading, Severity, Startklasse,
     StartklasseBrust, StartklasseLagen, Strecke, Technik, Veranstaltung, Vereinsmeldeliste,
     Version, Wertungsklasse, Wettkampfart, Zeitmessung,
 };
@@ -293,6 +293,22 @@ fn jahrgang_passt_zur_veranstaltung() {
     // Zu wenige Stellen meldet das Schema, und nur einmal.
     expect(|l| l.personen[1].jahrgang = Some(12), &[(DiagnosticCode::InvalidValue, path)]);
     expect(|l| l.personen[1].jahrgang = None, &[(DiagnosticCode::MissingRequiredField, path)]);
+}
+
+/// Aufgefüllt sähe eine vertippte DSV-ID richtig aus und könnte jemand anderem gehören.
+#[test]
+fn zu_kurze_dsv_id_wird_nicht_geschrieben() {
+    let path = "personen[0].dsvId";
+    for id in [1, 12_345, 99_999, 1_000_000] {
+        expect(|l| l.personen[0].dsv_id = Some(id), &[(DiagnosticCode::ImplausibleValue, path)]);
+    }
+    for id in [None, Some(0), Some(100_000), Some(999_999)] {
+        expect(|l| l.personen[0].dsv_id = id, &[]);
+    }
+    let mut liste = meldung();
+    liste.personen[0].dsv_id = Some(12_345);
+    let text = dsv::write(&liste, Version::Dsv8).unwrap_err().message(Language::De);
+    assert!(text.contains("DSV-ID") && text.contains("100000..999999"), "{text}");
 }
 
 #[test]
