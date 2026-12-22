@@ -77,7 +77,8 @@ Skript das geprüfte Schema aus 1.2.0 um; **niemand tippt die Felder ab**.
   zeigen alle acht erprobten Tippfehler in die Tabelle, ein fehlendes Semikolon auf die
   Zeile danach und alle übrigen auf ihre eigene.
 - `elements!` hat 74 Zeilen, `codes!` mit JSON, TypeScript und Doku 121. Zusammen bleiben sie
-  unter der Grenze von 200.
+  unter der Grenze von 200. Mit Paket 2 sind es 216: `elements!` 53, `rows!` 24, `codes!` 139;
+  dazu kamen die geteilten Zeilentypen und Codes, deren Bedeutung an der Version hängt.
 - Der Generator für TOML wäre mit 118 Zeilen ebenfalls klein. Einen vertippten Datentyp
   bemerkt er aber nicht; der Fehler erscheint erst im erzeugten Code.
 
@@ -319,10 +320,20 @@ Ergebnislisten sind 14 Feld für Feld gleich. Sie stehen einmal da und lassen si
 einem Stück Code übersetzen. Wo sich Listen in einem Code unterscheiden, sagt es das Feld:
 `Geschlecht[Maennlich, Weiblich, Divers.only_in(Wettkampfergebnisliste), Divers.since(Dsv8)]`.
 
-**Nur Schlüssel mit heutigem Bedarf.** Es gibt `required`, `default`, `range`, `since` und
-`none`, dazu an Codes `since`, `only_in`, `tolerated` und `gap` (heute `tolerated` und
-`specGap`). `none("0")` nennt die Schreibweise für „keine Angabe“, etwa bei DSV-ID, Platz und
-Endzeit; daraus folgt auch, welches leere Pflichtfeld ein Verlust ist (Abschnitt 5.1). Ein
+**Gemeinsame Elemente stehen einmal in `schema/common.rs`.** `rows!` nennt je Liste ihre
+Zeilentypen und macht daraus eine Aufzählung; ein Test vergleicht sie mit der `ListDef`. Ein
+Element, das es erst ab DSV8 gibt, sagt das dort: `Occurrence::at_most_once::<LastschriftRow>()
+.since(Dsv8)`.
+
+**Ein Code mit zwei Bedeutungen steht zweimal da**, zuerst mit `since`: `Meldegeldpauschale` heißt
+ab DSV8 `PauschaleJeVerein`, davor `PauschaleJeMeldung`. Der Schreiber prüft deshalb den Wert
+und nicht nur seinen Text.
+
+**Nur Schlüssel mit heutigem Bedarf.** Es gibt `required`, `default`, `range`, `since`, `none`
+und `any_case` (nur beim Meldegeldtyp), dazu an Codes `since`, `only_in`, `tolerated` und `gap`
+(heute `tolerated` und `specGap`). `none("0")` nennt die Schreibweise für „keine Angabe“, etwa bei DSV-ID, Platz und
+Endzeit; daraus folgt auch, welches leere Pflichtfeld ein Verlust ist (Abschnitt 5.1). Ein Test
+verlangt für jedes Feld, das eine Null annimmt, eine Entscheidung. Ein
 `until`, ein nach Versionen aufgeschlüsseltes `required` oder eine
 Sprache für Bezüge gibt es nicht: Beide Normen brauchen sie nicht. Bezüge sind
 Regeln und stehen in `check/`. Ein DSV9, das Felder entfernt, bekommt den Schlüssel
@@ -1930,8 +1941,31 @@ verstehen: klein (S), mittel (M), groß (L).
 | **P8 Browser**                               | M      | wasm-Hülle, `init`, Paket `dsv-web`, Beispiel mit Vite und React                                                                                                                                                                                                                   | Gemeinsame Testreihe grün in drei Browsern ohne COOP und COEP; Beispiel läuft ohne Bundler-Einstellungen; CSP-Fall geprüft; Größengrenzen eingehalten; Vorversion veröffentlicht      |
 | **P9 Abnahme und 2.0.0**                     | M      | Normprüfung aus Abschnitt 12, langes Fuzzing, Umstellung von SwimDesk auf die Vorversion                                                                                                                                                                                           | `docs/conformance.md` vollständig; dessen Dateien gleichen denen aus 1.2.0; keine offenen Fehler; 2.0.0 als `latest`                                                                  |
 
-Aus der Prüfung von Paket 1 kommt hinzu:
+Aus der Prüfung der Pakete 1 und 2 kommt hinzu:
 
+- **P4, Regeln innerhalb einer Zeile oder zwischen Elementen:**
+  - `BANKVERBINDUNG` und `LASTSCHRIFT` schließen sich aus.
+  - `Wkmeldegeld` verlangt eine Wettkampfnummer.
+  - Kicks (`KB`, `KR`) gibt es nur mit Technik `S`.
+  - Landesverband ist 0, 1 bis 18 oder 99; das Schema prüft nur 0 bis 99. Zuerst als Warnung.
+  - DSV-ID sechsstellig oder 0, Nationenkürzel dreistellig.
+  - Meldelisten mit Zwischenlauf oder Finale ergeben Hinweise, die 1.2.0 nicht kennt.
+- **P5, Vereinsmeldeliste:**
+  - Gemeldet wird nur auf Vorlauf und Entscheidung, eine Staffel nur auf einen Wettkampf mit
+    `anzahlStarter`. Masters-Staffeln haben gleiche Unter- und Obergrenze.
+  - Die übrigen Prüfungen aus dem Changelog von 1.2.0: Landesverband und Kennzahl passend zur
+    Nation, Aufstellung nicht vor dem Staffelstart, kein doppelter Einsatzwunsch, keine
+    Nationalität ohne die davor, Exceptions durch Leerzeichen getrennt, kein Abschnitt vor 1900.
+  - Der Schreiber gibt `none` nur bei Pflichtfeldern aus. Eine fehlende Meldezeit bleibt leer,
+    wie in 1.2.0.
+- **P6, Ausschreibung und Umwandlung:**
+  - Beide Meldegeldpauschalen überstehen die Rundreise über JSON.
+  - `convert` behandelt Pauschale, `LASTSCHRIFT` und Kontoinhaber.
+  - `ABSCHNITT` hat hier zwei Felder mehr als in den anderen Listen: Einlass und
+    Kampfrichtersitzung. `WETTKAMPF` und `WERTUNG` sind dieselben Zeilentypen wie dort.
+- **P5 und P6:** die eigene Liste aus `PENDING` (`format/mod.rs`) und dem Zweig
+  `NotYetSupported` (`api.rs`) streichen, ebenso das `allow(dead_code)` in `schema/mod.rs`, und
+  die Pfade der Felder in `model_field` ergänzen.
 - **P7:** `read`, `check` und `write` weisen falsche Eingabetypen als `invalid-input` ab, etwa
   `null`; `ArrayBuffer` wird angenommen. Heute endet beides als `internal`. `Diagnostic` und
   `DsvErrorCode` entstehen aus Rust, und eine gemeinsame Wertetabelle prüft, was es in beiden

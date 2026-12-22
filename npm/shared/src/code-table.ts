@@ -10,27 +10,32 @@ export interface CodeTable<T extends string> {
 
 const UNKNOWN = 'unbekannt:';
 
+type Row = readonly [code: string, value: string, label: string, since?: 7 | 8];
+
 /**
  * Baut die Tabelle eines Code-Typs.
  *
- * @param rows Code, Wert im Modell, Klartext.
+ * @param rows Code, Wert im Modell, Klartext und die Version, ab der das gilt. Derselbe Code
+ *   steht zweimal da, wenn er ab einer Version etwas anderes heißt.
  * @param aliases Abweichende Schreibweisen aus echten Dateien und ihr üblicher Code.
  */
 export function codeTable<T extends string>(
-  rows: readonly (readonly [code: string, value: string, label: string])[],
+  rows: readonly Row[],
   aliases: Readonly<Record<string, string>> = {},
 ): CodeTable<T> {
   const byValue = new Map(rows.map((row) => [row[1], row]));
-  const byCode = new Map(rows.map((row) => [row[0], row[1]]));
   const unknown = (value: string): string =>
     value.startsWith(UNKNOWN) ? value.slice(UNKNOWN.length) : value;
 
   return {
     code: (value) => byValue.get(value)?.[0] ?? unknown(value),
     label: (value) => byValue.get(value)?.[2] ?? unknown(value),
-    fromCode: (code) => {
-      const usual = Object.hasOwn(aliases, code) ? aliases[code] : undefined;
-      return (byCode.get(usual ?? code) ?? `${UNKNOWN}${code}`) as T;
+    fromCode: (code, version) => {
+      const usual = (Object.hasOwn(aliases, code) ? aliases[code] : undefined) ?? code;
+      const same = rows.filter((row) => row[0] === usual);
+      // Ein Code aus einer späteren Version behält seinen Namen.
+      const row = same.find(([, , , since = 7]) => since <= version) ?? same[0];
+      return (row?.[1] ?? `${UNKNOWN}${code}`) as T;
     },
   };
 }

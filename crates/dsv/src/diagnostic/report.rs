@@ -84,7 +84,7 @@ impl Finding {
 }
 
 /// Übersetzt Element und Feld der Norm in den Feldnamen im Modell.
-pub(crate) type ModelField = fn(element: &str, field: &str) -> Option<&'static str>;
+pub(crate) type ModelField = fn(Listenart, element: &str, field: &str) -> Option<&'static str>;
 
 /// Sammelt Befunde und Verluste eines Durchgangs.
 pub(crate) struct Report {
@@ -341,7 +341,7 @@ impl Report {
 
     /// Ein Feld ohne Gegenstück im Modell zeigt auf den Eintrag selbst.
     fn path(&self, place: Place, element: Option<&str>, field: Option<&str>) -> Option<String> {
-        let field = element.zip(field).and_then(|(e, f)| (self.model_field)(e, f));
+        let field = element.zip(field).and_then(|(e, f)| (self.model_field)(self.listenart, e, f));
         place.path(field)
     }
 }

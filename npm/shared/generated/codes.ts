@@ -64,8 +64,8 @@ export const Ausuebung: CodeTable<Ausuebung> = codeTable([
   ['ST', 'start', 'Start'],
   ['WE', 'wende', 'Wende'],
   ['GB', 'gleituebung', 'Gleitübung'],
-  ['KB', 'kicks-bauchlage', 'Kicks Bauchlage'],
-  ['KR', 'kicks-rueckenlage', 'Kicks Rückenlage'],
+  ['KB', 'kicks-bauchlage', 'Kicks Bauchlage', 8],
+  ['KR', 'kicks-rueckenlage', 'Kicks Rückenlage', 8],
   ['X', 'sonderform', 'beliebige Sonderform'],
 ]);
 
@@ -192,3 +192,158 @@ export const Kampfrichterposition: CodeTable<Kampfrichterposition> = codeTable(
   ],
   { SPR: 'SP' },
 );
+
+/** Gruppe, für die sich jemand als Kampfrichterin oder Kampfrichter meldet. */
+export type Kampfrichtergruppe =
+  'wettkampfrichter' | 'auswerter' | 'schiedsrichter' | 'sprecher' | `unbekannt:${string}`;
+/** Gruppe, für die sich jemand als Kampfrichterin oder Kampfrichter meldet. */
+export const Kampfrichtergruppe: CodeTable<Kampfrichtergruppe> = codeTable([
+  ['WKR', 'wettkampfrichter', 'Wettkampfrichter*in'],
+  ['AUS', 'auswerter', 'Auswerter*in'],
+  ['SCH', 'schiedsrichter', 'Schiedsrichter*in'],
+  ['SPR', 'sprecher', 'Sprecher*in'],
+]);
+
+/** Wofür ein Meldegeld erhoben wird. */
+export type Meldegeldtyp =
+  | 'pauschale-je-verein'
+  | 'pauschale-je-meldung'
+  | 'einzelmeldegeld'
+  | 'staffelmeldegeld'
+  | 'wettkampfmeldegeld'
+  | 'mannschaftsmeldegeld'
+  | 'teilnehmermeldegeld'
+  | 'abschnittspauschale'
+  | `unbekannt:${string}`;
+/** Wofür ein Meldegeld erhoben wird. */
+export const Meldegeldtyp: CodeTable<Meldegeldtyp> = codeTable([
+  ['Meldegeldpauschale', 'pauschale-je-verein', 'Pauschale je Verein', 8],
+  ['Meldegeldpauschale', 'pauschale-je-meldung', 'Pauschale je Meldung'],
+  ['Einzelmeldegeld', 'einzelmeldegeld', 'je Einzelwettkampf'],
+  ['Staffelmeldegeld', 'staffelmeldegeld', 'je Staffelwettkampf'],
+  ['Wkmeldegeld', 'wettkampfmeldegeld', 'für einen bestimmten Wettkampf, geht den anderen vor'],
+  ['Mannschaftmeldegeld', 'mannschaftsmeldegeld', 'für Mannschaftswettkämpfe'],
+  ['Teilnehmermeldegeld', 'teilnehmermeldegeld', 'je Person mit mindestens einer Einzelmeldung', 8],
+  ['Abschnittspauschale', 'abschnittspauschale', 'je Verein und gemeldetem Abschnitt', 8],
+]);
+
+/** Bahnlänge, auf der eine Pflichtzeit nachzuweisen ist. */
+export type Nachweisbahn = '25' | '50' | 'freiwasser' | 'alle' | `unbekannt:${string}`;
+/** Bahnlänge, auf der eine Pflichtzeit nachzuweisen ist. */
+export const Nachweisbahn: CodeTable<Nachweisbahn> = codeTable([
+  ['25', '25', 'nur 25 m'],
+  ['50', '50', 'nur 50 m'],
+  ['FW', 'freiwasser', 'Freiwasser'],
+  ['AL', 'alle', 'alle Bahnlängen'],
+]);
+
+/** Startklasse im Para-Schwimmen für Freistil, Rücken und Schmetterling. */
+export type Startklasse =
+  | 'ohne'
+  | 'S1'
+  | 'S2'
+  | 'S3'
+  | 'S4'
+  | 'S5'
+  | 'S6'
+  | 'S7'
+  | 'S8'
+  | 'S9'
+  | 'S10'
+  | 'S11'
+  | 'S12'
+  | 'S13'
+  | 'S14'
+  | `unbekannt:${string}`;
+/** Startklasse im Para-Schwimmen für Freistil, Rücken und Schmetterling. */
+export const Startklasse: CodeTable<Startklasse> = codeTable([
+  ['AB', 'ohne', 'ohne Startklasse'],
+  ['S1', 'S1', 'S1'],
+  ['S2', 'S2', 'S2'],
+  ['S3', 'S3', 'S3'],
+  ['S4', 'S4', 'S4'],
+  ['S5', 'S5', 'S5'],
+  ['S6', 'S6', 'S6'],
+  ['S7', 'S7', 'S7'],
+  ['S8', 'S8', 'S8'],
+  ['S9', 'S9', 'S9'],
+  ['S10', 'S10', 'S10'],
+  ['S11', 'S11', 'S11'],
+  ['S12', 'S12', 'S12'],
+  ['S13', 'S13', 'S13'],
+  ['S14', 'S14', 'S14'],
+]);
+
+/** Startklasse im Para-Schwimmen für Brust. */
+export type StartklasseBrust =
+  | 'ohne'
+  | 'SB1'
+  | 'SB2'
+  | 'SB3'
+  | 'SB4'
+  | 'SB5'
+  | 'SB6'
+  | 'SB7'
+  | 'SB8'
+  | 'SB9'
+  | 'SB10'
+  | 'SB11'
+  | 'SB12'
+  | 'SB13'
+  | 'SB14'
+  | `unbekannt:${string}`;
+/** Startklasse im Para-Schwimmen für Brust. */
+export const StartklasseBrust: CodeTable<StartklasseBrust> = codeTable([
+  ['AB', 'ohne', 'ohne Startklasse'],
+  ['SB1', 'SB1', 'SB1'],
+  ['SB2', 'SB2', 'SB2'],
+  ['SB3', 'SB3', 'SB3'],
+  ['SB4', 'SB4', 'SB4'],
+  ['SB5', 'SB5', 'SB5'],
+  ['SB6', 'SB6', 'SB6'],
+  ['SB7', 'SB7', 'SB7'],
+  ['SB8', 'SB8', 'SB8'],
+  ['SB9', 'SB9', 'SB9'],
+  ['SB10', 'SB10', 'SB10'],
+  ['SB11', 'SB11', 'SB11'],
+  ['SB12', 'SB12', 'SB12'],
+  ['SB13', 'SB13', 'SB13'],
+  ['SB14', 'SB14', 'SB14'],
+]);
+
+/** Startklasse im Para-Schwimmen für Lagen. */
+export type StartklasseLagen =
+  | 'ohne'
+  | 'SM1'
+  | 'SM2'
+  | 'SM3'
+  | 'SM4'
+  | 'SM5'
+  | 'SM6'
+  | 'SM7'
+  | 'SM8'
+  | 'SM9'
+  | 'SM10'
+  | 'SM11'
+  | 'SM12'
+  | 'SM13'
+  | 'SM14'
+  | `unbekannt:${string}`;
+/** Startklasse im Para-Schwimmen für Lagen. */
+export const StartklasseLagen: CodeTable<StartklasseLagen> = codeTable([
+  ['AB', 'ohne', 'ohne Startklasse'],
+  ['SM1', 'SM1', 'SM1'],
+  ['SM2', 'SM2', 'SM2'],
+  ['SM3', 'SM3', 'SM3'],
+  ['SM4', 'SM4', 'SM4'],
+  ['SM5', 'SM5', 'SM5'],
+  ['SM6', 'SM6', 'SM6'],
+  ['SM7', 'SM7', 'SM7'],
+  ['SM8', 'SM8', 'SM8'],
+  ['SM9', 'SM9', 'SM9'],
+  ['SM10', 'SM10', 'SM10'],
+  ['SM11', 'SM11', 'SM11'],
+  ['SM12', 'SM12', 'SM12'],
+  ['SM13', 'SM13', 'SM13'],
+  ['SM14', 'SM14', 'SM14'],
+]);

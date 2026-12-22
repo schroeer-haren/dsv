@@ -14,7 +14,7 @@ pub use code::DiagnosticCode;
 pub use error::{ReadError, WriteError};
 pub use loss::Loss;
 pub(crate) use place::Place;
-pub(crate) use report::{Direction, Finding, ModelField, Report};
+pub(crate) use report::{Direction, Finding, Report};
 
 /// Wie schwer ein Befund wiegt.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
