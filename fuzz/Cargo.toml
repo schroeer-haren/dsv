@@ -9,8 +9,9 @@ cargo-fuzz = true
 
 [dependencies]
 arbitrary = "1.5"
-dsv = { path = "../crates/dsv", package = "dsv-schwimmen" }
+dsv = { path = "../crates/dsv", package = "dsv-schwimmen", features = ["serde"] }
 libfuzzer-sys = "0.4.13"
+serde_json = "1.0.157"
 
 [[bin]]
 name = "document"

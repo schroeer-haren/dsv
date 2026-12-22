@@ -14,10 +14,11 @@ use dsv::ergebnisliste::{
 use dsv::{
     Altersklasse, Ausrichter, Ausuebung, Bahnlaenge, Bestenliste, Datum, Enm, Ergebnisliste,
     Erzeuger, Geschlecht, Kampfrichterposition, Kontakt, Nichtwertung, Qualifikation, Strecke,
-    Technik, Uhrzeit, Veranstaltung, Version, Wertung, Wertungsklasse, Wettkampfart,
-    Zeit, Zeitmessung,
+    Technik, Uhrzeit, Veranstaltung, Version, Wertung, Wertungsklasse, Wettkampfart, Zeit,
+    Zeitmessung,
 };
 use libfuzzer_sys::fuzz_target;
+use serde_json::Value;
 
 struct Eingabe {
     liste: Ergebnisliste,
@@ -339,6 +340,55 @@ fn ordnen(liste: &mut Ergebnisliste) {
     }
 }
 
+/// Felder, in denen die Norm für „keine Angabe“ eine Null vorschreibt.
+const NULL_HEISST_NICHTS: [&str; 5] = ["dsvId", "kennzahl", "landesverband", "platz", "endzeit"];
+
+/// Das Modell als JSON, ohne Unterschiede, die nichts bedeuten: Leerraum um einen Text, ein
+/// leerer Text statt keinem und die Null, die in der Datei für „keine Angabe“ steht.
+fn bedeutung(liste: &mut Ergebnisliste) -> Value {
+    ordnen(liste);
+    let mut json = serde_json::to_value(&*liste).unwrap();
+    vereinfachen(&mut json);
+    json
+}
+
+fn vereinfachen(json: &mut Value) {
+    let leer = |value: &Value| value.is_null() || value.as_str() == Some("");
+    match json {
+        Value::String(text) => {
+            *text = text.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}').to_owned();
+        }
+        Value::Array(items) => {
+            items.iter_mut().for_each(vereinfachen);
+            items.retain(|item| !leer(item));
+        }
+        Value::Object(fields) => {
+            fields.values_mut().for_each(vereinfachen);
+            fields.retain(|name, value| {
+                let nichts = NULL_HEISST_NICHTS.contains(&name.as_str()) && *value == 0;
+                !leer(value) && !nichts
+            });
+        }
+        Value::Null | Value::Bool(_) | Value::Number(_) => {}
+    }
+}
+
+/// Der erste Unterschied; zwei ganze Modelle liest niemand.
+fn unterschied(pfad: &str, a: &Value, b: &Value) -> Option<String> {
+    match (a, b) {
+        (Value::Object(x), Value::Object(y)) => x.keys().chain(y.keys()).find_map(|key| {
+            let pfad = format!("{pfad}.{key}");
+            unterschied(&pfad, x.get(key).unwrap_or(&Value::Null), y.get(key).unwrap_or(&Value::Null))
+        }),
+        (Value::Array(x), Value::Array(y)) if x.len() == y.len() => x
+            .iter()
+            .zip(y)
+            .enumerate()
+            .find_map(|(index, (x, y))| unterschied(&format!("{pfad}[{index}]"), x, y)),
+        _ => (a != b).then(|| format!("{pfad}: geschrieben {a}, gelesen {b}")),
+    }
+}
+
 fuzz_target!(|eingabe: Eingabe| {
     let Eingabe { mut liste, version } = eingabe;
     let Ok(datei) = dsv::write(&liste, version) else {
@@ -349,7 +399,7 @@ fuzz_target!(|eingabe: Eingabe| {
     assert!(gelesen.is_complete(), "{:?}\n{}", gelesen.liste.losses, datei.text());
 
     let mut wieder = gelesen.liste;
-    ordnen(&mut liste);
-    ordnen(&mut wieder);
-    assert_eq!(wieder, liste, "{}", datei.text());
+    if let Some(unterschied) = unterschied("", &bedeutung(&mut liste), &bedeutung(&mut wieder)) {
+        panic!("{unterschied}\n{}", datei.text());
+    }
 });
