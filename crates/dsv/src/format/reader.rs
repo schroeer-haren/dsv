@@ -255,7 +255,7 @@ impl<'a> ReadCells<'a> for CellReader<'a, '_> {
             return Cell::Empty;
         }
 
-        let value = T::decode(raw, version);
+        let value = T::decode(def.spelling(raw), version);
         let listenart = self.report.listenart;
         let problem = check_cell(def, raw, version, listenart, true);
         let in_range = def.range.is_none() || problem.is_none();

@@ -14,6 +14,7 @@
 /// - `default("N")`: Unterlassungswert, wenn das Feld leer ist
 /// - `range(0..=99)`: zulässiger Zahlenbereich
 /// - `since(Dsv8)`: Feld gibt es erst ab dieser Version
+/// - `any_case`: Codes gelten beim Lesen auch in anderer Groß- und Kleinschreibung
 macro_rules! elements {
     ($(
         $(#[doc = $element_doc:literal])+

@@ -38,7 +38,8 @@ fn check_cell(
     if def.codes.is_empty() {
         return None;
     }
-    let mut matching = def.codes.iter().filter(|allowed| allowed.code == raw).peekable();
+    let code = def.spelling(raw);
+    let mut matching = def.codes.iter().filter(|allowed| allowed.code == code).peekable();
     if matching.peek().is_none() {
         let mut known: Vec<_> = def
             .codes
@@ -53,12 +54,12 @@ fn check_cell(
     match matching.find(|allowed| allowed.applies(version, listenart)) {
         None => problem(Code::NotInVersion, None, String::new()),
         Some(allowed) => match allowed.note {
-            Note::Regular => None,
+            Note::Regular if code == raw => None,
             Note::Gap => problem(Code::UnknownCode, Some(Severity::Info), String::new()),
-            Note::Tolerated if reading => {
+            Note::Regular | Note::Tolerated if reading => {
                 problem(Code::UnknownCode, Some(Severity::Warning), String::new())
             }
-            Note::Tolerated => problem(Code::UnknownCode, None, String::new()),
+            Note::Regular | Note::Tolerated => problem(Code::UnknownCode, None, String::new()),
         },
     }
 }

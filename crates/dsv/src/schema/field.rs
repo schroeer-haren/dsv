@@ -119,6 +119,8 @@ pub(crate) struct FieldDef {
     pub(crate) range: Option<(u32, u32)>,
     pub(crate) since: Option<Version>,
     pub(crate) codes: &'static [Allowed],
+    /// Codes gelten beim Lesen auch in anderer Groß- und Kleinschreibung, mit Warnung.
+    any_case: bool,
 }
 
 impl FieldDef {
@@ -133,6 +135,7 @@ impl FieldDef {
             range: None,
             since: None,
             codes: T::CODES,
+            any_case: false,
         }
     }
 
@@ -157,6 +160,11 @@ impl FieldDef {
         Self { since: Some(version), ..self }
     }
 
+    #[allow(dead_code, reason = "braucht erst die Wettkampfdefinitionsliste")]
+    pub(crate) const fn any_case(self) -> Self {
+        Self { any_case: true, ..self }
+    }
+
     pub(crate) const fn only(self, codes: &'static [Allowed]) -> Self {
         Self { codes, ..self }
     }
@@ -167,6 +175,15 @@ impl FieldDef {
         self.none.is_some_and(|none| {
             raw == none || (none == "0" && !raw.is_empty() && raw.bytes().all(|b| b == b'0'))
         })
+    }
+
+    /// Die Schreibweise der Norm, falls das Feld auch andere annimmt; sonst der Text selbst.
+    pub(crate) fn spelling<'a>(&self, raw: &'a str) -> &'a str {
+        if !self.any_case {
+            return raw;
+        }
+        let known = self.codes.iter().find(|allowed| allowed.code.eq_ignore_ascii_case(raw));
+        known.map_or(raw, |allowed| allowed.code)
     }
 
     /// Ob es das Feld in dieser Version gibt.
