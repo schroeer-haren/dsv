@@ -5,9 +5,10 @@ import * as v1 from 'dsv-1';
 
 const real = '../test/fixtures/real/';
 const files = [
-  'gh-dsvparser-sdm26.dsv7',
-  'b-shsv-2024-09-29_FSK_Foerdepokal-Pr.dsv7',
-  'b-shsv-2025-06-28_KSV_Kiel_Sommerwettkampf-Pr.dsv7',
+  ['Wettkampfergebnisliste', 'gh-dsvparser-sdm26.dsv7'],
+  ['Wettkampfergebnisliste', 'b-shsv-2024-09-29_FSK_Foerdepokal-Pr.dsv7'],
+  ['Wettkampfergebnisliste', 'b-shsv-2025-06-28_KSV_Kiel_Sommerwettkampf-Pr.dsv7'],
+  ['Wettkampfdefinitionsliste', 'user-emsland-25kurzde.dsv7'],
 ];
 
 function median(run) {
@@ -33,23 +34,20 @@ const ratio = (kind, ms, base) => {
 };
 
 console.log(`Node.js ${process.version}, ${process.arch}\n`);
-for (const file of files) {
+for (const [art, file] of files) {
   const data = readFileSync(new URL(real + file, import.meta.url));
-  const liste = v2.read(data, { expect: 'Ergebnisliste' });
-  const alt = v1.parseWettkampfergebnisliste(data.toString('utf8')).document;
-  const base = median(() =>
-    v1.projectWettkampfergebnisliste(
-      v1.parseWettkampfergebnisliste(data.toString('utf8')).document,
-    ),
-  );
+  const liste = v2.read(data);
+  const parse = () => v1[`parse${art}`](data.toString('utf8')).document;
+  const alt = parse();
+  const base = median(() => v1[`project${art}`](parse()));
   const read2 = median(() => v2.read(data));
   console.log(
-    `### ${(data.length / 1024).toFixed(0)} KB, ${liste.liste.personen.length} Personen\n\n| Weg | ms | gegen 1.2.0 |\n|---|---|---|`,
+    `### ${(data.length / 1024).toFixed(0)} KB, ${art}\n\n| Weg | ms | gegen 1.2.0 |\n|---|---|---|`,
   );
   console.log(`| 1.2.0: lesen und projizieren | ${base.toFixed(1)} | |`);
   console.log(`| 2.0: read() | ${read2.toFixed(1)} | ${ratio('read', read2, base)} |`);
   try {
-    const write1 = median(() => v1.writeWettkampfergebnisliste(alt.records));
+    const write1 = median(() => v1[`write${art}`](alt.records));
     const write2 = median(() => v2.write(liste.liste, { version: liste.version }));
     console.log(
       `| 1.2.0: schreiben | ${write1.toFixed(1)} | |\n| 2.0: write() | ${write2.toFixed(1)} | ${ratio('write', write2, write1)} |`,
