@@ -1,5 +1,5 @@
 import { createDiagnostic } from '../diagnostics/create.js';
-import type { Diagnostic } from '../diagnostics/types.js';
+import type { Diagnostic, DiagnosticCode } from '../diagnostics/types.js';
 import type { TypedRecord } from '../parse/parse-typed-list.js';
 import type {
   MeldungHandicapV8,
@@ -31,13 +31,17 @@ export interface MeldungAbschnittInput {
 
 export interface MeldungWettkampfInput {
   readonly nummer: number;
-  readonly art: MeldungWettkampfV8['wettkampfart'];
+  /**
+   * `V` für Vorlauf oder `E` für Entscheidung. Andere Arten kennt die Meldeliste
+   * nicht; ein Finale gehört nicht in die Meldung.
+   */
+  readonly art: Extract<MeldungWettkampfV8['wettkampfart'], 'V' | 'E'>;
   readonly abschnittsnr: number;
   /**
-   * `1` bei Einzelwettkämpfen, bei Staffeln die Zahl der Teilnehmenden. Ohne
-   * Angabe lässt sich nicht prüfen, ob Einzel- und Staffelstarts passen.
+   * `1` bei Einzelwettkämpfen, bei Staffeln die Zahl der Teilnehmenden. Pflicht,
+   * weil ein leeres Feld in der Datei „Einzelwettkampf" bedeutet.
    */
-  readonly anzahlStarter?: number;
+  readonly anzahlStarter: number;
   readonly einzelstrecke: number;
   readonly technik: MeldungWettkampfV8['technik'];
   readonly ausuebung: MeldungWettkampfV8['ausuebung'];
@@ -361,9 +365,6 @@ export interface BuildOptions {
   readonly eol?: '\r\n' | '\n';
 }
 
-const jaNein = (value: boolean | undefined): string =>
-  value === undefined ? '' : value ? 'J' : 'N';
-
 /** Eine Zahl als Feldwert; Fehlendes ergibt ein leeres Feld. */
 const zahl = (value: number | string | null | undefined): string => String(value ?? '');
 
@@ -422,6 +423,31 @@ export function buildVereinsmeldeliste(
       ? ''
       : encode(`${path}.meldezeit`, start.meldezeit, encodeZeit);
 
+  /** Merkt sich einen Wert, der gar nicht erst in die Datei gelangen soll. */
+  function reject(
+    code: DiagnosticCode,
+    message: string,
+    data: Readonly<Record<string, unknown>> & { readonly path: string },
+  ): void {
+    failures.push(createDiagnostic(code, 'error', message, { line: records.length + 1, data }));
+  }
+
+  /**
+   * Nur `true` und `false`, nicht was JavaScript für wahr hält: Der Objektgraph
+   * liefert `'N'`, und als Text wäre das ein Ja.
+   */
+  function jaNein(path: string, element: string, field: string, value: unknown): string {
+    if (value === undefined) return '';
+    if (typeof value === 'boolean') return value ? 'J' : 'N';
+    reject('invalid-value', `${element}.${field} must be true or false`, {
+      element,
+      field,
+      value,
+      path: `${path}.${field}`,
+    });
+    return '';
+  }
+
   add('FORMAT', '', { listart: 'Vereinsmeldeliste', version: String(options.version) });
 
   const { erzeuger, veranstaltung, verein, ansprechpartner } = meldung;
@@ -443,12 +469,43 @@ export function buildVereinsmeldeliste(
       abschnittsnr: zahl(abschnitt.nummer),
       abschnittsdatum: encode(`${path}.datum`, abschnitt.datum, encodeDatum),
       anfangszeit: encode(`${path}.anfangszeit`, abschnitt.anfangszeit, encodeUhrzeit),
-      relativeAngabe: jaNein(abschnitt.relativeAngabe),
+      relativeAngabe: jaNein(path, 'ABSCHNITT', 'relativeAngabe', abschnitt.relativeAngabe),
     });
   }
 
   for (const [i, wettkampf] of meldung.wettkaempfe.entries()) {
-    add('WETTKAMPF', `wettkaempfe[${String(i)}]`, {
+    const path = `wettkaempfe[${String(i)}]`;
+    // Über `unknown`: Wer die Wettkämpfe aus einer Ausschreibung übernimmt, hat
+    // dort Zeichenketten und Finals.
+    const art: unknown = wettkampf.art;
+    if (typeof art === 'string' && art.trim() !== '' && art !== 'V' && art !== 'E') {
+      reject(
+        'invalid-enum-value',
+        `WETTKAMPF ${zahl(wettkampf.nummer)} has type ${art}; an entry list holds only V and E`,
+        { element: 'WETTKAMPF', field: 'wettkampfart', value: art, path: `${path}.art` },
+      );
+    }
+    const anzahlStarter: unknown = wettkampf.anzahlStarter;
+    if (anzahlStarter === undefined || anzahlStarter === null) {
+      reject(
+        'missing-required-field',
+        `WETTKAMPF ${zahl(wettkampf.nummer)} needs anzahlStarter: 1, or the size of the relay`,
+        { element: 'WETTKAMPF', field: 'anzahlStarter', path: `${path}.anzahlStarter` },
+      );
+    } else if (!Number.isInteger(anzahlStarter) || Number(anzahlStarter) < 1) {
+      reject(
+        'invalid-value',
+        `WETTKAMPF ${zahl(wettkampf.nummer)}: anzahlStarter must be an integer of at least 1`,
+        {
+          element: 'WETTKAMPF',
+          field: 'anzahlStarter',
+          value: anzahlStarter,
+          path: `${path}.anzahlStarter`,
+        },
+      );
+    }
+
+    add('WETTKAMPF', path, {
       wettkampfnr: zahl(wettkampf.nummer),
       wettkampfart: wettkampf.art,
       abschnittsnr: zahl(wettkampf.abschnittsnr),
@@ -467,7 +524,7 @@ export function buildVereinsmeldeliste(
     vereinskennzahl: zahl(verein.kennzahl),
     landesschwimmverband: zahl(verein.landesschwimmverband),
     nationenkuerzel: verein.nationenkuerzel,
-    lastschrift: jaNein(verein.lastschrift),
+    lastschrift: jaNein('verein', 'VEREIN', 'lastschrift', verein.lastschrift),
   });
   add('ANSPRECHPARTNER', 'ansprechpartner', {
     name: ansprechpartner.name,
@@ -511,13 +568,11 @@ export function buildVereinsmeldeliste(
     const veranstaltungsId = zahl(person.veranstaltungsId);
     const nationalitaeten = person.nationalitaeten ?? [];
     if (nationalitaeten.length > 3) {
-      failures.push({
-        code: 'invalid-value',
-        severity: 'error',
-        message: `A person has at most three nationalities, found ${String(nationalitaeten.length)}`,
-        line: records.length + 1,
-        data: { element: 'PNMELDUNG', value: nationalitaeten, path: `${path}.nationalitaeten` },
-      });
+      reject(
+        'invalid-value',
+        `A person has at most three nationalities, found ${String(nationalitaeten.length)}`,
+        { element: 'PNMELDUNG', value: nationalitaeten, path: `${path}.nationalitaeten` },
+      );
     }
 
     add('PNMELDUNG', path, {

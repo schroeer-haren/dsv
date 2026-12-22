@@ -155,6 +155,8 @@ const WARNUNG_IN_EIGENER_AUSGABE_ERLAUBT: Record<DiagnosticCode, Schreiberlaubni
   'unexpected-field-count': 'never',
   'unknown-element': 'never',
   'unknown-field': 'never',
+  'element-after-comment': 'never',
+  'malformed-comment': 'never',
   'missing-required-field': 'preexisting-defect',
   'invalid-value': 'always',
   'invalid-enum-value': 'preexisting-defect-when-tolerated',

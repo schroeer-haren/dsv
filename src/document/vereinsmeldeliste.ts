@@ -25,7 +25,10 @@ import { decodeZeit } from '../values/zeit.js';
  *
  * - Genau ein Wettkampf mit dieser Nummer: Er wird zugeordnet, und die
  *   aufgelöste Art steht als `wettkampfart` am Start.
- * - Mehrere Wettkämpfe mit dieser Nummer: `ambiguous-reference`. Wie überall im
+ * - Gemeldet wird nur zu Vorläufen und Entscheidungen (dsv8.md:1729). Führt eine
+ *   Nummer mehrere Wettkämpfe und genau einer davon ist ein `V` oder `E`, ist er
+ *   gemeint — ein Vorlauf also vor seinem Finale.
+ * - Bleiben mehrere Wettkämpfe mit dieser Nummer: `ambiguous-reference`. Wie überall im
  *   Projekt gewinnt der erste — der Start geht nicht verloren, aber die
  *   Zuordnung ist ausdrücklich als unsicher gemeldet.
  * - Kein Wettkampf mit dieser Nummer: `dangling-reference`. Der Start bleibt
@@ -189,6 +192,7 @@ export interface MeldungWettkampf {
   readonly nummer: number;
   readonly art: string;
   readonly abschnittsnr: number;
+  /** Ohne Angabe in der Datei `1`: Ein leeres Feld heisst Einzelwettkampf. */
   readonly anzahlStarter: string;
   readonly einzelstrecke: number;
   readonly technik: string;
@@ -428,7 +432,7 @@ export function projectVereinsmeldeliste(liste: Vereinsmeldeliste): MeldungProje
       nummer,
       art,
       abschnittsnr,
-      anzahlStarter: value(record, 'anzahlStarter'),
+      anzahlStarter: value(record, 'anzahlStarter') || '1',
       einzelstrecke: number(record, 'einzelstrecke'),
       technik: value(record, 'technik'),
       ausuebung: value(record, 'ausuebung'),
@@ -505,7 +509,9 @@ export function projectVereinsmeldeliste(liste: Vereinsmeldeliste): MeldungProje
    * `undefined`, wenn es keinen mit dieser Nummer gibt.
    */
   function findeWettkampf(record: TypedRecord, nummer: number): WettkampfBuilder | undefined {
-    const treffer = buildersByNummer.get(nummer) ?? [];
+    const alle = buildersByNummer.get(nummer) ?? [];
+    const meldbar = alle.filter(({ wettkampf }) => /^[VE]$/.test(wettkampf.art));
+    const treffer = meldbar.length > 0 ? meldbar : alle;
     const erster = treffer[0];
 
     if (erster === undefined) {
