@@ -27,6 +27,21 @@ export {
 } from './write/write-wettkampfdefinitionsliste.js';
 export { writeWettkampfergebnisliste } from './write/write-wettkampfergebnisliste.js';
 export { writeVereinsmeldeliste } from './write/write-vereinsmeldeliste.js';
+export { buildVereinsmeldeliste } from './write/build-vereinsmeldeliste.js';
+export type {
+  BuildOptions,
+  MeldungAbschnittInput,
+  MeldungAnsprechpartnerInput,
+  MeldungKampfrichterInput,
+  MeldungPersonInput,
+  MeldungStaffelInput,
+  MeldungStaffelStartInput,
+  MeldungStartInput,
+  MeldungTrainerInput,
+  MeldungVereinInput,
+  MeldungWettkampfInput,
+  VereinsmeldungInput,
+} from './write/build-vereinsmeldeliste.js';
 export { writeVereinsergebnisliste } from './write/write-vereinsergebnisliste.js';
 
 /**
@@ -157,6 +172,8 @@ export type {
  * auch für Zeiten unter einer Stunde. Nachgebaut wird sie erfahrungsgemäss
  * knapp daneben, deshalb sind die Codecs Teil der Oberfläche.
  */
+export { buildDsvFileName } from './values/file-name.js';
+export type { DsvFileNameOptions } from './values/file-name.js';
 export type { Datum } from './values/datum.js';
 export { decodeDatum, encodeDatum } from './values/datum.js';
 export { decodeZeit, encodeZeit, isZeroZeit } from './values/zeit.js';
