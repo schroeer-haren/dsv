@@ -8,6 +8,9 @@ import type { Diagnostic } from './errors.js';
  * Alle Fundstellen stehen auf einmal in `diagnostics`.
  */
 export function stringify(value: unknown): string {
+  if (value === undefined || value === null) {
+    throw new DsvError('invalid-input', `input: ${String(value)} is not allowed here`);
+  }
   const problems: Diagnostic[] = [];
   inspect(value, '', [], problems);
   const [first] = problems;

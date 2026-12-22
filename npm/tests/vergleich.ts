@@ -64,7 +64,10 @@ function rowsOf2(text: string): Row[] {
   const elements = new Map(document.elements().map((element) => [element.line, element]));
   return document.lines().map(({ number, kind, ...line }) => {
     const element = elements.get(number);
-    if (element === undefined) return { kind, ...line };
+    // 1.2.0 unterscheidet unklare Kommentare nur im Befund, den ein eigener Test vergleicht.
+    if (element === undefined) {
+      return { kind: kind === 'malformed-comment' ? 'comment' : kind, ...line };
+    }
     const { name, fields, comment, leadingComment } = element;
     return { kind, ...line, element: name, fields, comment, leadingComment };
   });

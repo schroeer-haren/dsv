@@ -27,8 +27,8 @@ export function codeTable<T extends string>(
 ): CodeTable<T> {
   const byValue = new Map(rows.map((row) => [row[1], row]));
   const unknown = (value: string): string => {
-    if (value.startsWith(UNKNOWN)) return value.slice(UNKNOWN.length);
-    throw new DsvError('invalid-input', `"${value}" is not a known value`);
+    if (typeof value === 'string' && value.startsWith(UNKNOWN)) return value.slice(UNKNOWN.length);
+    throw new DsvError('invalid-input', `"${String(value)}" is not a known value`);
   };
 
   return {

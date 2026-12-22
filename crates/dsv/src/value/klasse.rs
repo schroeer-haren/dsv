@@ -220,7 +220,8 @@ impl Wertungsklasse {
 
 /// Zum Anzeigen: `offen`, `Jahrgang 2012–2013`, `Jahrgang 2012 und jünger`, `AK 25`.
 ///
-/// Vertauschte Jahrgänge erscheinen in der üblichen Reihenfolge.
+/// Vertauschte Jahrgänge erscheinen in der üblichen Reihenfolge. Der Wortlaut ist nicht
+/// zugesichert und lässt sich nicht wieder lesen.
 impl fmt::Display for Wertungsklasse {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         fn range<T: fmt::Display + PartialEq>(

@@ -94,7 +94,8 @@ impl Document {
             ending: line.ending,
             kind: match lexer::lex(line.text) {
                 lexer::Lexed::Blank => LineKind::Blank,
-                lexer::Lexed::Comment { .. } => LineKind::Comment,
+                lexer::Lexed::Comment { malformed: false, .. } => LineKind::Comment,
+                lexer::Lexed::Comment { malformed: true, .. } => LineKind::MalformedComment,
                 lexer::Lexed::Element(raw) => {
                     LineKind::Element(Element { line: line.number, raw, schema })
                 }
@@ -106,7 +107,7 @@ impl Document {
     pub fn elements(&self) -> impl Iterator<Item = Element<'_>> {
         self.lines().filter_map(|line| match line.kind {
             LineKind::Element(element) => Some(element),
-            LineKind::Comment | LineKind::Blank => None,
+            LineKind::Comment | LineKind::MalformedComment | LineKind::Blank => None,
         })
     }
 
@@ -162,12 +163,15 @@ pub struct Line<'a> {
 
 /// Was in einer Zeile steht.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum LineKind<'a> {
     /// Ein Element der Norm.
     Element(Element<'a>),
-    /// Nur Kommentare, auch eine auskommentierte oder nicht sicher deutbare Zeile, die mit
-    /// `(*` beginnt.
+    /// Nur Kommentare, auch eine auskommentierte Zeile.
     Comment,
+    /// Die Zeile beginnt mit `(*`, aber der Kommentar ist nicht geschlossen, oder dahinter
+    /// steht etwas, das nicht sicher ein Element ist. Beim Lesen zählt sie nicht.
+    MalformedComment,
     /// Nichts oder nur Leerzeichen.
     Blank,
 }

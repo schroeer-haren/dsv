@@ -136,6 +136,20 @@ impl Document {
     /// Feld, entstehen dazwischen leere Felder. Und fehlt ihr das Semikolon am Ende, kommt es
     /// nötigenfalls hinzu. Wird ein Feld mehrmals genannt, gilt die letzte Änderung.
     ///
+    /// Welche Felder es gibt, richtet sich nach `FORMAT` **vor** dem Aufruf. Wer die Version
+    /// umstellt und dann ein Feld der neuen Version setzen will, braucht zwei Aufrufe:
+    ///
+    /// ```
+    /// use dsv::Document;
+    ///
+    /// let mut document =
+    ///     Document::parse("FORMAT:Vereinsmeldeliste;7;\nTRAINER:1;Meier, Anna;\n")?;
+    /// document.set_field(1, "version", "8")?;
+    /// document.set_field(2, "geschlecht", "W")?;
+    /// assert!(document.as_str().ends_with("TRAINER:1;Meier, Anna;W;\n"));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    ///
     /// # Errors
     ///
     /// Wenn in einer Zeile kein Element steht, das Feld unbekannt ist oder der neue Inhalt

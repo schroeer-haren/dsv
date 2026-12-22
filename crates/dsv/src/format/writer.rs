@@ -137,6 +137,9 @@ impl WriteCells for CellWriter<'_> {
         } else if value.is_empty() {
             if def.required {
                 self.report.push(self.finding(DiagnosticCode::MissingRequiredField, def.name));
+            } else if matches!(cell, Cell::Value(_)) && !T::CODES.is_empty() {
+                // `Unbekannt("")`: Aus „nicht gewertet, Grund unbekannt“ würde „gewertet“.
+                self.report.push(self.finding(DiagnosticCode::UnknownCode, def.name).value(""));
             }
         } else if let Cell::Value(content) = cell
             && let Some(code) = T::conflict(content, version)

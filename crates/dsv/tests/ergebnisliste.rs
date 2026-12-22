@@ -228,6 +228,17 @@ fn leeres_pflichtfeld_wird_kein_unterlassungswert() {
     assert!(gelesen.is_complete());
 }
 
+/// Ein leerer unbekannter Grund stünde als leeres Feld da, und das heißt „gewertet“.
+#[test]
+fn leerer_code_wird_nicht_zu_keiner_angabe() {
+    let mut liste = read(VEREIN).liste;
+    let start = &mut liste.personen[0].starts[0];
+    start.nichtwertung = Some(dsv::Nichtwertung::from_code("", Version::Dsv8));
+    let errors = write_errors(&liste);
+    let path = "personen[0].starts[0].nichtwertung".to_owned();
+    assert!(errors.contains(&(DiagnosticCode::UnknownCode, path)), "{errors:?}");
+}
+
 /// Eine Klasse, die in der Datei etwas anderes hieße, wird abgelehnt statt umgedeutet.
 #[test]
 fn klasse_mit_eigener_bedeutung_in_der_datei() {
