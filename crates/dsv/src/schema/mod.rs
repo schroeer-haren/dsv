@@ -12,9 +12,14 @@ mod common;
 pub(crate) mod ergebnisliste;
 mod field;
 mod list;
+#[allow(dead_code, reason = "die Zeilentypen benutzt erst das Modell aus Paket P5")]
+pub(crate) mod vereinsmeldeliste;
+#[allow(dead_code, reason = "die Zeilentypen benutzt erst das Modell aus Paket P6")]
+pub(crate) mod wettkampfdefinitionsliste;
 
+pub use field::Note;
 pub(crate) use field::{
-    Allowed, Cell, FieldDef, FieldType, JaNein, JgAk, Kennzahl, Note, Text, Vorzeichen,
+    Allowed, Cell, FieldDef, FieldType, JaNein, JgAk, Kennzahl, Text, Vorzeichen,
 };
 pub(crate) use list::{ElementDef, ListDef, Occurrence, ReadCells, Row, WriteCells, list_def};
 pub use list::{Listenart, Version};

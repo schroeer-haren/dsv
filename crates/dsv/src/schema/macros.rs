@@ -40,15 +40,20 @@ macro_rules! elements {
             impl<'a> Row<'a> for $row<'a> {
                 const DEF: &'static ElementDef = &ElementDef {
                     name: $element,
+                    #[cfg(feature = "tooling")]
                     doc: concat!($($element_doc),+),
+                    #[cfg(feature = "tooling")]
                     spec: $spec,
-                    fields: &[$(
-                        FieldDef::new::<$ty>($name, concat!($($field_doc),+))
+                    fields: &[$({
+                        let field = FieldDef::new::<$ty>($name);
+                        #[cfg(feature = "tooling")]
+                        let field = field.doc(concat!($($field_doc),+));
+                        field
                             $(.only(const { &[
                                 $(Allowed::new($ty::code(&$ty::$code)) $(.$rule($($value)*))*),+
                             ] }))?
                             $(.$option($($($argument)*)?))*
-                    ),+],
+                    }),+],
                 };
 
                 fn read<C: ReadCells<'a>>(cells: &mut C) -> Self {
@@ -163,6 +168,8 @@ macro_rules! codes {
                 $(Allowed::new($code)$(.since($since))?,)+
                 $(Allowed::new($alias).tolerated(),)*
             ];
+            #[cfg(feature = "tooling")]
+            const CODE_TYPE: Option<&'static str> = Some(stringify!($name));
             type Value<'a> = Self;
 
             fn decode(raw: &str, version: Version) -> Option<Self> {

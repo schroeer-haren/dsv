@@ -19,7 +19,7 @@ use crate::value::Zeit;
 
 elements! {
     /// Ein Einsatz im Kampfgericht.
-    "KAMPFGERICHT" as KampfgerichtRow, spec "S. 40" {
+    "KAMPFGERICHT" as KampfgerichtRow, spec "S. 27, 40" {
         /// Nummer des Abschnitts.
         abschnittsnr: "abschnittsnr" => u8, required, range(0..=99);
         /// Funktion im Kampfgericht.
@@ -30,7 +30,7 @@ elements! {
         verein_des_kampfrichters: "vereinDesKampfrichters" => Text, required;
     }
     /// Ein teilnehmender Verein.
-    "VEREIN" as VereinRow, spec "S. 43" {
+    "VEREIN" as VereinRow, spec "S. 30, 43" {
         /// Name des Vereins.
         vereinsbezeichnung: "vereinsbezeichnung" => Text, required;
         /// Vierstellige Vereinskennzahl; 0 bei nicht dem DSV angehörenden Vereinen.
@@ -82,7 +82,7 @@ elements! {
         nationalitaet_3: "nationalitaet3" => Text;
     }
     /// Zwischenzeit eines Einzelstarts.
-    "PNZWISCHENZEIT" as PnzwischenzeitRow, spec "S. 46" {
+    "PNZWISCHENZEIT" as PnzwischenzeitRow, spec "S. 33, 46" {
         /// Kennung der Person, definiert in PNERGEBNIS.
         veranstaltungs_id: "veranstaltungsId" => u32, required;
         /// Nummer des Wettkampfes.
@@ -95,14 +95,14 @@ elements! {
         zwischenzeit: "zwischenzeit" => Zeit, required;
     }
     /// Reaktionszeit eines Einzelstarts.
-    "PNREAKTION" as PnreaktionRow, spec "S. 46" {
+    "PNREAKTION" as PnreaktionRow, spec "S. 33, 46" {
         /// Kennung der Person, definiert in PNERGEBNIS.
         veranstaltungs_id: "veranstaltungsId" => u32, required;
         /// Nummer des Wettkampfes.
         wettkampfnr: "wettkampfnr" => u16, required, range(0..=999);
         /// Art des Wettkampfes.
         wettkampfart: "wettkampfart" => Wettkampfart, required;
-        /// Vorzeichen der Reaktionszeit.
+        /// `-` vor dem Startsignal, `+` danach.
         art: "art" => Vorzeichen, default("+");
         /// Gemessene Reaktionszeit.
         reaktionszeit: "reaktionszeit" => Zeit, required;
@@ -137,7 +137,7 @@ elements! {
         erhoehtes_nachtraegliches_meldegeld: "erhoehtesNachtraeglichesMeldegeld" => Enm;
     }
     /// Ein Mitglied einer Staffel.
-    "STAFFELPERSON" as StaffelpersonRow, spec "S. 48" {
+    "STAFFELPERSON" as StaffelpersonRow, spec "S. 35, 48" {
         /// Kennung der Staffel, definiert in STERGEBNIS.
         veranstaltungs_id_staffel: "veranstaltungsIdStaffel" => u32, required;
         /// Nummer des Wettkampfes.
@@ -164,7 +164,7 @@ elements! {
         nationalitaet_3: "nationalitaet3" => Text;
     }
     /// Zwischenzeit einer Staffel.
-    "STZWISCHENZEIT" as StzwischenzeitRow, spec "S. 49" {
+    "STZWISCHENZEIT" as StzwischenzeitRow, spec "S. 36, 49" {
         /// Kennung der Staffel.
         veranstaltungs_id_staffel: "veranstaltungsIdStaffel" => u32, required;
         /// Nummer des Wettkampfes.
@@ -179,7 +179,7 @@ elements! {
         zwischenzeit: "zwischenzeit" => Zeit, required;
     }
     /// Ablösezeit in einer Staffel.
-    "STABLOESE" as StabloeseRow, spec "S. 49" {
+    "STABLOESE" as StabloeseRow, spec "S. 37, 49" {
         /// Kennung der Staffel.
         veranstaltungs_id_staffel: "veranstaltungsIdStaffel" => u32, required;
         /// Nummer des Wettkampfes.
@@ -188,7 +188,7 @@ elements! {
         wettkampfart: "wettkampfart" => Wettkampfart, required;
         /// Startnummer innerhalb der Staffel.
         startnummer: "startnummer" => u8, required;
-        /// Vorzeichen der Ablösezeit.
+        /// `-` für eine negative, `+` für eine positive Zeit.
         art: "art" => Vorzeichen, default("+");
         /// Gemessene Ablösezeit.
         reaktionszeit: "reaktionszeit" => Zeit, required;

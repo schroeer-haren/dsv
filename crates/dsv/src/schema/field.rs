@@ -47,6 +47,9 @@ pub(crate) trait FieldType {
     const KIND: &'static str;
     /// Zulässige Codes; leer bei Typen ohne Werteliste.
     const CODES: &'static [Allowed] = &[];
+    /// Name des Code-Typs, unter dem die Formatreferenz die Klartexte nennt.
+    #[cfg(feature = "tooling")]
+    const CODE_TYPE: Option<&'static str> = None;
     type Value<'a>;
 
     /// Liest den Wert ohne umgebende Leerzeichen; `None`, wenn er nicht lesbar ist.
@@ -62,7 +65,8 @@ pub(crate) trait FieldType {
 
 /// Besonderheit eines Codes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Note {
+pub enum Note {
+    /// Steht so in der Norm.
     Regular,
     /// Kommt in echten Dateien vor, steht aber nicht in der Norm: lesen ja, schreiben nein.
     Tolerated,
@@ -110,8 +114,11 @@ impl Allowed {
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct FieldDef {
     pub(crate) name: &'static str,
-    #[allow(dead_code, reason = "für die Formatreferenz aus Paket P2")]
+    /// Nur für die Formatreferenz; die Texte kämen sonst mit in jede Binärdatei.
+    #[cfg(feature = "tooling")]
     pub(crate) doc: &'static str,
+    #[cfg(feature = "tooling")]
+    pub(crate) code_type: Option<&'static str>,
     pub(crate) kind: &'static str,
     pub(crate) required: bool,
     pub(crate) none: Option<&'static str>,
@@ -120,14 +127,17 @@ pub(crate) struct FieldDef {
     pub(crate) since: Option<Version>,
     pub(crate) codes: &'static [Allowed],
     /// Codes gelten beim Lesen auch in anderer Groß- und Kleinschreibung, mit Warnung.
-    any_case: bool,
+    pub(crate) any_case: bool,
 }
 
 impl FieldDef {
-    pub(crate) const fn new<T: FieldType>(name: &'static str, doc: &'static str) -> Self {
+    pub(crate) const fn new<T: FieldType>(name: &'static str) -> Self {
         Self {
             name,
-            doc,
+            #[cfg(feature = "tooling")]
+            doc: "",
+            #[cfg(feature = "tooling")]
+            code_type: T::CODE_TYPE,
             kind: T::KIND,
             required: false,
             none: None,
@@ -137,6 +147,11 @@ impl FieldDef {
             codes: T::CODES,
             any_case: false,
         }
+    }
+
+    #[cfg(feature = "tooling")]
+    pub(crate) const fn doc(self, doc: &'static str) -> Self {
+        Self { doc, ..self }
     }
 
     pub(crate) const fn required(self) -> Self {
@@ -155,12 +170,10 @@ impl FieldDef {
         Self { range: Some((*range.start(), *range.end())), ..self }
     }
 
-    #[allow(dead_code, reason = "die Felder ab DSV8 kommen mit Paket P2")]
     pub(crate) const fn since(self, version: Version) -> Self {
         Self { since: Some(version), ..self }
     }
 
-    #[allow(dead_code, reason = "braucht erst die Wettkampfdefinitionsliste")]
     pub(crate) const fn any_case(self) -> Self {
         Self { any_case: true, ..self }
     }

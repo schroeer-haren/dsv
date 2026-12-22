@@ -55,8 +55,9 @@ pub use model::{
     WettkampfKey, ergebnisliste,
 };
 pub use schema::codes::{
-    Ausuebung, Bahnlaenge, Bestenliste, Enm, Geschlecht, Kampfrichterposition, Meldegeldtyp,
-    Nichtwertung, Technik, Wettkampfart, Zeitmessung,
+    Ausuebung, Bahnlaenge, Bestenliste, Enm, Geschlecht, Kampfrichtergruppe, Kampfrichterposition,
+    Meldegeldtyp, Nachweisbahn, Nichtwertung, Startklasse, StartklasseBrust, StartklasseLagen,
+    Technik, Wettkampfart, Zeitmessung,
 };
 pub use schema::{Listenart, Version};
 pub use value::{

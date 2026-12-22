@@ -90,10 +90,11 @@ impl fmt::Display for Listenart {
 #[derive(Debug)]
 pub(crate) struct ElementDef {
     pub(crate) name: &'static str,
-    #[allow(dead_code, reason = "für die Formatreferenz aus Paket P2")]
+    /// Nur für die Formatreferenz; die Texte kämen sonst mit in jede Binärdatei.
+    #[cfg(feature = "tooling")]
     pub(crate) doc: &'static str,
-    /// Seite in der Norm DSV8.
-    #[allow(dead_code, reason = "für die Formatreferenz aus Paket P2")]
+    /// Seiten in der Norm DSV8, eine je Listenart.
+    #[cfg(feature = "tooling")]
     pub(crate) spec: &'static str,
     pub(crate) fields: &'static [FieldDef],
 }
@@ -134,7 +135,6 @@ impl Occurrence {
     }
 
     /// Höchstens einmal.
-    #[allow(dead_code, reason = "braucht erst die Wettkampfdefinitionsliste")]
     pub(crate) const fn at_most_once<R: Row<'static>>() -> Self {
         Self { def: R::DEF, min: 0, max: Some(1), since: None }
     }
@@ -144,7 +144,6 @@ impl Occurrence {
         Self { def: R::DEF, min, max: None, since: None }
     }
 
-    #[allow(dead_code, reason = "braucht erst die Wettkampfdefinitionsliste")]
     pub(crate) const fn since(self, version: Version) -> Self {
         Self { since: Some(version), ..self }
     }
@@ -169,12 +168,15 @@ impl ListDef {
     }
 }
 
-/// Die Tabelle einer Listenart, soweit sie schon übertragen ist.
+/// Die Tabelle einer Listenart. Heute gibt es jede; `None` bleibt für künftige.
 pub(crate) fn list_def(listenart: Listenart) -> Option<&'static ListDef> {
     match listenart {
         Listenart::Wettkampfergebnisliste => Some(&super::ergebnisliste::WETTKAMPFERGEBNISLISTE),
         Listenart::Vereinsergebnisliste => Some(&super::ergebnisliste::VEREINSERGEBNISLISTE),
-        Listenart::Wettkampfdefinitionsliste | Listenart::Vereinsmeldeliste => None,
+        Listenart::Wettkampfdefinitionsliste => {
+            Some(&super::wettkampfdefinitionsliste::WETTKAMPFDEFINITIONSLISTE)
+        }
+        Listenart::Vereinsmeldeliste => Some(&super::vereinsmeldeliste::VEREINSMELDELISTE),
     }
 }
 
@@ -184,14 +186,20 @@ mod tests {
 
     use super::*;
     use crate::schema::ergebnisliste::ErgebnisRow;
+    use crate::schema::vereinsmeldeliste::MeldungRow;
+    use crate::schema::wettkampfdefinitionsliste::DefinitionRow;
 
     /// Ein Element ohne Zeilentyp in der Aufzählung würde still überlesen.
     #[test]
     fn jede_aufzaehlung_kennt_alle_elemente_ihrer_listen() {
-        let enums: [(&[Listenart], &[&str]); 1] = [(
-            &[Listenart::Wettkampfergebnisliste, Listenart::Vereinsergebnisliste],
-            ErgebnisRow::ELEMENTS,
-        )];
+        let enums: [(&[Listenart], &[&str]); 3] = [
+            (
+                &[Listenart::Wettkampfergebnisliste, Listenart::Vereinsergebnisliste],
+                ErgebnisRow::ELEMENTS,
+            ),
+            (&[Listenart::Wettkampfdefinitionsliste], DefinitionRow::ELEMENTS),
+            (&[Listenart::Vereinsmeldeliste], MeldungRow::ELEMENTS),
+        ];
         for (lists, elements) in enums {
             let expected: BTreeSet<_> = lists
                 .iter()

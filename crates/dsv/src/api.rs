@@ -202,7 +202,12 @@ pub fn read_as<L: Model>(data: impl AsRef<[u8]>) -> Result<Reading<L>, ReadError
 
     let mut report = Report::new(Direction::Read, version, listenart, format::model_field);
     let mut liste = L::read(&source, listenart, &mut report)
-        .ok_or(ReadError::WrongListenart { expected: L::NAME, found: listenart })?;
+        .ok_or(match listenart {
+            Listenart::Wettkampfdefinitionsliste | Listenart::Vereinsmeldeliste => {
+                ReadError::NotYetSupported { found: listenart }
+            }
+            _ => ReadError::WrongListenart { expected: L::NAME, found: listenart },
+        })?;
     liste.check(&mut report);
     let (diagnostics, losses) = report.finish();
     liste.set_losses(losses);

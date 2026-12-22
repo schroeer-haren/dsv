@@ -83,7 +83,12 @@ mod tests {
     use std::collections::BTreeSet;
 
     use super::*;
-    use crate::schema::list_def;
+    use crate::diagnostic::{Direction, Place, Report};
+    use crate::schema::codes::Meldegeldtyp::{self, PauschaleJeMeldung, PauschaleJeVerein};
+    use crate::schema::wettkampfdefinitionsliste::{DefinitionRow, LastschriftRow, MeldegeldRow};
+    use crate::schema::{Cell, Row, list_def};
+    use crate::value::Betrag;
+    use Version::{Dsv7, Dsv8};
 
     /// Listen ohne Modell. Wer eines ergänzt, streicht die Liste hier.
     const PENDING: [Listenart; 2] =
@@ -121,5 +126,79 @@ mod tests {
             .flat_map(|&(element, fields)| fields.iter().map(move |&field| (element, field)))
             .collect();
         assert_eq!(without, expected);
+    }
+    const LISTE: Listenart = Listenart::Wettkampfdefinitionsliste;
+
+    /// Liest eine einzelne Zeile und nennt die Befunde zu ihr.
+    fn read_row(line: &str, version: Version) -> (DefinitionRow<'_>, Vec<(Code, Severity)>) {
+        let mut report = Report::new(Direction::Read, version, LISTE, model_field);
+        let mut rows = Vec::new();
+        RowSource::new(line, LISTE).unwrap().for_each(&mut report, |source, report| {
+            rows.extend(source.read(report, |name, cells| DefinitionRow::read(name, cells)));
+        });
+        let (diagnostics, losses) = report.finish();
+        assert!(losses.is_empty(), "{losses:?}");
+        let found = diagnostics.iter().filter(|d| d.line.is_some());
+        (rows.pop().unwrap(), found.map(|d| (d.code, d.severity)).collect())
+    }
+
+    /// Schreibt eine einzelne Zeile und nennt die Fehler zu ihrem Inhalt.
+    fn write_row<'a>(row: &impl Row<'a>, version: Version) -> Vec<Code> {
+        let mut report = Report::new(Direction::Write, version, LISTE, model_field);
+        let mut writer = RowWriter::new(list_def(LISTE).unwrap(), &mut report);
+        writer.row(Place::ROOT, row);
+        writer.finish();
+        let codes = report.finish().0.into_iter().map(|d| d.code);
+        codes.filter(|code| *code != Code::MissingElement).collect()
+    }
+
+    fn meldegeld(typ: Meldegeldtyp) -> MeldegeldRow<'static> {
+        MeldegeldRow {
+            meldegeld_typ: Cell::Value(typ),
+            betrag: Cell::Value(Betrag::from_cents(500)),
+            wettkampfnr: Cell::Empty,
+        }
+    }
+
+    fn typ(row: DefinitionRow<'_>) -> Option<Meldegeldtyp> {
+        match row {
+            DefinitionRow::MeldegeldRow(row) => row.meldegeld_typ.value(),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    /// Sonst verlangte eine umgeschriebene Datei still etwas anderes.
+    #[test]
+    fn eine_pauschale_wechselt_nie_still_ihre_bedeutung() {
+        for (version, value) in [(Dsv7, PauschaleJeMeldung), (Dsv8, PauschaleJeVerein)] {
+            let (row, found) = read_row("MELDEGELD:Meldegeldpauschale;5,00;;", version);
+            assert_eq!((typ(row), found), (Some(value.clone()), Vec::new()));
+            assert_eq!(write_row(&meldegeld(value), version), []);
+        }
+        assert_eq!(write_row(&meldegeld(PauschaleJeMeldung), Dsv8), [Code::NotInVersion]);
+        assert_eq!(write_row(&meldegeld(PauschaleJeVerein), Dsv7), [Code::NotInVersion]);
+    }
+
+    #[test]
+    fn meldegeldtyp_liest_jede_schreibung_und_schreibt_die_der_norm() {
+        let (row, found) = read_row("MELDEGELD:WKMELDEGELD;5,00;1;", Dsv8);
+        assert_eq!(found, [(Code::UnknownCode, Severity::Warning)]);
+        assert_eq!(typ(row), Some(Meldegeldtyp::Wettkampfmeldegeld));
+        let wrong = Meldegeldtyp::Unbekannt("WKMELDEGELD".into());
+        assert_eq!(write_row(&meldegeld(wrong), Dsv8), [Code::UnknownCode]);
+    }
+
+    #[test]
+    fn lastschrift_gibt_es_erst_ab_dsv8() {
+        let row = LastschriftRow { hinweis: Cell::Value(true) };
+        assert_eq!(write_row(&row, Dsv8), []);
+        assert_eq!(write_row(&row, Dsv7), [Code::NotInVersion]);
+
+        assert_eq!(read_row("LASTSCHRIFT:J;", Dsv8).1, []);
+        let (row, found) = read_row("LASTSCHRIFT:J;", Dsv7);
+        assert_eq!(found, [(Code::NotInVersion, Severity::Error)]);
+        // Gemeldet, aber nicht verloren.
+        let DefinitionRow::LastschriftRow(row) = row else { panic!("{row:?}") };
+        assert_eq!(row.hinweis, Cell::Value(true));
     }
 }
