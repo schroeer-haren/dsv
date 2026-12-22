@@ -5,6 +5,8 @@
 // 2. Leerraum hinter dem letzten Semikolon ergibt kein zusätzliches leeres Feld.
 // 3. Ein Element hinter einem Kommentar darf vor dem ersten Semikolon U+2028 oder U+2029
 //    enthalten. 1.2.0 übergeht die Zeile mit Hinweis.
+// 4. Hinter einem Kommentar zählt die Schreibweise des Elementnamens nicht. 1.2.0 übergeht
+//    `(* neu *) startpn:1;` mit Hinweis.
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -102,6 +104,7 @@ await test('Zufällige Zeilen aus den Bausteinen, an denen sich Deutungen scheid
   ];
   const random = generator(1);
   let separators = 0;
+  let spellings = 0;
   for (let round = 0; round < 300; round++) {
     const lines = Array.from({ length: 1000 }, () =>
       Array.from({ length: random(12) }, () => parts[random(parts.length)]).join(''),
@@ -117,10 +120,18 @@ await test('Zufällige Zeilen aus den Bausteinen, an denen sich Deutungen scheid
         separators++;
         continue;
       }
+      // Abweichung 4.
+      if (row.kind !== alt[index]?.kind && row.element === 'startpn') {
+        assert.notEqual(row.leadingComment, undefined, row.text);
+        spellings++;
+        continue;
+      }
       assert.deepEqual(row, alt[index], JSON.stringify(row.text));
     }
   }
-  console.log(`300.000 Zeilen, davon ${String(separators)} mit Abweichung 3`);
+  console.log(
+    `300.000 Zeilen, davon ${String(separators)} mit Abweichung 3 und ${String(spellings)} mit 4`,
+  );
 });
 
 await test('Befunde zu Kommentaren', () => {

@@ -1,4 +1,4 @@
-use alloc::string::String;
+use alloc::{borrow::ToOwned, format, string::String};
 use core::fmt::{self, Write};
 use core::str::FromStr;
 
@@ -36,6 +36,12 @@ impl Betrag {
     }
 }
 
+/// Euro und Cent in der Schreibweise der Norm, wie groß der Betrag auch ist.
+fn parts(text: &str) -> Option<(&str, &str)> {
+    let digits = |part: &str| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit());
+    text.split_once(',').filter(|(euros, cents)| digits(euros) && digits(cents) && cents.len() == 2)
+}
+
 impl fmt::Display for Betrag {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{},{:02}", self.0 / 100, self.0 % 100)
@@ -48,11 +54,7 @@ impl FromStr for Betrag {
 
     fn from_str(text: &str) -> Result<Self, ParseValueError> {
         let parse = || {
-            let (euros, cents) = text.split_once(',')?;
-            let digits = |part: &str| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit());
-            if !digits(euros) || !digits(cents) || cents.len() != 2 {
-                return None;
-            }
+            let (euros, cents) = parts(text)?;
             let euros: u32 = euros.parse().ok()?;
             euros.checked_mul(100)?.checked_add(cents.parse().ok()?).map(Self)
         };
@@ -66,6 +68,13 @@ impl FieldType for Betrag {
 
     fn decode(raw: &str, _: Version) -> Option<Self> {
         raw.parse().ok()
+    }
+
+    fn expected(raw: &str) -> String {
+        match parts(raw) {
+            Some(_) => format!("0,00..{}", Self(u32::MAX)),
+            None => Self::KIND.to_owned(),
+        }
     }
 
     fn encode(value: &Self, out: &mut String) {

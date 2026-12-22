@@ -94,8 +94,8 @@ impl Document {
             ending: line.ending,
             kind: match lexer::lex(line.text) {
                 lexer::Lexed::Blank => LineKind::Blank,
-                lexer::Lexed::Comment { malformed: false } => LineKind::Comment,
-                lexer::Lexed::Comment { malformed: true } => LineKind::MalformedComment,
+                lexer::Lexed::Comment { malformed: false, .. } => LineKind::Comment,
+                lexer::Lexed::Comment { malformed: true, .. } => LineKind::MalformedComment,
                 lexer::Lexed::Element(raw) => {
                     LineKind::Element(Element { line: line.number, raw, schema })
                 }

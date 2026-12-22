@@ -3,8 +3,14 @@
 use std::string::String;
 use std::vec::Vec;
 
+use crate::diagnostic::{Diagnostic, Direction, Loss, ReadError, Report};
+use crate::format::reader::Header;
+use crate::format::{RowSource, RowWriter, header, model_field};
 pub use crate::schema::Note;
-use crate::schema::{FieldDef, Listenart, Occurrence, Version, codes, list_def};
+use crate::schema::ergebnisliste::ErgebnisRow;
+use crate::schema::vereinsmeldeliste::MeldungRow;
+use crate::schema::wettkampfdefinitionsliste::DefinitionRow;
+use crate::schema::{FieldDef, Format, Listenart, Occurrence, Version, codes, list_def};
 
 /// Eine Zeile einer Code-Tabelle.
 #[derive(Debug, Clone, Copy)]
@@ -137,6 +143,8 @@ pub struct FieldInfo {
     pub since: Option<Version>,
     /// Codes gelten beim Lesen auch in anderer Groß- und Kleinschreibung.
     pub any_case: bool,
+    /// Form, die über den Datentyp hinausgeht, in Kurzschrift.
+    pub format: Option<&'static str>,
     /// Name des Code-Typs, falls das Feld einen hat.
     pub code_type: Option<&'static str>,
     /// Codes, die in dieser Listenart in mindestens einer Version vorkommen dürfen.
@@ -190,6 +198,7 @@ fn field(def: &FieldDef, listenart: Listenart) -> FieldInfo {
         range: def.range.or(def.limit.map(|limit| (0, limit))),
         since: def.since,
         any_case: def.any_case,
+        format: def.format.map(Format::expected),
         code_type: def.code_type,
         codes,
     }
@@ -206,4 +215,70 @@ pub fn field_position(
     let def = list_def(listenart)?.find(element)?;
     let mut fields = def.fields.iter().filter(|f| f.exists_in(version));
     fields.position(|f| f.name == field).map(|index| index + 1)
+}
+
+/// Was sich ohne Modell über eine Datei sagen lässt: die Prüfungen von Rahmen, Feldern und
+/// Zeilen. Damit sind sie auch für Listen erreichbar, deren Modell noch fehlt.
+#[derive(Debug, Clone)]
+pub struct RowCheck {
+    /// Listenart der Datei.
+    pub listenart: Listenart,
+    /// Version der Datei.
+    pub version: Version,
+    /// Befunde nach Zeilen.
+    pub diagnostics: Vec<Diagnostic>,
+    /// Was nicht in die Zeilentypen passt.
+    pub losses: Vec<Loss>,
+    /// Die Zeilen neu geschrieben, oder warum das nicht geht.
+    pub written: Result<String, Vec<Diagnostic>>,
+}
+
+/// Eine Zeile einer beliebigen Liste.
+#[allow(clippy::large_enum_variant, reason = "nur für Werkzeuge und Tests")]
+enum AnyRow<'a> {
+    Definition(DefinitionRow<'a>),
+    Meldung(MeldungRow<'a>),
+    Ergebnis(ErgebnisRow<'a>),
+}
+
+/// Liest eine Datei Zeile für Zeile und schreibt sie wieder.
+///
+/// # Errors
+///
+/// Wie [`read`](fn@crate::read).
+pub fn check_rows(text: &str) -> Result<RowCheck, ReadError> {
+    let Header { version, listenart } = header(text)?;
+    let source = RowSource::new(text, listenart)?;
+    let mut report = Report::new(Direction::Read, version, listenart, model_field);
+    let mut rows = Vec::new();
+    source.for_each(&mut report, |source, report| {
+        rows.extend(source.read(report, |name, cells| match listenart {
+            Listenart::Wettkampfdefinitionsliste => {
+                DefinitionRow::read(name, cells).map(AnyRow::Definition)
+            }
+            Listenart::Vereinsmeldeliste => MeldungRow::read(name, cells).map(AnyRow::Meldung),
+            Listenart::Vereinsergebnisliste | Listenart::Wettkampfergebnisliste => {
+                ErgebnisRow::read(name, cells).map(AnyRow::Ergebnis)
+            }
+        }));
+    });
+    let (diagnostics, losses) = report.finish();
+
+    let mut report = Report::new(Direction::Write, version, listenart, model_field);
+    for loss in &losses {
+        report.push_loss(loss);
+    }
+    let list = list_def(listenart).ok_or(ReadError::NotYetSupported { found: listenart })?;
+    let mut writer = RowWriter::new(list, &mut report);
+    for row in &rows {
+        match row {
+            AnyRow::Definition(row) => row.write(&mut writer),
+            AnyRow::Meldung(row) => row.write(&mut writer),
+            AnyRow::Ergebnis(row) => row.write(&mut writer),
+        }
+    }
+    let text = writer.finish();
+    let failed = report.has_errors();
+    let written = if failed { Err(report.finish().0) } else { Ok(text) };
+    Ok(RowCheck { listenart, version, diagnostics, losses, written })
 }

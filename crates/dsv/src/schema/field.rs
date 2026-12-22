@@ -1,6 +1,6 @@
 //! Felder: Datentypen, Regeln und die Zelle eines Zeilentyps.
 
-use alloc::string::String;
+use alloc::{borrow::ToOwned, format, string::String};
 use core::ops::RangeInclusive;
 
 use super::{Listenart, Version};
@@ -60,6 +60,12 @@ pub(crate) trait FieldType {
     fn decode(raw: &str, version: Version) -> Option<Self::Value<'_>>;
     fn encode(value: &Self::Value<'_>, out: &mut String);
 
+    /// Was statt eines unlesbaren Werts zu erwarten war: der Datentyp, oder die Grenzen, wenn
+    /// nur die Größe nicht passt.
+    fn expected(_raw: &str) -> String {
+        Self::KIND.to_owned()
+    }
+
     /// Warum die Schreibweise des Werts in dieser Version nicht diesen Wert meint; `None`,
     /// wenn sie es tut. Am Text allein sieht man es nicht: Bei manchen Codes hängt die
     /// Bedeutung an der Version, und ein `Unbekannt` kann einen bekannten Code enthalten.
@@ -115,6 +121,62 @@ impl Allowed {
     }
 }
 
+/// Form eines Werts, die die Norm in Worten beschreibt und die über den Datentyp hinausgeht.
+///
+/// Ein Verstoß ist lesbar; der Wert kommt unverändert ins Modell.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Format {
+    /// Nationenkürzel: drei Großbuchstaben.
+    Nation,
+    /// Sechsstellige DSV-ID.
+    DsvId,
+    /// Vierstellige Vereinskennzahl.
+    Vierstellig,
+    /// Landesschwimmverband: 0 im Ausland, 99 für Auswahlmannschaften.
+    Landesverband,
+    /// Exceptions, durch einzelne Leerzeichen getrennt.
+    Exceptions,
+    /// Eine Anzahl, die nicht null sein kann.
+    AbEins,
+    /// Ein Datum ab 1900. Frühere Jahre sind Tippfehler, etwa 0026 statt 2026.
+    Ab1900,
+}
+
+impl Format {
+    /// Ob der Wert die Form hat. Er ist nicht leer und passt zum Datentyp.
+    pub(crate) fn matches(self, raw: &str) -> bool {
+        match self {
+            Self::Nation => raw.len() == 3 && raw.bytes().all(|b| b.is_ascii_uppercase()),
+            Self::DsvId => raw.len() == 6,
+            Self::Vierstellig => raw.len() == 4,
+            Self::Landesverband => {
+                raw.parse().is_ok_and(|number: u32| number <= 18 || number == 99)
+            }
+            Self::Exceptions => raw.split(' ').all(|part| {
+                !part.is_empty() && part.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'+')
+            }),
+            Self::AbEins => raw.bytes().any(|b| b != b'0'),
+            Self::Ab1900 => raw
+                .rsplit('.')
+                .next()
+                .is_some_and(|year| year.parse().is_ok_and(|year: u16| year >= 1900)),
+        }
+    }
+
+    /// Die Form in Kurzschrift, die in jeder Sprache lesbar ist.
+    pub(crate) const fn expected(self) -> &'static str {
+        match self {
+            Self::Nation => "GER, AUT, …",
+            Self::DsvId => "0, 100000..999999",
+            Self::Vierstellig => "0, 0001..9999",
+            Self::Landesverband => "0..18, 99",
+            Self::Exceptions => "T A 3 12+",
+            Self::AbEins => "1..",
+            Self::Ab1900 => "01.01.1900..",
+        }
+    }
+}
+
 /// Ein Feld eines Elements.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct FieldDef {
@@ -126,6 +188,7 @@ pub(crate) struct FieldDef {
     pub(crate) code_type: Option<&'static str>,
     #[cfg(feature = "tooling")]
     pub(crate) limit: Option<u32>,
+    #[cfg(feature = "tooling")]
     pub(crate) kind: &'static str,
     pub(crate) required: bool,
     pub(crate) none: Option<&'static str>,
@@ -135,6 +198,7 @@ pub(crate) struct FieldDef {
     pub(crate) codes: &'static [Allowed],
     /// Codes gelten beim Lesen auch in anderer Groß- und Kleinschreibung, mit Warnung.
     pub(crate) any_case: bool,
+    pub(crate) format: Option<Format>,
 }
 
 impl FieldDef {
@@ -147,6 +211,7 @@ impl FieldDef {
             code_type: T::CODE_TYPE,
             #[cfg(feature = "tooling")]
             limit: T::LIMIT,
+            #[cfg(feature = "tooling")]
             kind: T::KIND,
             required: false,
             none: None,
@@ -155,6 +220,7 @@ impl FieldDef {
             since: None,
             codes: T::CODES,
             any_case: false,
+            format: None,
         }
     }
 
@@ -185,6 +251,10 @@ impl FieldDef {
 
     pub(crate) const fn any_case(self) -> Self {
         Self { any_case: true, ..self }
+    }
+
+    pub(crate) const fn format(self, format: Format) -> Self {
+        Self { format: Some(format), ..self }
     }
 
     pub(crate) const fn only(self, codes: &'static [Allowed]) -> Self {
@@ -226,7 +296,9 @@ impl FieldType for Text {
     }
 
     fn encode(value: &&str, out: &mut String) {
-        out.push_str(value.trim());
+        // Leerraum am Rand entfernt der Schreiber, nachdem er nach verbotenen Zeichen gesehen
+        // hat.
+        out.push_str(value);
     }
 }
 
@@ -242,6 +314,14 @@ macro_rules! zahl {
             fn decode(raw: &str, _: Version) -> Option<Self> {
                 // `parse` nähme auch ein führendes Pluszeichen an.
                 raw.bytes().all(|b| b.is_ascii_digit()).then(|| raw.parse().ok()).flatten()
+            }
+
+            fn expected(raw: &str) -> String {
+                if raw.bytes().all(|b| b.is_ascii_digit()) {
+                    format!("0..{}", <$ty>::MAX)
+                } else {
+                    Self::KIND.to_owned()
+                }
             }
 
             fn encode(value: &Self, out: &mut String) {

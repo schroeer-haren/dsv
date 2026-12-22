@@ -37,6 +37,21 @@ pub(super) fn diagnostic(d: &Diagnostic, language: Language) -> String {
             format!("{element} kommt {value}-mal vor"),
             format!("{element} occurs {value} times")
         ),
+        DiagnosticCode::MutuallyExclusiveElements => text!(
+            language,
+            format!("Nur eins der Elemente darf vorkommen: {expected}"),
+            format!("only one of these elements may be present: {expected}")
+        ),
+        DiagnosticCode::ImplausibleValue => text!(
+            language,
+            format!("{subject}: „{value}“ hat nicht die übliche Form"),
+            format!("{subject}: \"{value}\" does not have the usual form")
+        ),
+        DiagnosticCode::RepeatedRow => text!(
+            language,
+            format!("{element} wiederholt frühere Zeilen, insgesamt {value}-mal"),
+            format!("{element} repeats earlier rows, {value} times in total")
+        ),
         DiagnosticCode::InvalidValue => text!(
             language,
             format!("{subject}: „{value}“ ist nicht zulässig"),
@@ -121,6 +136,11 @@ pub(super) fn diagnostic(d: &Diagnostic, language: Language) -> String {
             format!("{subject} sollte hier angegeben sein"),
             format!("{subject} should be given here")
         ),
+        DiagnosticCode::ElementOrderViolation if !expected.is_empty() => text!(
+            language,
+            format!("{element} verweist auf {expected}, das erst später kommt ({value}-mal)"),
+            format!("{element} refers to {expected}, which only follows later ({value} times)")
+        ),
         DiagnosticCode::ElementOrderViolation => text!(
             language,
             format!("{element} steht an der falschen Stelle"),
@@ -128,8 +148,8 @@ pub(super) fn diagnostic(d: &Diagnostic, language: Language) -> String {
         ),
         DiagnosticCode::UnexpectedLineEnding => text!(
             language,
-            "Die Zeile endet mit einem einzelnen CR; zulässig ist CRLF oder LF",
-            "the line ends with a single CR; lines must end with CRLF or LF"
+            "Die Zeile endet mit einem überzähligen oder einzelnen CR; zulässig ist CRLF oder LF",
+            "the line ends with a single or an extra CR; lines must end with CRLF or LF"
         ),
         DiagnosticCode::UnterminatedFieldList => text!(
             language,
@@ -173,7 +193,12 @@ pub(super) fn diagnostic(d: &Diagnostic, language: Language) -> String {
         ),
     };
 
-    if !expected.is_empty() {
+    // Diese beiden nennen `expected` schon im Satz.
+    let mentioned = matches!(
+        d.code,
+        DiagnosticCode::MutuallyExclusiveElements | DiagnosticCode::ElementOrderViolation
+    );
+    if !expected.is_empty() && !mentioned {
         sentence.push_str(&text!(
             language,
             format!(", erwartet: {expected}"),

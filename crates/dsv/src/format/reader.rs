@@ -1,6 +1,7 @@
 use alloc::{string::ToString, vec, vec::Vec};
 
-use super::check_cell;
+use super::{check_cell, check_format};
+use crate::check::rows::{RowRules, RowText};
 use crate::diagnostic::{DiagnosticCode, Finding, ReadError, Report};
 use crate::document::lexer::{self, BOM, Fields, Lexed, RawElement};
 use crate::schema::{
@@ -83,12 +84,14 @@ impl<'a> RowSource<'a> {
             report.push(Finding::new(DiagnosticCode::UnexpectedBom).line(1));
         }
         let mut counts = vec![0_u32; self.list.elements.len()];
+        let mut rules = RowRules::new(self.list, report.version);
         let mut frame = Frame::default();
+        let mut rows = Vec::new();
 
-        let mut bare_cr = false;
+        let mut wrong_ending = false;
         for line in lexer::lines(self.text) {
-            if line.ending == "\r" && !bare_cr {
-                bare_cr = true;
+            if matches!(line.ending, "\r" | "\r\r\n") && !wrong_ending {
+                wrong_ending = true;
                 report.push(Finding::new(DiagnosticCode::UnexpectedLineEnding).line(line.number));
             }
             if line.text.contains(char::REPLACEMENT_CHARACTER) {
@@ -96,11 +99,17 @@ impl<'a> RowSource<'a> {
             }
             let raw = match lexer::lex(line.text) {
                 Lexed::Element(raw) => raw,
-                Lexed::Comment { malformed: true } => {
-                    report.push(Finding::new(DiagnosticCode::MalformedComment).line(line.number));
+                Lexed::Comment { malformed, lost } => {
+                    if malformed {
+                        let finding = Finding::new(DiagnosticCode::MalformedComment);
+                        report.push(finding.line(line.number));
+                    }
+                    if let Some(name) = lost {
+                        report.lose_row(line.number, name, lexer::trim(line.text));
+                    }
                     continue;
                 }
-                Lexed::Comment { malformed: false } | Lexed::Blank => continue,
+                Lexed::Blank => continue,
             };
             if raw.leading_comment.is_some() {
                 let finding = Finding::new(DiagnosticCode::ElementAfterComment).line(line.number);
@@ -111,12 +120,13 @@ impl<'a> RowSource<'a> {
             }
             let position =
                 self.list.elements.iter().position(|o| o.def.name.eq_ignore_ascii_case(raw.name));
-            let found = position.and_then(|p| self.list.elements.get(p).zip(counts.get_mut(p)));
-            let Some((occurrence, count)) = found else {
+            let found =
+                position.and_then(|p| Some((p, self.list.elements.get(p)?, counts.get_mut(p)?)));
+            let Some((position, occurrence, count)) = found else {
                 report.push(
                     Finding::new(DiagnosticCode::UnknownElement).line(line.number).value(raw.name),
                 );
-                report.lose_row(line.number, raw.name, line.text.trim());
+                report.lose_row(line.number, raw.name, lexer::trim(line.text));
                 continue;
             };
             *count += 1;
@@ -134,11 +144,53 @@ impl<'a> RowSource<'a> {
                         .element(def.name),
                 );
             }
-            visit(SourceRow { line: line.number, def, text: line.text.trim(), raw }, report);
+            let fields = raw.fields();
+            let text = RowText { def, fields, line: Some(line.number), place: None };
+            rules.row(position, &text, report);
+            let text = lexer::trim(line.text);
+            rows.push(Repeatable::new(line.number, def.name, text));
+            visit(SourceRow { line: line.number, def, text, raw }, report);
         }
 
+        rules.finish(report);
+        note_repeated(rows, report);
         frame.finish(report);
         super::writer::check_counts(self.list, &counts, report);
+    }
+}
+
+/// Meldet Zeilen, die eine frühere wörtlich wiederholen.
+///
+/// Verglichen werden Prüfsummen, weil Zeilen lange gleich beginnen und das Ordnen der Texte
+/// ein Viertel der Lesezeit kostete. Bei gleicher Summe entscheidet der Text.
+fn note_repeated(mut rows: Vec<Repeatable<'_>>, report: &mut Report) {
+    rows.sort_unstable_by_key(|row| (row.checksum, row.line));
+    for pair in rows.windows(2) {
+        if let [first, second] = pair
+            && first.checksum == second.checksum
+            && first.text == second.text
+        {
+            report.note_repeated(second.line, second.element);
+        }
+    }
+}
+
+struct Repeatable<'a> {
+    checksum: u64,
+    line: u32,
+    element: &'static str,
+    text: &'a str,
+}
+
+impl<'a> Repeatable<'a> {
+    fn new(line: u32, element: &'static str, text: &'a str) -> Self {
+        // FNV-1a über je acht Bytes.
+        let mix = |sum: u64, word: u64| (sum ^ word).wrapping_mul(0x0100_0000_01b3).rotate_left(29);
+        let (words, rest) = text.as_bytes().as_chunks::<8>();
+        let start = 0xcbf2_9ce4_8422_2325;
+        let sum = words.iter().fold(start, |sum, word| mix(sum, u64::from_le_bytes(*word)));
+        let checksum = rest.iter().fold(sum, |sum, byte| mix(sum, u64::from(*byte)));
+        Self { checksum, line, element, text }
     }
 }
 
@@ -313,6 +365,7 @@ impl<'a> ReadCells<'a> for CellReader<'a, '_> {
         let in_range = def.range.is_none() || problem.is_none();
         match value {
             Some(value) if in_range => {
+                let problem = problem.or_else(|| check_format(def, raw, listenart, true));
                 if let Some(problem) = problem {
                     let mut finding = self.finding(problem.code, def.name).value(raw);
                     if let Some(severity) = problem.severity {
@@ -328,7 +381,7 @@ impl<'a> ReadCells<'a> for CellReader<'a, '_> {
             _ => {
                 let (code, expected) = match problem {
                     Some(problem) => (problem.code, problem.expected),
-                    None => (DiagnosticCode::InvalidValue, def.kind.to_string()),
+                    None => (DiagnosticCode::InvalidValue, T::expected(raw)),
                 };
                 self.report.push(self.finding(code, def.name).value(raw).expected(expected));
                 self.lose(def.name, raw);

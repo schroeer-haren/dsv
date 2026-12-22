@@ -2,6 +2,7 @@
 //!
 //! Kopf, Wettkämpfe und Wertungen stehen in [`common`](super::common).
 
+use super::Format::{Ab1900, Nation};
 use super::Version::Dsv8;
 use super::codes::{Geschlecht, Klassentyp, Meldegeldtyp, Nachweisbahn, Wettkampfart};
 pub(crate) use super::common::{
@@ -25,7 +26,7 @@ elements! {
         /// Ort.
         ort: "ort" => Text, required;
         /// WA-Nationenkürzel, dreistellig.
-        land: "land" => Text, required;
+        land: "land" => Text, required, format(Nation);
         /// Telefonnummer.
         telefon: "telefon" => Text;
         /// Faxnummer.
@@ -49,7 +50,7 @@ elements! {
         /// Ort.
         ort: "ort" => Text;
         /// WA-Nationenkürzel, dreistellig.
-        land: "land" => Text;
+        land: "land" => Text, format(Nation);
         /// Telefonnummer.
         telefon: "telefon" => Text;
         /// Faxnummer.
@@ -99,7 +100,7 @@ elements! {
         /// Nummer des Abschnitts, maximal zweistellig.
         abschnittsnr: "abschnittsnr" => u8, required, range(0..=99);
         /// Datum, an dem der Abschnitt stattfindet.
-        abschnittsdatum: "abschnittsdatum" => Datum, required;
+        abschnittsdatum: "abschnittsdatum" => Datum, required, format(Ab1900);
         /// Uhrzeit des Einlasses.
         einlass: "einlass" => Uhrzeit;
         /// Uhrzeit der Kampfrichtersitzung.

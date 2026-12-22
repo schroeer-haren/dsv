@@ -56,7 +56,7 @@ Vorkommen: mindestens einmal. Norm DSV8: S. 17, 27, 40.
 | Nr. | Feld              | Datentyp         | Pflicht | Werte    | Bedeutung                                                                        |
 | --: | ----------------- | ---------------- | ------- | -------- | -------------------------------------------------------------------------------- |
 |   1 | `abschnittsnr`    | Zahl             | ja      | 0 bis 99 | Nummer des Abschnitts, maximal zweistellig.                                      |
-|   2 | `abschnittsdatum` | Datum TT.MM.JJJJ | ja      |          | Datum, an dem der Abschnitt stattfindet.                                         |
+|   2 | `abschnittsdatum` | Datum TT.MM.JJJJ | ja      |          | Datum, an dem der Abschnitt stattfindet. Übliche Form: `01.01.1900..`.           |
 |   3 | `anfangszeit`     | Uhrzeit HH:MM    | ja      |          | Uhrzeit, zu der der Abschnitt beginnt.                                           |
 |   4 | `relativeAngabe`  | Code             | –       | `J`, `N` | J, wenn die Uhrzeit den Abstand zum vorherigen Abschnitt angibt. Leer heißt `N`. |
 
@@ -66,18 +66,18 @@ Ein Wettkampf, zu dem gemeldet wird; anders als sonst ohne Zuordnung zur Bestenl
 
 Vorkommen: mindestens einmal. Norm DSV8: S. 18.
 
-| Nr. | Feld                         | Datentyp                              | Pflicht | Werte                                                                   | Bedeutung                                                    |
-| --: | ---------------------------- | ------------------------------------- | ------- | ----------------------------------------------------------------------- | ------------------------------------------------------------ |
-|   1 | `wettkampfnr`                | Zahl                                  | ja      | 0 bis 999                                                               | Nummer des Wettkampfes, maximal dreistellig.                 |
-|   2 | `wettkampfart`               | [Wettkampfart](codes.md#wettkampfart) | ja      | `V`, `Z` ¹, `F` ¹, `E`, `A` ¹, `N` ¹                                    | Art des Wettkampfes.                                         |
-|   3 | `abschnittsnr`               | Zahl                                  | ja      | 0 bis 99                                                                | Nummer des Abschnitts, in dem der Wettkampf stattfindet.     |
-|   4 | `anzahlStarter`              | Zahl                                  | –       | 0 bis 65535                                                             | Anzahl der Starter; bei Staffeln die Zahl der Teilnehmenden. |
-|   5 | `einzelstrecke`              | Zahl                                  | ja      | 0 bis 25000                                                             | Strecke in Metern, 1 bis 25000, oder 0 für sonstige.         |
-|   6 | `technik`                    | [Technik](codes.md#technik)           | ja      | `F`, `R`, `B`, `S`, `L`, `X`                                            | Schwimmart.                                                  |
-|   7 | `ausuebung`                  | [Ausuebung](codes.md#ausuebung)       | ja      | `GL`, `BE`, `AR`, `ST`, `WE`, `GB`, `KB` (ab DSV8), `KR` (ab DSV8), `X` | Art der Ausübung.                                            |
-|   8 | `geschlecht`                 | [Geschlecht](codes.md#geschlecht)     | ja      | `M`, `W`, `D` (ab DSV8), `X`                                            | Geschlecht der Teilnehmenden.                                |
-|   9 | `qualifikationswettkampfnr`  | Zahl                                  | –       | 0 bis 999                                                               | Nummer des qualifizierenden Wettkampfes.                     |
-|  10 | `qualifikationswettkampfart` | [Wettkampfart](codes.md#wettkampfart) | –       | `V`, `Z`, `F`, `E`                                                      | Art des qualifizierenden Wettkampfes.                        |
+| Nr. | Feld                         | Datentyp                              | Pflicht | Werte                                                                   | Bedeutung                                                                         |
+| --: | ---------------------------- | ------------------------------------- | ------- | ----------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+|   1 | `wettkampfnr`                | Zahl                                  | ja      | 0 bis 999                                                               | Nummer des Wettkampfes, maximal dreistellig.                                      |
+|   2 | `wettkampfart`               | [Wettkampfart](codes.md#wettkampfart) | ja      | `V`, `Z` ¹, `F` ¹, `E`, `A` ¹, `N` ¹                                    | Art des Wettkampfes.                                                              |
+|   3 | `abschnittsnr`               | Zahl                                  | ja      | 0 bis 99                                                                | Nummer des Abschnitts, in dem der Wettkampf stattfindet.                          |
+|   4 | `anzahlStarter`              | Zahl                                  | –       | 0 bis 65535                                                             | Anzahl der Starter; bei Staffeln die Zahl der Teilnehmenden. Übliche Form: `1..`. |
+|   5 | `einzelstrecke`              | Zahl                                  | ja      | 0 bis 25000                                                             | Strecke in Metern, 1 bis 25000, oder 0 für sonstige.                              |
+|   6 | `technik`                    | [Technik](codes.md#technik)           | ja      | `F`, `R`, `B`, `S`, `L`, `X`                                            | Schwimmart.                                                                       |
+|   7 | `ausuebung`                  | [Ausuebung](codes.md#ausuebung)       | ja      | `GL`, `BE`, `AR`, `ST`, `WE`, `GB`, `KB` (ab DSV8), `KR` (ab DSV8), `X` | Art der Ausübung.                                                                 |
+|   8 | `geschlecht`                 | [Geschlecht](codes.md#geschlecht)     | ja      | `M`, `W`, `D` (ab DSV8), `X`                                            | Geschlecht der Teilnehmenden.                                                     |
+|   9 | `qualifikationswettkampfnr`  | Zahl                                  | –       | 0 bis 999                                                               | Nummer des qualifizierenden Wettkampfes.                                          |
+|  10 | `qualifikationswettkampfart` | [Wettkampfart](codes.md#wettkampfart) | –       | `V`, `Z`, `F`, `E`                                                      | Art des qualifizierenden Wettkampfes.                                             |
 
 ## VEREIN
 
@@ -85,13 +85,13 @@ Der meldende Verein.
 
 Vorkommen: genau einmal. Norm DSV8: S. 19.
 
-| Nr. | Feld                   | Datentyp | Pflicht | Werte      | Bedeutung                                                                                   |
-| --: | ---------------------- | -------- | ------- | ---------- | ------------------------------------------------------------------------------------------- |
-|   1 | `vereinsbezeichnung`   | Text     | ja      |            | Name des Vereins.                                                                           |
-|   2 | `vereinskennzahl`      | Zahl     | ja      | 0 bis 9999 | Vierstellige Vereinskennzahl; 0 bei nicht dem DSV angehörenden Vereinen. Keine Angabe: `0`. |
-|   3 | `landesschwimmverband` | Zahl     | ja      | 0 bis 99   | Kennzahl des Landesschwimmverbands; 0 im Ausland, 99 bei Auswahlmannschaften.               |
-|   4 | `nationenkuerzel`      | Text     | ja      |            | WA-Nationenkürzel, dreistellig.                                                             |
-|   5 | `lastschrift`          | Code     | –       | `J`, `N`   | J, wenn der Verein eine Lastschrifterlaubnis erteilt hat. Leer heißt `N`. Ab DSV8.          |
+| Nr. | Feld                   | Datentyp | Pflicht | Werte      | Bedeutung                                                                                                                  |
+| --: | ---------------------- | -------- | ------- | ---------- | -------------------------------------------------------------------------------------------------------------------------- |
+|   1 | `vereinsbezeichnung`   | Text     | ja      |            | Name des Vereins.                                                                                                          |
+|   2 | `vereinskennzahl`      | Zahl     | ja      | 0 bis 9999 | Vierstellige Vereinskennzahl; 0 bei nicht dem DSV angehörenden Vereinen. Keine Angabe: `0`. Übliche Form: `0, 0001..9999`. |
+|   3 | `landesschwimmverband` | Zahl     | ja      | 0 bis 99   | Kennzahl des Landesschwimmverbands; 0 im Ausland, 99 bei Auswahlmannschaften. Übliche Form: `0..18, 99`.                   |
+|   4 | `nationenkuerzel`      | Text     | ja      |            | WA-Nationenkürzel, dreistellig. Übliche Form: `GER, AUT, …`.                                                               |
+|   5 | `lastschrift`          | Code     | –       | `J`, `N`   | J, wenn der Verein eine Lastschrifterlaubnis erteilt hat. Leer heißt `N`. Ab DSV8.                                         |
 
 ## ANSPRECHPARTNER
 
@@ -99,16 +99,16 @@ Wer die Meldung abgibt und Rückfragen beantwortet.
 
 Vorkommen: genau einmal. Norm DSV8: S. 19.
 
-| Nr. | Feld      | Datentyp | Pflicht | Werte | Bedeutung                            |
-| --: | --------- | -------- | ------- | ----- | ------------------------------------ |
-|   1 | `name`    | Text     | ja      |       | Name und Vorname der Ansprechperson. |
-|   2 | `strasse` | Text     | –       |       | Straße.                              |
-|   3 | `plz`     | Text     | –       |       | Postleitzahl.                        |
-|   4 | `ort`     | Text     | –       |       | Ort.                                 |
-|   5 | `land`    | Text     | –       |       | WA-Nationenkürzel, dreistellig.      |
-|   6 | `telefon` | Text     | –       |       | Telefonnummer.                       |
-|   7 | `fax`     | Text     | –       |       | Faxnummer.                           |
-|   8 | `email`   | Text     | ja      |       | E-Mail-Adresse.                      |
+| Nr. | Feld      | Datentyp | Pflicht | Werte | Bedeutung                                                    |
+| --: | --------- | -------- | ------- | ----- | ------------------------------------------------------------ |
+|   1 | `name`    | Text     | ja      |       | Name und Vorname der Ansprechperson.                         |
+|   2 | `strasse` | Text     | –       |       | Straße.                                                      |
+|   3 | `plz`     | Text     | –       |       | Postleitzahl.                                                |
+|   4 | `ort`     | Text     | –       |       | Ort.                                                         |
+|   5 | `land`    | Text     | –       |       | WA-Nationenkürzel, dreistellig. Übliche Form: `GER, AUT, …`. |
+|   6 | `telefon` | Text     | –       |       | Telefonnummer.                                               |
+|   7 | `fax`     | Text     | –       |       | Faxnummer.                                                   |
+|   8 | `email`   | Text     | ja      |       | E-Mail-Adresse.                                              |
 
 ## KARIMELDUNG
 
@@ -153,18 +153,18 @@ Eine gemeldete Person; auch wer nur in einer Staffel schwimmt.
 
 Vorkommen: beliebig oft. Norm DSV8: S. 22.
 
-| Nr. | Feld               | Datentyp                          | Pflicht | Werte         | Bedeutung                                                  |
-| --: | ------------------ | --------------------------------- | ------- | ------------- | ---------------------------------------------------------- |
-|   1 | `name`             | Text                              | ja      |               | Name und Vorname.                                          |
-|   2 | `dsvId`            | Zahl                              | ja      |               | Sechsstellige DSV-ID; 0 wenn unbekannt. Keine Angabe: `0`. |
-|   3 | `veranstaltungsId` | Zahl                              | ja      |               | Kennung der Person innerhalb dieser Veranstaltung.         |
-|   4 | `geschlecht`       | [Geschlecht](codes.md#geschlecht) | ja      | `M`, `W`, `D` | Geschlecht der Person.                                     |
-|   5 | `jahrgang`         | Zahl                              | ja      | 1000 bis 9999 | Vierstelliger Jahrgang.                                    |
-|   6 | `altersklasse`     | Zahl                              | –       | 0 bis 65535   | Altersklasse; die Norm beschreibt das Feld nicht.          |
-|   7 | `nummerTrainer`    | Zahl                              | –       |               | Nummer der Trainerin oder des Trainers aus `TRAINER`.      |
-|   8 | `nationalitaet1`   | Text                              | –       |               | WA-Nationenkürzel; leer wenn unbekannt.                    |
-|   9 | `nationalitaet2`   | Text                              | –       |               | Zweite Staatsangehörigkeit.                                |
-|  10 | `nationalitaet3`   | Text                              | –       |               | Dritte Staatsangehörigkeit.                                |
+| Nr. | Feld               | Datentyp                          | Pflicht | Werte         | Bedeutung                                                                                     |
+| --: | ------------------ | --------------------------------- | ------- | ------------- | --------------------------------------------------------------------------------------------- |
+|   1 | `name`             | Text                              | ja      |               | Name und Vorname.                                                                             |
+|   2 | `dsvId`            | Zahl                              | ja      |               | Sechsstellige DSV-ID; 0 wenn unbekannt. Keine Angabe: `0`. Übliche Form: `0, 100000..999999`. |
+|   3 | `veranstaltungsId` | Zahl                              | ja      |               | Kennung der Person innerhalb dieser Veranstaltung.                                            |
+|   4 | `geschlecht`       | [Geschlecht](codes.md#geschlecht) | ja      | `M`, `W`, `D` | Geschlecht der Person.                                                                        |
+|   5 | `jahrgang`         | Zahl                              | ja      | 1000 bis 9999 | Vierstelliger Jahrgang.                                                                       |
+|   6 | `altersklasse`     | Zahl                              | –       | 0 bis 65535   | Altersklasse; die Norm beschreibt das Feld nicht.                                             |
+|   7 | `nummerTrainer`    | Zahl                              | –       |               | Nummer der Trainerin oder des Trainers aus `TRAINER`.                                         |
+|   8 | `nationalitaet1`   | Text                              | –       |               | WA-Nationenkürzel; leer wenn unbekannt. Übliche Form: `GER, AUT, …`.                          |
+|   9 | `nationalitaet2`   | Text                              | –       |               | Zweite Staatsangehörigkeit. Übliche Form: `GER, AUT, …`.                                      |
+|  10 | `nationalitaet3`   | Text                              | –       |               | Dritte Staatsangehörigkeit. Übliche Form: `GER, AUT, …`.                                      |
 
 ## HANDICAP
 
@@ -172,15 +172,15 @@ Startklassen im Para-Schwimmen.
 
 Vorkommen: beliebig oft. Norm DSV8: S. 22.
 
-| Nr. | Feld               | Datentyp                                      | Pflicht | Werte                                                                                                         | Bedeutung                                                                         |
-| --: | ------------------ | --------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-|   1 | `veranstaltungsId` | Zahl                                          | ja      |                                                                                                               | Kennung der Person aus `PNMELDUNG`.                                               |
-|   2 | `dbsId`            | Text                                          | –       |                                                                                                               | Kennung beim Deutschen Behindertensportverband.                                   |
-|   3 | `ipcId`            | Text                                          | –       |                                                                                                               | Kennung beim Internationalen Paralympischen Komitee.                              |
-|   4 | `startklasse`      | [Startklasse](codes.md#startklasse)           | ja      | `AB`, `S1`, `S2`, `S3`, `S4`, `S5`, `S6`, `S7`, `S8`, `S9`, `S10`, `S11`, `S12`, `S13`, `S14`                 | Startklasse für Freistil, Rücken und Schmetterling.                               |
-|   5 | `startklasseBrust` | [StartklasseBrust](codes.md#startklassebrust) | ja      | `AB`, `SB1`, `SB2`, `SB3`, `SB4`, `SB5`, `SB6`, `SB7`, `SB8`, `SB9`, `SB10` ², `SB11`, `SB12`, `SB13`, `SB14` | Startklasse für Brust.                                                            |
-|   6 | `startklasseLagen` | [StartklasseLagen](codes.md#startklasselagen) | ja      | `AB`, `SM1`, `SM2`, `SM3`, `SM4`, `SM5`, `SM6`, `SM7`, `SM8`, `SM9`, `SM10`, `SM11`, `SM12`, `SM13`, `SM14`   | Startklasse für Lagen.                                                            |
-|   7 | `exceptions`       | Text                                          | –       |                                                                                                               | Ausnahmen der Klassifizierung nach der Liste des DBS, getrennt durch Leerzeichen. |
+| Nr. | Feld               | Datentyp                                      | Pflicht | Werte                                                                                                         | Bedeutung                                                                                                    |
+| --: | ------------------ | --------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+|   1 | `veranstaltungsId` | Zahl                                          | ja      |                                                                                                               | Kennung der Person aus `PNMELDUNG`.                                                                          |
+|   2 | `dbsId`            | Text                                          | –       |                                                                                                               | Kennung beim Deutschen Behindertensportverband.                                                              |
+|   3 | `ipcId`            | Text                                          | –       |                                                                                                               | Kennung beim Internationalen Paralympischen Komitee.                                                         |
+|   4 | `startklasse`      | [Startklasse](codes.md#startklasse)           | ja      | `AB`, `S1`, `S2`, `S3`, `S4`, `S5`, `S6`, `S7`, `S8`, `S9`, `S10`, `S11`, `S12`, `S13`, `S14`                 | Startklasse für Freistil, Rücken und Schmetterling.                                                          |
+|   5 | `startklasseBrust` | [StartklasseBrust](codes.md#startklassebrust) | ja      | `AB`, `SB1`, `SB2`, `SB3`, `SB4`, `SB5`, `SB6`, `SB7`, `SB8`, `SB9`, `SB10` ², `SB11`, `SB12`, `SB13`, `SB14` | Startklasse für Brust.                                                                                       |
+|   6 | `startklasseLagen` | [StartklasseLagen](codes.md#startklasselagen) | ja      | `AB`, `SM1`, `SM2`, `SM3`, `SM4`, `SM5`, `SM6`, `SM7`, `SM8`, `SM9`, `SM10`, `SM11`, `SM12`, `SM13`, `SM14`   | Startklasse für Lagen.                                                                                       |
+|   7 | `exceptions`       | Text                                          | –       |                                                                                                               | Ausnahmen der Klassifizierung nach der Liste des DBS, getrennt durch Leerzeichen. Übliche Form: `T A 3 12+`. |
 
 ## STARTPN
 

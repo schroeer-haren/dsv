@@ -3,6 +3,7 @@
 //! Erlaubt eine Liste andere Codes als die übrigen, sagt es das Feld mit `only_in`. Die
 //! Seiten der Norm stehen in der Reihenfolge ihrer Kapitel.
 
+use super::Format::{Ab1900, AbEins, Nation};
 use super::Listenart::{Vereinsergebnisliste, Wettkampfdefinitionsliste, Wettkampfergebnisliste};
 use super::Version::Dsv8;
 use super::codes::{
@@ -52,7 +53,7 @@ elements! {
         /// Ort.
         ort: "ort" => Text;
         /// WA-Nationenkürzel, dreistellig.
-        land: "land" => Text;
+        land: "land" => Text, format(Nation);
         /// Telefonnummer.
         telefon: "telefon" => Text;
         /// Faxnummer.
@@ -65,7 +66,7 @@ elements! {
         /// Nummer des Abschnitts, maximal zweistellig.
         abschnittsnr: "abschnittsnr" => u8, required, range(0..=99);
         /// Datum, an dem der Abschnitt stattfindet.
-        abschnittsdatum: "abschnittsdatum" => Datum, required;
+        abschnittsdatum: "abschnittsdatum" => Datum, required, format(Ab1900);
         /// Uhrzeit, zu der der Abschnitt beginnt.
         anfangszeit: "anfangszeit" => Uhrzeit, required;
         /// J, wenn die Uhrzeit den Abstand zum vorherigen Abschnitt angibt.
@@ -86,7 +87,7 @@ elements! {
         /// Nummer des Abschnitts.
         abschnittsnr: "abschnittsnr" => u8, required, range(0..=99);
         /// Anzahl der Starter; bei Staffeln die Zahl der Teilnehmenden.
-        anzahl_starter: "anzahlStarter" => u16;
+        anzahl_starter: "anzahlStarter" => u16, format(AbEins);
         /// Strecke in Metern, 1 bis 25000, oder 0 für sonstige.
         einzelstrecke: "einzelstrecke" => u16, required, range(0..=25000);
         /// Schwimmart.

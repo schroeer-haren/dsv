@@ -68,9 +68,7 @@ impl Bauer<'_, '_> {
 
     fn text(&mut self) -> Result<String> {
         if self.frei()? {
-            // Bekannt (#15, P4): `Text::encode` lässt U+FEFF am Rand stehen, der Leser nicht.
-            // Mit `document::trim` in `schema/field.rs` entfällt diese Ausnahme.
-            return Ok(self.u.arbitrary::<String>()?.replace('\u{feff}', ""));
+            return self.u.arbitrary();
         }
         Ok((*self.u.choose(&["Muster, Mia", "SV Änders & Co.", "a (* b", "*)", "x:y", "0"])?)
             .into())

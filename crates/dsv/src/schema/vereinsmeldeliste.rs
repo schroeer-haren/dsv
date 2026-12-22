@@ -3,6 +3,7 @@
 //! Erzeuger, Veranstaltung und Abschnitte stehen in [`common`](super::common). Verein, Wettkampf
 //! und Staffelbesetzung haben hier andere Felder als in den Ergebnislisten.
 
+use super::Format::{AbEins, DsvId, Exceptions, Landesverband, Nation, Vierstellig};
 use super::Version::Dsv8;
 use super::codes::{
     Ausuebung, Geschlecht, Kampfrichtergruppe, Kampfrichterposition, Klassentyp, Startklasse,
@@ -28,7 +29,7 @@ elements! {
         /// Nummer des Abschnitts, in dem der Wettkampf stattfindet.
         abschnittsnr: "abschnittsnr" => u8, required, range(0..=99);
         /// Anzahl der Starter; bei Staffeln die Zahl der Teilnehmenden.
-        anzahl_starter: "anzahlStarter" => u16;
+        anzahl_starter: "anzahlStarter" => u16, format(AbEins);
         /// Strecke in Metern, 1 bis 25000, oder 0 für sonstige.
         einzelstrecke: "einzelstrecke" => u16, required, range(0..=25000);
         /// Schwimmart.
@@ -51,11 +52,11 @@ elements! {
         /// Name des Vereins.
         vereinsbezeichnung: "vereinsbezeichnung" => Text, required;
         /// Vierstellige Vereinskennzahl; 0 bei nicht dem DSV angehörenden Vereinen.
-        vereinskennzahl: "vereinskennzahl" => Kennzahl, required, none("0"), range(0..=9999);
+        vereinskennzahl: "vereinskennzahl" => Kennzahl, required, none("0"), range(0..=9999), format(Vierstellig);
         /// Kennzahl des Landesschwimmverbands; 0 im Ausland, 99 bei Auswahlmannschaften.
-        landesschwimmverband: "landesschwimmverband" => u16, required, range(0..=99);
+        landesschwimmverband: "landesschwimmverband" => u16, required, range(0..=99), format(Landesverband);
         /// WA-Nationenkürzel, dreistellig.
-        nationenkuerzel: "nationenkuerzel" => Text, required;
+        nationenkuerzel: "nationenkuerzel" => Text, required, format(Nation);
         /// J, wenn der Verein eine Lastschrifterlaubnis erteilt hat.
         lastschrift: "lastschrift" => JaNein, default("N"), since(Dsv8);
     }
@@ -70,7 +71,7 @@ elements! {
         /// Ort.
         ort: "ort" => Text;
         /// WA-Nationenkürzel, dreistellig.
-        land: "land" => Text;
+        land: "land" => Text, format(Nation);
         /// Telefonnummer.
         telefon: "telefon" => Text;
         /// Faxnummer.
@@ -117,7 +118,7 @@ elements! {
         /// Name und Vorname.
         name: "name" => Text, required;
         /// Sechsstellige DSV-ID; 0 wenn unbekannt.
-        dsv_id: "dsvId" => u32, required, none("0");
+        dsv_id: "dsvId" => u32, required, none("0"), format(DsvId);
         /// Kennung der Person innerhalb dieser Veranstaltung.
         veranstaltungs_id: "veranstaltungsId" => u32, required;
         /// Geschlecht der Person.
@@ -129,11 +130,11 @@ elements! {
         /// Nummer der Trainerin oder des Trainers aus `TRAINER`.
         nummer_trainer: "nummerTrainer" => u32;
         /// WA-Nationenkürzel; leer wenn unbekannt.
-        nationalitaet_1: "nationalitaet1" => Text;
+        nationalitaet_1: "nationalitaet1" => Text, format(Nation);
         /// Zweite Staatsangehörigkeit.
-        nationalitaet_2: "nationalitaet2" => Text;
+        nationalitaet_2: "nationalitaet2" => Text, format(Nation);
         /// Dritte Staatsangehörigkeit.
-        nationalitaet_3: "nationalitaet3" => Text;
+        nationalitaet_3: "nationalitaet3" => Text, format(Nation);
     }
     /// Startklassen im Para-Schwimmen.
     "HANDICAP" as HandicapRow, spec "S. 22" {
@@ -152,7 +153,7 @@ elements! {
         /// Startklasse für Lagen.
         startklasse_lagen: "startklasseLagen" => StartklasseLagen, required;
         /// Ausnahmen der Klassifizierung nach der Liste des DBS, getrennt durch Leerzeichen.
-        exceptions: "exceptions" => Text;
+        exceptions: "exceptions" => Text, format(Exceptions);
     }
     /// Meldung einer Person zu einem Wettkampf.
     "STARTPN" as StartpnRow, spec "S. 23" {
