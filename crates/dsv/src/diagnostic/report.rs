@@ -100,10 +100,12 @@ pub(crate) struct Report {
     more_losses: BTreeMap<u32, (String, u32)>,
     /// Zeilen, die im Modell ganz fehlen.
     skipped: BTreeSet<u32>,
-    /// Stelle im Modell zu jeder Zeile; nur beim Lesen gefüllt.
-    places: BTreeMap<u32, Place>,
-    /// Umgekehrt die erste Zeile zu jeder Stelle. Entsteht erst, wenn eine Regel sie braucht.
+    /// Zeilen mit ihrer Stelle im Modell; nur beim Lesen gefüllt.
+    places: Vec<(u32, Place)>,
+    /// Umgekehrt die erste Zeile zu jeder Stelle. Lohnt sich erst bei vielen Befunden.
     lines: Option<BTreeMap<Place, u32>>,
+    /// Wie oft schon eine Zeile zu einer Stelle gesucht wurde.
+    searches: u32,
 }
 
 impl Report {
@@ -123,8 +125,9 @@ impl Report {
             losses: Vec::new(),
             more_losses: BTreeMap::new(),
             skipped: BTreeSet::new(),
-            places: BTreeMap::new(),
+            places: Vec::new(),
             lines: None,
+            searches: 0,
         }
     }
 
@@ -134,7 +137,7 @@ impl Report {
 
     /// Merkt sich, wo eine Zeile im Modell steht.
     pub(crate) fn locate(&mut self, line: u32, place: Place) {
-        self.places.insert(line, place);
+        self.places.push((line, place));
         self.lines = None;
     }
 
@@ -230,6 +233,7 @@ impl Report {
 
     /// Schließt den Durchgang ab: ergänzt Pfade und ordnet nach Zeilen.
     pub(crate) fn finish(mut self) -> (Vec<Diagnostic>, Vec<Loss>) {
+        self.places.sort_by_key(|&(line, _)| line);
         let mut losses = core::mem::take(&mut self.losses);
         for loss in &mut losses {
             if let (Some(place), Some(field)) = (self.place_of(loss.line), loss.field.as_deref()) {
@@ -288,17 +292,33 @@ impl Report {
         (diagnostics, losses)
     }
 
+    /// Setzt voraus, dass `finish` die Stellen nach Zeilen geordnet hat.
     fn place_of(&self, line: u32) -> Option<Place> {
-        self.places.get(&line).copied()
+        let index = self.places.binary_search_by_key(&line, |&(line, _)| line).ok()?;
+        self.places.get(index).map(|&(_, place)| place)
     }
 
     fn line_of(&mut self, place: Place) -> Option<u32> {
+        /// So viele Suchen kosten etwa so viel wie ein Verzeichnis.
+        const SEARCHES: u32 = 32;
+
+        let lines = |(line, found): &(u32, Place)| (*found == place).then_some(*line);
+        if self.searches < SEARCHES {
+            self.searches += 1;
+            return self.places.iter().filter_map(lines).min();
+        }
         let places = &self.places;
-        let lines = self.lines.get_or_insert_with(|| {
-            // Rückwärts, damit die erste Zeile gewinnt.
-            places.iter().rev().map(|(&line, &place)| (place, line)).collect()
+        let index = self.lines.get_or_insert_with(|| {
+            let mut index = BTreeMap::new();
+            for &(line, place) in places {
+                index
+                    .entry(place)
+                    .and_modify(|first: &mut u32| *first = line.min(*first))
+                    .or_insert(line);
+            }
+            index
         });
-        lines.get(&place).copied()
+        index.get(&place).copied()
     }
 
     /// Ob die beanstandete Angabe im Modell fehlt.

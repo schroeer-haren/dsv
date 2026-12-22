@@ -249,20 +249,21 @@ fn check_result(
     // Eine 0 schreibt die Norm für „keine Angabe“; im Modell sagt sie dasselbe wie `None`.
     let has_time = endzeit.is_some_and(|zeit| zeit.hundredths() > 0);
     let mut time_missing = false;
-    let mut seen = BTreeSet::new();
+    check_duplicates(
+        platzierungen.iter().map(|platzierung| platzierung.wertung),
+        |index, wertung| {
+            place
+                .row(DiagnosticCode::DuplicateEntry, "wertungsId", index)
+                .value(wertung.to_string())
+        },
+        report,
+    );
     for (index, platzierung) in platzierungen.iter().enumerate() {
         // Eine Wertung gehört zu genau einem Wettkampf.
         if known.wertungen.get(&platzierung.wertung) != Some(key) {
             report.push(
                 place
                     .row(DiagnosticCode::DanglingReference, "wertungsId", index)
-                    .value(platzierung.wertung.to_string()),
-            );
-        }
-        if !seen.insert(platzierung.wertung) {
-            report.push(
-                place
-                    .row(DiagnosticCode::DuplicateEntry, "wertungsId", index)
                     .value(platzierung.wertung.to_string()),
             );
         }
@@ -294,13 +295,17 @@ fn check_result(
 /// Meldet Einträge, die die Datei nicht auseinanderhalten kann. Der Leser verwürfe den
 /// zweiten als Widerspruch.
 fn check_duplicates<K: Ord + Copy>(
-    keys: impl Iterator<Item = K>,
+    keys: impl ExactSizeIterator<Item = K> + Clone,
     finding: impl Fn(usize, K) -> Finding,
     report: &mut Report,
 ) {
+    // Fast alle Listen sind kurz; dort ist Vergleichen schneller, als eine Menge anzulegen.
+    let short = keys.len() <= 32;
     let mut seen = BTreeSet::new();
-    for (index, key) in keys.enumerate() {
-        if !seen.insert(key) {
+    for (index, key) in keys.clone().enumerate() {
+        let known =
+            if short { keys.clone().take(index).any(|k| k == key) } else { !seen.insert(key) };
+        if known {
             report.push(finding(index, key));
         }
     }
