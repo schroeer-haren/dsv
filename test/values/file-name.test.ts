@@ -66,6 +66,8 @@ describe('buildDsvFileName', () => {
     ['Verein fehlt', { verein: undefined }],
     ['vom Ort bleibt nichts übrig', { ort: ' - ' }],
     ['Datum gibt es nicht', { letzterAbschnitt: { day: 31, month: 2, year: 2027 } }],
+    ['Jahr 27', { letzterAbschnitt: { day: 10, month: 1, year: 27 } }],
+    ['gepackt als Text', { gepackt: 'N' as unknown as boolean }],
     ['laufende Nummer 0', { laufendeNummer: 0 }],
     ['DSV7 gepackt', { version: 7, gepackt: true }],
   ])('wirft: %s', (_name, over) => {

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { writeDsv } from '../../src/write/write-dsv.js';
 import { parseDsv, parseDsvOrThrow } from '../../src/parse/parse-dsv.js';
 
 const FILE = [
@@ -323,5 +324,33 @@ describe('parseDsv — nicht unterstützte Formatversion', () => {
         'unsupported-format-version',
       );
     }
+  });
+});
+
+describe('parseDsv — Element hinter einem Kommentar', () => {
+  const text = [
+    '(* erzeugt *) FORMAT:Vereinsmeldeliste;8;',
+    '(* Nachmeldung *) STARTPN:11;3;;',
+    '(* offen STARTPN:12;3;;',
+    '(* Ende *) DATEIENDE',
+    '',
+  ].join('\r\n');
+
+  it('liest es mit einem Hinweis und meldet, was unlesbar bleibt', () => {
+    const { document, diagnostics, ok } = parseDsv(text);
+
+    expect(ok).toBe(true);
+    expect(document.version).toBe(8);
+    expect(document.items.map((i) => i.kind)).toEqual(['element', 'element', 'comment', 'element']);
+    expect(diagnostics.map((d) => [d.code, d.severity, d.line])).toEqual([
+      ['element-after-comment', 'info', 1],
+      ['element-after-comment', 'info', 2],
+      ['malformed-comment', 'warning', 3],
+      ['element-after-comment', 'info', 4],
+    ]);
+  });
+
+  it('gibt die Datei byte-identisch zurück', () => {
+    expect(writeDsv(parseDsv(text).document)).toBe(text);
   });
 });

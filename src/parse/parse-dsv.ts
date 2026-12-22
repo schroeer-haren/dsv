@@ -11,8 +11,12 @@ import { isSupportedVersion, unsupportedFormatVersion } from '../validate/format
  * entgegen: Damit lässt sich später eine streamende Quelle einsetzen, ohne
  * diese Funktion zu ändern.
  */
-function collectItems(lines: Iterable<SourceLine>): DsvItem[] {
+function collectItems(lines: Iterable<SourceLine>): {
+  items: DsvItem[];
+  commentFindings: Diagnostic[];
+} {
   const items: DsvItem[] = [];
+  const commentFindings: Diagnostic[] = [];
 
   for (const line of lines) {
     const lexed = lexLine(line.content, line.number);
@@ -24,26 +28,48 @@ function collectItems(lines: Iterable<SourceLine>): DsvItem[] {
         fields: lexed.fields,
         rawFields: lexed.rawFields,
         comment: lexed.comment,
+        ...(lexed.leadingComment === undefined ? {} : { leadingComment: lexed.leadingComment }),
         bare: lexed.bare,
         terminated: lexed.terminated,
         line: line.number,
         raw: line.content,
         eol: line.eol,
       });
+      if (lexed.leadingComment !== undefined) {
+        commentFindings.push(
+          createDiagnostic(
+            'element-after-comment',
+            'info',
+            `${lexed.element} follows a comment on the same line and was read`,
+            { line: line.number, data: { element: lexed.element } },
+          ),
+        );
+      }
       continue;
+    }
+
+    if (lexed.kind === 'comment' && lexed.malformed === true) {
+      commentFindings.push(
+        createDiagnostic(
+          'malformed-comment',
+          'warning',
+          'The comment is not closed or is followed by text; the line was ignored',
+          { line: line.number },
+        ),
+      );
     }
 
     items.push({ kind: lexed.kind, raw: line.content, line: line.number, eol: line.eol });
   }
 
-  return items;
+  return { items, commentFindings };
 }
 
 const AT_START = { line: 1 };
 
 export function parseDsv(input: string): ParseResult<DsvDocument> {
   const source = createSourceText(input);
-  const items = collectItems(source.lines);
+  const { items, commentFindings } = collectItems(source.lines);
   const diagnostics: Diagnostic[] = [];
 
   const elements = items.filter((i): i is DsvRecord => i.kind === 'element');
@@ -110,6 +136,8 @@ export function parseDsv(input: string): ParseResult<DsvDocument> {
   // entscheiden, ob ihn das stört.
   //
   // Beim Schreiben ist der Befund unzulässig; siehe `write-typed-list.ts`.
+  diagnostics.push(...commentFindings);
+
   for (const item of elements) {
     if (item.terminated) continue;
     diagnostics.push(

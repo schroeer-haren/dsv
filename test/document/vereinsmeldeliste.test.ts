@@ -343,6 +343,14 @@ describe('projectVereinsmeldeliste', () => {
     const vorlauf = line('WETTKAMPF', ['1', 'V', '1', '1', '100', 'F', 'GL', 'W', '', '']);
     const finale = line('WETTKAMPF', ['1', 'F', '1', '1', '100', 'F', 'GL', 'W', '1', 'V']);
 
+    const entscheidung = line('WETTKAMPF', ['1', 'E', '1', '1', '100', 'F', 'GL', 'W', '', '']);
+
+    it('liest eine leere Zahl der Starter als 1', () => {
+      const leer = line('WETTKAMPF', ['1', 'V', '1', '', '100', 'F', 'GL', 'W', '', '']);
+      const { graph } = project(ABSCHNITT, leer, VEREIN, ANSPRECHPARTNER);
+      expect(graph.wettkampfByKey.get('1:V')?.anzahlStarter).toBe('1');
+    });
+
     it('ordnet zu, wenn es genau einen Wettkampf mit der Nummer gibt', () => {
       const { graph, diagnostics } = project(
         ...RUMPF,
@@ -354,11 +362,34 @@ describe('projectVereinsmeldeliste', () => {
       expect(graph.personById.get(1)?.starts[0]?.wettkampfart).toBe('V');
     });
 
-    it('meldet mehrere Wettkämpfe mit derselben Nummer als mehrdeutig', () => {
+    it('meint bei Vorlauf und Finale mit derselben Nummer den Vorlauf', () => {
+      for (const reihenfolge of [
+        [vorlauf, finale],
+        [finale, vorlauf],
+      ]) {
+        const { graph, diagnostics } = project(
+          ABSCHNITT,
+          ...reihenfolge,
+          VEREIN,
+          ANSPRECHPARTNER,
+          pnmeldung(),
+          stmeldung(),
+          line('STARTPN', ['1', '1', '00:01:02,11']),
+          line('STARTST', ['9001', '1', '']),
+        );
+
+        expect(diagnostics).toEqual([]);
+        expect(graph.personById.get(1)?.starts[0]?.wettkampfart).toBe('V');
+        expect(graph.staffelById.get(9001)?.starts[0]?.wettkampfart).toBe('V');
+        expect(graph.wettkampfByKey.get('1:F')?.starts).toEqual([]);
+      }
+    });
+
+    it('meldet Vorlauf und Entscheidung mit derselben Nummer als mehrdeutig', () => {
       const result = project(
         ABSCHNITT,
         vorlauf,
-        finale,
+        entscheidung,
         VEREIN,
         ANSPRECHPARTNER,
         pnmeldung(),
@@ -375,7 +406,7 @@ describe('projectVereinsmeldeliste', () => {
       const result = project(
         ABSCHNITT,
         vorlauf,
-        finale,
+        entscheidung,
         VEREIN,
         ANSPRECHPARTNER,
         stmeldung(),
