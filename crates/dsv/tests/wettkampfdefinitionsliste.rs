@@ -5,7 +5,13 @@
 
 use std::path::Path;
 
+use dsv::vereinsmeldeliste::Verein;
 use dsv::wettkampfdefinitionsliste::{Meldegeld, Pflichtzeit};
+use dsv::{
+    Altersklasse, Betrag, ChangeKind, Datum, DiagnosticCode, Erzeuger, Geschlecht, Kontakt,
+    Listenart, Meldegeldtyp, Reading, Severity, Version, Wertungsklasse, WettkampfKey,
+    Wettkampfart, Wettkampfdefinitionsliste, Zeit,
+};
 use dsv::{
     Altersklasse, Betrag, ChangeKind, Datum, DiagnosticCode, Geschlecht, Listenart, Meldegeldtyp,
     Reading, Severity, Version, Wertungsklasse, WettkampfKey, Wettkampfart,

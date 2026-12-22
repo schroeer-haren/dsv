@@ -10,10 +10,10 @@ use dsv::vereinsmeldeliste::{
     Trainer, Verein, Wettkampf,
 };
 use dsv::{
-    ChangeKind,     Altersklasse, Ausuebung, Bahnlaenge, DiagnosticCode, Erzeuger, Geschlecht, Kampfrichtergruppe,
-    Kampfrichterposition, Kontakt, Reading, Severity, Startklasse, StartklasseBrust,
-    StartklasseLagen, Strecke, Technik, Veranstaltung, Vereinsmeldeliste, Version, Wertungsklasse,
-    Wettkampfart, Zeitmessung,
+    Altersklasse, Ausuebung, Bahnlaenge, ChangeKind, DiagnosticCode, Erzeuger, Geschlecht,
+    Kampfrichtergruppe, Kampfrichterposition, Kontakt, Reading, Severity, Startklasse,
+    StartklasseBrust, StartklasseLagen, Strecke, Technik, Veranstaltung, Vereinsmeldeliste,
+    Version, Wertungsklasse, Wettkampfart, Zeitmessung,
 };
 
 const MELDUNG: &str = include_str!("../../../test/fixtures/synth/vereinsmeldung.dsv8");
