@@ -14,7 +14,7 @@ use dsv::ergebnisliste::{
 use dsv::{
     Altersklasse, Ausrichter, Ausuebung, Bahnlaenge, Bestenliste, Datum, Enm, Ergebnisliste,
     Erzeuger, Geschlecht, Kampfrichterposition, Kontakt, Nichtwertung, Qualifikation, Strecke,
-    Technik, Uhrzeit, Veranstaltung, Version, Wertung, Wertungsklasse, Wettkampfart, WettkampfKey,
+    Technik, Uhrzeit, Veranstaltung, Version, Wertung, Wertungsklasse, Wettkampfart,
     Zeit, Zeitmessung,
 };
 use libfuzzer_sys::fuzz_target;
@@ -69,7 +69,8 @@ impl Bauer<'_, '_> {
         if self.frei()? {
             return self.u.arbitrary();
         }
-        Ok((*self.u.choose(&["Muster, Mia", "SV Änders & Co.", "a (* b", "*)", "x:y", "0"])?).into())
+        Ok((*self.u.choose(&["Muster, Mia", "SV Änders & Co.", "a (* b", "*)", "x:y", "0"])?)
+            .into())
     }
 
     fn nation(&mut self) -> Result<String> {
@@ -150,7 +151,12 @@ impl Bauer<'_, '_> {
         };
         for nummer in 1..=self.u.int_in_range(1..=2)? {
             let uhrzeit = Uhrzeit::new(self.u.int_in_range(0..=24)?, 30);
-            liste.abschnitte.push(Abschnitt::new(nummer, datum(self)?, uhrzeit, self.u.arbitrary()?));
+            liste.abschnitte.push(Abschnitt::new(
+                nummer,
+                datum(self)?,
+                uhrzeit,
+                self.u.arbitrary()?,
+            ));
         }
         // Ein Protokoll verlangt ein Kampfgericht.
         for _ in 0..self.u.int_in_range(1..=2)? {
@@ -198,7 +204,8 @@ impl Bauer<'_, '_> {
     fn teilnehmende(&mut self, liste: &mut Ergebnisliste, art: Ergebnisart) -> Result<()> {
         let anzahl = if art == Ergebnisart::Vereinsergebnisliste { 1 } else { 2 };
         for nummer in 1..=anzahl {
-            let kennzahl = if self.frei()? { self.vielleicht(|b| b.klein(0, 9999))? } else { Some(nummer) };
+            let kennzahl =
+                if self.frei()? { self.vielleicht(|b| b.klein(0, 9999))? } else { Some(nummer) };
             let verband = if self.frei()? { self.vielleicht(|b| b.klein(0, 99))? } else { Some(9) };
             liste.vereine.push(Verein::new(self.text()?, kennzahl, verband, self.nation()?));
         }
@@ -277,8 +284,7 @@ impl Bauer<'_, '_> {
             let meter = if self.frei()? { self.u.arbitrary()? } else { bahn * 50 };
             start.zwischenzeiten.push(Zwischenzeit::new(meter, self.zeit()?));
         }
-        start.reaktion =
-            self.vielleicht(|b| Ok(Reaktion::new(b.zeit()?, b.u.arbitrary()?)))?;
+        start.reaktion = self.vielleicht(|b| Ok(Reaktion::new(b.zeit()?, b.u.arbitrary()?)))?;
         Ok(start)
     }
 
@@ -290,7 +296,11 @@ impl Bauer<'_, '_> {
         if grund.is_some() || self.frei()? {
             start.disqualifiziert = self.vielleicht(|b| {
                 let staffel = b.u.arbitrary()?;
-                Ok(if staffel { Disqualifiziert::Staffel } else { Disqualifiziert::Position(b.stelle(4)?) })
+                Ok(if staffel {
+                    Disqualifiziert::Staffel
+                } else {
+                    Disqualifiziert::Position(b.stelle(4)?)
+                })
             })?;
         }
         start.nichtwertung = grund;

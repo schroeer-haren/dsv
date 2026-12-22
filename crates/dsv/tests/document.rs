@@ -55,7 +55,8 @@ fn liest_auch_unbekannte_und_kaputte_dateien() {
 
 #[test]
 fn unterscheidet_unklare_kommentarzeilen() {
-    let text = "(* a *)\n(* STARTPN:1;1;; *)\n(* offen\n(* a *) bitte beachten\n(* a *) DATEIENDE\n ";
+    let text =
+        "(* a *)\n(* STARTPN:1;1;; *)\n(* offen\n(* a *) bitte beachten\n(* a *) DATEIENDE\n ";
     let kinds: Vec<_> = document(text)
         .lines()
         .map(|line| match line.kind {

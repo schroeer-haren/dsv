@@ -404,6 +404,9 @@ mod tests {
         assert!(antwort["ok"]["text"].as_str().unwrap().contains("ERZEUGER:x;"));
 
         let antwort = json(&document("\n\n(* x *)\n(* y".as_bytes()));
-        assert_eq!(antwort["ok"], json(r#"{"fieldNames":{},"elements":[],"comments":[3],"malformedComments":[4]}"#));
+        assert_eq!(
+            antwort["ok"],
+            json(r#"{"fieldNames":{},"elements":[],"comments":[3],"malformedComments":[4]}"#)
+        );
     }
 }
