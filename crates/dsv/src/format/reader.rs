@@ -105,6 +105,10 @@ impl<'a> RowSource<'a> {
             };
             *count += 1;
             let def = occurrence.def;
+            // Der Inhalt kommt trotzdem ins Modell; verloren geht er so nicht.
+            if !occurrence.exists_in(report.version) {
+                report.push(Finding::new(Code::NotInVersion).line(line.number).value(def.name));
+            }
             if !raw.terminated {
                 report.push(
                     Finding::new(Code::UnterminatedFieldList).line(line.number).element(def.name),

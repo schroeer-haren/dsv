@@ -123,17 +123,35 @@ pub(crate) struct Occurrence {
     pub(crate) min: u32,
     /// `None` heißt beliebig oft.
     pub(crate) max: Option<u32>,
+    /// Das Element gibt es erst ab dieser Version.
+    pub(crate) since: Option<Version>,
 }
 
 impl Occurrence {
     /// Genau einmal.
     pub(crate) const fn once<R: Row<'static>>() -> Self {
-        Self { def: R::DEF, min: 1, max: Some(1) }
+        Self { def: R::DEF, min: 1, max: Some(1), since: None }
+    }
+
+    /// Höchstens einmal.
+    #[allow(dead_code, reason = "braucht erst die Wettkampfdefinitionsliste")]
+    pub(crate) const fn at_most_once<R: Row<'static>>() -> Self {
+        Self { def: R::DEF, min: 0, max: Some(1), since: None }
     }
 
     /// Mindestens `min`-mal.
     pub(crate) const fn many<R: Row<'static>>(min: u32) -> Self {
-        Self { def: R::DEF, min, max: None }
+        Self { def: R::DEF, min, max: None, since: None }
+    }
+
+    #[allow(dead_code, reason = "braucht erst die Wettkampfdefinitionsliste")]
+    pub(crate) const fn since(self, version: Version) -> Self {
+        Self { since: Some(version), ..self }
+    }
+
+    /// Ob es das Element in dieser Version gibt.
+    pub(crate) fn exists_in(&self, version: Version) -> bool {
+        self.since.is_none_or(|since| since <= version)
     }
 }
 

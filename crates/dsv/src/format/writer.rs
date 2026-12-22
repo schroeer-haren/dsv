@@ -28,9 +28,14 @@ impl<'r> RowWriter<'r> {
 
     /// Hängt eine Zeile an. `place` sagt, wo ihr Inhalt im Modell steht.
     pub(crate) fn row<'a, R: Row<'a>>(&mut self, place: Place, row: &R) {
-        let position = self.list.elements.iter().position(|o| o.def.name == R::DEF.name);
-        if let Some(count) = position.and_then(|p| self.counts.get_mut(p)) {
+        let version = self.report.version;
+        let mut elements = self.list.elements.iter().zip(&mut self.counts);
+        if let Some((occurrence, count)) = elements.find(|(o, _)| o.def.name == R::DEF.name) {
             *count += 1;
+            if !occurrence.exists_in(version) {
+                let finding = Finding::new(Code::NotInVersion).place(place).value(R::DEF.name);
+                self.report.push(finding);
+            }
         }
         self.text.push_str(R::DEF.name);
         self.text.push(':');
@@ -56,6 +61,9 @@ impl<'r> RowWriter<'r> {
 pub(super) fn check_counts(list: &'static ListDef, counts: &[u32], report: &mut Report) {
     for (occurrence, &count) in list.elements.iter().zip(counts) {
         let element = occurrence.def.name;
+        if !occurrence.exists_in(report.version) {
+            continue;
+        }
         if count < occurrence.min {
             report.push(Finding::new(Code::MissingElement).element(element));
         } else if let Some(max) = occurrence.max.filter(|&max| count > max) {
