@@ -7,7 +7,7 @@ mod writer;
 pub(crate) use reader::{RowSource, header};
 pub(crate) use writer::RowWriter;
 
-use alloc::{format, string::String, vec::Vec};
+use alloc::{borrow::ToOwned, format, string::String, vec::Vec};
 
 use crate::diagnostic::{DiagnosticCode, Severity};
 use crate::schema::{FieldDef, Listenart, Note, Version};
@@ -78,6 +78,24 @@ fn check_cell(
             }
         },
     }
+}
+
+/// Prüft die Form eines Werts, der sonst in Ordnung ist. Er bleibt lesbar.
+fn check_format(
+    def: &FieldDef,
+    raw: &str,
+    listenart: Listenart,
+    reading: bool,
+) -> Option<CellProblem> {
+    let format = def.format.filter(|format| !format.matches(raw))?;
+    // Eine Meldeliste lehnte schon 1.2.0 deswegen ab. In den übrigen Listen ist die Regel neu,
+    // und echte Protokolle verstoßen dagegen.
+    let strict = !reading && listenart == Listenart::Vereinsmeldeliste;
+    Some(CellProblem {
+        code: DiagnosticCode::ImplausibleValue,
+        severity: Some(if strict { Severity::Error } else { Severity::Warning }),
+        expected: format.expected().to_owned(),
+    })
 }
 
 #[cfg(test)]
@@ -197,10 +215,13 @@ mod tests {
     #[test]
     fn meldegeldtyp_liest_jede_schreibung_und_schreibt_die_der_norm() {
         let (row, found) = read_row("MELDEGELD:WKMELDEGELD;5,00;1;", Dsv8);
-        assert_eq!(found, [(DiagnosticCode::UnknownCode, Severity::Warning)]);
+        // Den Wettkampf 1 gibt es in dieser einen Zeile nicht.
+        let dangling = (DiagnosticCode::DanglingReference, Severity::Warning);
+        assert_eq!(found, [(DiagnosticCode::UnknownCode, Severity::Warning), dangling]);
         assert_eq!(typ(row), Some(Meldegeldtyp::Wettkampfmeldegeld));
         let wrong = Meldegeldtyp::Unbekannt("WKMELDEGELD".into());
-        assert_eq!(write_row(&meldegeld(wrong), Dsv8), [DiagnosticCode::UnknownCode]);
+        let missing = DiagnosticCode::ConditionalFieldRequired;
+        assert_eq!(write_row(&meldegeld(wrong), Dsv8), [DiagnosticCode::UnknownCode, missing]);
     }
 
     #[test]

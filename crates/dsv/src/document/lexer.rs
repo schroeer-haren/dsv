@@ -54,9 +54,11 @@ pub(crate) fn lines(text: &str) -> impl Iterator<Item = RawLine<'_>> {
 pub(crate) enum Lexed<'a> {
     Blank,
     /// `malformed`: Der Kommentar ist nicht geschlossen, oder dahinter steht etwas, das
-    /// nicht sicher ein Element ist.
+    /// nicht sicher ein Element ist. `lost` nennt das Element, wenn dort erkennbar eins steht
+    /// und nicht eindeutig gestrichen ist.
     Comment {
         malformed: bool,
+        lost: Option<&'a str>,
     },
     Element(RawElement<'a>),
 }
@@ -103,6 +105,13 @@ impl<'a> RawElement<'a> {
 /// Die Felder einer Zeile ohne umgebende Leerzeichen.
 #[derive(Debug, Clone)]
 pub(crate) struct Fields<'a>(Option<core::str::Split<'a, char>>);
+
+impl<'a> Fields<'a> {
+    /// Eine Feldliste ohne ihr letztes Semikolon.
+    pub(crate) fn new(list: &'a str) -> Self {
+        Self(Some(list.split(';')))
+    }
+}
 
 impl<'a> Iterator for Fields<'a> {
     type Item = &'a str;
@@ -155,18 +164,45 @@ fn lex_comment_line(line: &str) -> Lexed<'_> {
     let mut nested = false;
     while let Some(comment) = rest.strip_prefix("(*") {
         let Some((inside, behind)) = comment.split_once("*)") else {
-            return Lexed::Comment { malformed: true };
+            return Lexed::Comment { malformed: true, lost: None };
         };
         nested |= inside.contains("(*");
         rest = trim_start(behind);
     }
     if rest.is_empty() {
-        return Lexed::Comment { malformed: false };
+        return Lexed::Comment { malformed: false, lost: None };
     }
-    if nested || has_stray_close(rest) || !looks_like_element(rest) {
-        return Lexed::Comment { malformed: true };
+    let name = element_name(rest);
+    let terminated = rest.contains(';') || !rest.contains(':');
+    if name.is_some() && terminated && !nested && !has_stray_close(rest) {
+        return Lexed::Element(lex_element(line, line.len() - rest.len()));
     }
-    Lexed::Element(lex_element(line, line.len() - rest.len()))
+    // Ein `DATEIENDE` enthält nichts, was fehlen könnte.
+    let lost = name.filter(|&name| name != "DATEIENDE" && !is_struck(line));
+    Lexed::Comment { malformed: true, lost }
+}
+
+/// Ob die äußere Klammer erst am Ende der Zeile schließt, also alles darin gestrichen ist.
+fn is_struck(line: &str) -> bool {
+    let mut rest = trim(line);
+    let mut open = 0_usize;
+    while let Some(position) = rest.find(['(', '*']) {
+        let (_, bracket) = rest.split_at(position);
+        let skip = if bracket.starts_with("(*") {
+            open += 1;
+            2
+        } else if bracket.starts_with("*)") {
+            open = open.saturating_sub(1);
+            if open == 0 {
+                return bracket == "*)";
+            }
+            2
+        } else {
+            1
+        };
+        rest = bracket.get(skip..).unwrap_or_default();
+    }
+    false
 }
 
 /// Ob ein `*)` ohne `(*` davor vorkommt.
@@ -187,11 +223,18 @@ fn has_stray_close(text: &str) -> bool {
     false
 }
 
-/// Ein bekannter Name mit Doppelpunkt und mindestens einem Semikolon, oder `DATEIENDE`.
-fn looks_like_element(text: &str) -> bool {
+/// Der Name, wenn der Text mit einem Element der Norm beginnt, in deren Schreibweise.
+///
+/// Groß- und Kleinschreibung zählen nicht, wie bei Zeilen ohne Kommentar. Ohne Semikolon ist
+/// `Verein: siehe Anlage` aber gewöhnlicher Text und nur `VEREIN:…` ein Element.
+fn element_name(text: &str) -> Option<&'static str> {
+    let find = |name: &str| ELEMENT_NAMES.into_iter().find(|n| n.eq_ignore_ascii_case(name));
     match text.split_once(':') {
-        Some((name, rest)) => rest.contains(';') && ELEMENT_NAMES.contains(&trim_end(name)),
-        None => trim_end(text) == "DATEIENDE",
+        Some((name, rest)) => {
+            let name = trim_end(name);
+            find(name).filter(|known| rest.contains(';') || *known == name)
+        }
+        None => find(trim_end(text)).filter(|&name| name == "DATEIENDE"),
     }
 }
 
@@ -307,7 +350,7 @@ mod tests {
     #[test]
     fn erkennt_kommentar_und_leerzeile() {
         for line in ["(* x *)", "  (* x *)  ", "(* a *) (* b *)", "(* STARTPN:11;3;; *)"] {
-            assert_eq!(lex(line), Lexed::Comment { malformed: false }, "{line}");
+            assert_eq!(lex(line), Lexed::Comment { malformed: false, lost: None }, "{line}");
         }
         assert!(matches!(lex(" \t"), Lexed::Blank));
         assert_eq!(element("\u{feff}FORMAT:x;").name, "FORMAT");
@@ -334,7 +377,8 @@ mod tests {
 
     #[test]
     fn liest_ein_element_hinter_einem_kommentar() {
-        let cases: [(&str, &str, &str, &[&str]); 4] = [
+        let cases: [(&str, &str, &str, &[&str]); 5] = [
+            ("(* neu *) Startpn:11;3;", "(* neu *)", "Startpn", &["11", "3"]),
             ("(* Nachmeldung *) STARTPN:11;3;;", "(* Nachmeldung *)", "STARTPN", &["11", "3", ""]),
             ("\u{feff} (* a: b; *)STARTPN: 11;3", "(* a: b; *)", "STARTPN", &["11", "3"]),
             ("(* a *) (* b *) STARTPN:11;", "(* a *) (* b *)", "STARTPN", &["11"]),
@@ -358,20 +402,33 @@ mod tests {
             "(* STARTPN:11;3;;",
             "(* a *) bitte beachten",
             "(* a *) Hinweis: bitte; beachten",
+            "(* a *) Verein: siehe Anlage",
             "(* a (* b *) c *)",
             "(* a *) ACHTUNG: bitte melden; danke;",
             "(* a *) STARTPN",
-            "(* a *) startpn:1;",
             "(* (* Nachmeldung *) STARTPN:1;1;; *)",
-            "(* (* Nachmeldung *) STARTPN:1;1;;",
-            "(* gestrichen *) STARTPN:1;1;; *)",
             "(* (* a *) STARTPN:1;1;; (* b *) *)",
-            "(* a *) STARTPN:1;1;; (* b *) *)",
-            "(* a (* b *) (* c *) STARTPN:1;1;;",
             "(* (* Ende *) DATEIENDE *)",
+            "(* (* Ende *) DATEIENDE",
             "(*)",
         ] {
-            assert_eq!(lex(line), Lexed::Comment { malformed: true }, "{line}");
+            assert_eq!(lex(line), Lexed::Comment { malformed: true, lost: None }, "{line}");
+        }
+    }
+
+    /// Gelesen wird die Zeile nicht, aber sie verschwindet auch nicht still.
+    #[test]
+    fn nennt_das_element_einer_unklaren_zeile() {
+        for line in [
+            "(* (* Nachmeldung *) STARTPN:1;1;;",
+            "(* gestrichen *) STARTPN:1;1;; *)",
+            "(* gestrichen *) startpn:1;1;; *)",
+            "(* a *) STARTPN:1;1;; (* b *) *)",
+            "(* a (* b *) (* c *) STARTPN:1;1;;",
+            "(* a *) STARTPN:1",
+        ] {
+            let lost = Some("STARTPN");
+            assert_eq!(lex(line), Lexed::Comment { malformed: true, lost }, "{line}");
         }
     }
 

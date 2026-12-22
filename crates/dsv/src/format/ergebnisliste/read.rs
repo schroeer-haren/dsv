@@ -336,30 +336,113 @@ fn find_or_push<T, K: Ord>(
 /// Index der Person oder Staffel und ihres Starts.
 type StartPosition = (usize, usize);
 
+/// Die ersten Zeilen der Ziele eines Verweises. Die Norm empfiehlt, ein Ziel vor dem Verweis zu
+/// nennen; wer das umkehrt, bekommt einen Hinweis.
+struct Targets<K> {
+    element: &'static str,
+    lines: BTreeMap<K, u32>,
+    /// Zeile des letzten Ziels. Dahinter kann kein Verweis mehr zu früh kommen, und so ist es
+    /// in fast jeder Datei.
+    last: u32,
+}
+
+impl<K: Ord> Targets<K> {
+    const fn new(element: &'static str) -> Self {
+        Self { element, lines: BTreeMap::new(), last: 0 }
+    }
+
+    fn insert(&mut self, key: K, line: u32) {
+        self.last = self.last.max(line);
+        self.lines.entry(key).or_insert(line);
+    }
+
+    /// Zeile und Element eines Ziels.
+    fn row(&self, key: &K) -> Option<(u32, &'static str)> {
+        self.lines.get(key).map(|&line| (line, self.element))
+    }
+
+    fn check(&self, key: &K, row: SourceRow<'_>, report: &mut Report) {
+        if row.line < self.last && self.lines.get(key).is_some_and(|&line| line > row.line) {
+            report.note_early(row.line, row.def.name, self.element);
+        }
+    }
+}
+
+/// Worauf ein Ergebnis verweist, mit den Zeilen dazu.
+struct Lines {
+    wettkaempfe: Targets<WettkampfKey>,
+    wertungen: Targets<u32>,
+    vereine: Targets<u16>,
+    personen: Targets<u32>,
+    staffeln: Targets<u32>,
+}
+
+impl Lines {
+    const fn new() -> Self {
+        Self {
+            wettkaempfe: Targets::new("WETTKAMPF"),
+            wertungen: Targets::new("WERTUNG"),
+            vereine: Targets::new("VEREIN"),
+            personen: Targets::new("PERSON"),
+            staffeln: Targets::new("STAFFEL"),
+        }
+    }
+
+    fn check(
+        &self,
+        wettkampf: &WettkampfKey,
+        wertung: u32,
+        row: SourceRow<'_>,
+        report: &mut Report,
+    ) {
+        self.wettkaempfe.check(wettkampf, row, report);
+        self.wertungen.check(&wertung, row, report);
+    }
+}
+
 /// Findet Starts und Platzierungen wieder.
 #[derive(Default)]
 struct StartIndex {
     /// Erster Start zu Kennung und Wettkampf. So verweisen Zeiten und Besetzung.
-    by_id: BTreeMap<(u32, WettkampfKey), StartPosition>,
+    by_id: BTreeMap<(u32, WettkampfKey), StartRow>,
     /// Der zuletzt gesuchte Start: Zeiten eines Starts stehen fast immer beieinander.
-    last: Option<(u32, WettkampfKey, StartPosition)>,
+    last: Option<(u32, WettkampfKey, StartRow)>,
     /// Verzeichnisse für lange Listen, siehe [`find_or_push`].
     starts: BTreeMap<(usize, WettkampfKey), usize>,
     platzierungen: BTreeMap<(StartPosition, u32), usize>,
 }
 
+/// Ein Start und die Zeile, auf die seine Zeiten und seine Besetzung verweisen: im Protokoll das
+/// erste Ergebnis, in der Vereinsergebnisliste die Person oder Staffel.
+#[derive(Clone, Copy)]
+struct StartRow {
+    position: StartPosition,
+    line: u32,
+    element: &'static str,
+}
+
 impl StartIndex {
-    fn find(&mut self, id: Option<u32>, key: Option<WettkampfKey>) -> Option<StartPosition> {
+    /// Sucht den Start zu einer Zeile mit Zeiten oder Besetzung.
+    fn find(
+        &mut self,
+        id: Option<u32>,
+        key: Option<WettkampfKey>,
+        row: SourceRow<'_>,
+        report: &mut Report,
+    ) -> Option<StartPosition> {
         let (id, key) = (id?, key?);
-        if let Some((last_id, last_key, position)) = &self.last
-            && *last_id == id
-            && *last_key == key
-        {
-            return Some(*position);
+        let start = match &self.last {
+            Some((last_id, last_key, start)) if *last_id == id && *last_key == key => *start,
+            _ => {
+                let start = *self.by_id.get(&(id, key.clone()))?;
+                self.last = Some((id, key, start));
+                start
+            }
+        };
+        if start.line > row.line {
+            report.note_early(row.line, row.def.name, start.element);
         }
-        let position = *self.by_id.get(&(id, key.clone()))?;
-        self.last = Some((id, key, position));
-        Some(position)
+        Some(start.position)
     }
 }
 
@@ -368,6 +451,8 @@ struct Owner {
     list: &'static str,
     index: usize,
     id: u32,
+    /// Zeile und Element von Person oder Staffel, falls sie eine eigene haben.
+    row: Option<(u32, &'static str)>,
 }
 
 /// Trägt ein Ergebnis bei Person oder Staffel ein. Die Datei wiederholt es je Wertung; im
@@ -389,7 +474,9 @@ fn add_result<S: Gewertet>(
     );
     let position = (owner.index, number);
     if new {
-        index.by_id.entry((owner.id, ergebnis.wettkampf.clone())).or_insert(position);
+        let (line, element) = owner.row.unwrap_or((row.line, row.def.name));
+        let start = StartRow { position, line, element };
+        index.by_id.entry((owner.id, ergebnis.wettkampf.clone())).or_insert(start);
     }
     let Some(start) = starts.get_mut(number) else {
         return;
@@ -455,6 +542,7 @@ struct Builder {
     staffeln: BTreeMap<u32, usize>,
     einzelstarts: StartIndex,
     staffelstarts: StartIndex,
+    lines: Lines,
 }
 
 impl Builder {
@@ -469,6 +557,7 @@ impl Builder {
             staffeln: BTreeMap::new(),
             einzelstarts: StartIndex::default(),
             staffelstarts: StartIndex::default(),
+            lines: Lines::new(),
         }
     }
 
@@ -628,6 +717,7 @@ impl Builder {
                 wertungen: Vec::new(),
             });
             report.locate(source.line, Place::ROOT.at("wettkaempfe", index));
+            self.lines.wettkaempfe.insert(key.clone(), source.line);
             self.wettkaempfe.entry(key).or_insert(index);
         }
 
@@ -653,6 +743,7 @@ impl Builder {
                 source.line,
                 Place::ROOT.at("wettkaempfe", index).at("wertungen", wettkampf.wertungen.len()),
             );
+            self.lines.wertungen.insert(id, source.line);
             wettkampf.wertungen.push(Wertung {
                 id,
                 klasse: Wertungsklasse::from_fields(
@@ -676,9 +767,13 @@ impl Builder {
                 nationenkuerzel,
             } = row;
             report.locate(source.line, Place::ROOT.at("vereine", self.liste.vereine.len()));
+            let kennzahl = vereinskennzahl.value();
+            if let Some(kennzahl) = kennzahl {
+                self.lines.vereine.insert(kennzahl, source.line);
+            }
             self.liste.vereine.push(Verein::new(
                 text(vereinsbezeichnung),
-                vereinskennzahl.value(),
+                kennzahl,
                 landesschwimmverband.value(),
                 text(nationenkuerzel),
             ));
@@ -744,6 +839,10 @@ impl Builder {
             let Some(person) = self.liste.personen.get_mut(index) else {
                 continue;
             };
+            self.lines.check(&wettkampf, wertung, source, report);
+            if let Some(kennzahl) = &kennzahl {
+                self.lines.vereine.check(kennzahl, source, report);
+            }
             let ergebnis = Ergebnis {
                 wettkampf,
                 platzierung: Platzierung::new(wertung, platz.value()),
@@ -753,7 +852,7 @@ impl Builder {
                 enm: erhoehtes_nachtraegliches_meldegeld.value(),
                 disqualifiziert: None,
             };
-            let owner = Owner { list: "personen", index, id };
+            let owner = Owner { list: "personen", index, id, row: None };
             let verzeichnis = &mut self.einzelstarts;
             add_result(&mut person.starts, verzeichnis, &owner, ergebnis, source, report);
         }
@@ -786,6 +885,7 @@ impl Builder {
             };
             let index = self.liste.personen.len();
             report.locate(source.line, Place::ROOT.at("personen", index));
+            self.lines.personen.insert(id, source.line);
             self.personen.entry(id).or_insert(index);
             let person = data.into_person(id, self.eigener_verein());
             self.liste.personen.push(person);
@@ -814,6 +914,8 @@ impl Builder {
                 skip(source, report);
                 continue;
             };
+            self.lines.check(&wettkampf, wertung, source, report);
+            self.lines.personen.check(&id, source, report);
             let ergebnis = Ergebnis {
                 wettkampf,
                 platzierung: Platzierung::new(wertung, platz.value()),
@@ -823,7 +925,8 @@ impl Builder {
                 enm: erhoehtes_nachtraegliches_meldegeld.value(),
                 disqualifiziert: None,
             };
-            let owner = Owner { list: "personen", index, id };
+            let row = self.lines.personen.row(&id);
+            let owner = Owner { list: "personen", index, id, row };
             let verzeichnis = &mut self.einzelstarts;
             add_result(&mut person.starts, verzeichnis, &owner, ergebnis, source, report);
         }
@@ -834,8 +937,13 @@ impl Builder {
         &mut self,
         id: Option<u32>,
         key: Option<WettkampfKey>,
+        row: SourceRow<'_>,
+        report: &mut Report,
     ) -> Option<(StartPosition, Place, &mut Start)> {
-        let (person, start) = self.einzelstarts.find(id, key)?;
+        if let Some(key) = &key {
+            self.lines.wettkaempfe.check(key, row, report);
+        }
+        let (person, start) = self.einzelstarts.find(id, key, row, report)?;
         let place = Place::ROOT.at("personen", person).at("starts", start);
         let found = self.liste.personen.get_mut(person)?.starts.get_mut(start)?;
         Some(((person, start), place, found))
@@ -851,8 +959,12 @@ impl Builder {
                 distanz,
                 zwischenzeit,
             } = row;
-            let start =
-                self.start(veranstaltungs_id.value(), wettkampf_key(wettkampfnr, wettkampfart));
+            let start = self.start(
+                veranstaltungs_id.value(),
+                wettkampf_key(wettkampfnr, wettkampfart),
+                source,
+                report,
+            );
             let (Some((at, place, start)), Some(meter), Some(zeit)) =
                 (start, distanz.value(), zwischenzeit.value())
             else {
@@ -875,8 +987,12 @@ impl Builder {
         for (source, row) in rows {
             let PnreaktionRow { veranstaltungs_id, wettkampfnr, wettkampfart, art, reaktionszeit } =
                 row;
-            let start =
-                self.start(veranstaltungs_id.value(), wettkampf_key(wettkampfnr, wettkampfart));
+            let start = self.start(
+                veranstaltungs_id.value(),
+                wettkampf_key(wettkampfnr, wettkampfart),
+                source,
+                report,
+            );
             let (Some((_, place, start)), Some(vor_signal), Some(zeit)) =
                 (start, art.value(), reaktionszeit.value())
             else {
@@ -934,6 +1050,10 @@ impl Builder {
             let Some(staffel) = self.liste.staffeln.get_mut(index) else {
                 continue;
             };
+            self.lines.check(&wettkampf, wertung, source, report);
+            if let Some(kennzahl) = &kennzahl {
+                self.lines.vereine.check(kennzahl, source, report);
+            }
             let ergebnis = Ergebnis {
                 wettkampf,
                 platzierung: Platzierung::new(wertung, platz.value()),
@@ -943,7 +1063,7 @@ impl Builder {
                 enm: erhoehtes_nachtraegliches_meldegeld.value(),
                 disqualifiziert: disqualifiziert(startnummer_disqualifiziert),
             };
-            let owner = Owner { list: "staffeln", index, id };
+            let owner = Owner { list: "staffeln", index, id, row: None };
             let verzeichnis = &mut self.staffelstarts;
             add_result(&mut staffel.starts, verzeichnis, &owner, ergebnis, source, report);
         }
@@ -971,6 +1091,7 @@ impl Builder {
             );
             let index = self.liste.staffeln.len();
             report.locate(source.line, Place::ROOT.at("staffeln", index));
+            self.lines.staffeln.insert(id, source.line);
             self.staffeln.entry(id).or_insert(index);
             let verein = self.eigener_verein();
             let staffel = Staffel { klasse: Some(klasse), ..Staffel::new(id, mannschaft, verein) };
@@ -1002,6 +1123,8 @@ impl Builder {
                 skip(source, report);
                 continue;
             };
+            self.lines.check(&wettkampf, wertung, source, report);
+            self.lines.staffeln.check(&id, source, report);
             let ergebnis = Ergebnis {
                 wettkampf,
                 platzierung: Platzierung::new(wertung, platz.value()),
@@ -1011,7 +1134,8 @@ impl Builder {
                 enm: erhoehtes_nachtraegliches_meldegeld.value(),
                 disqualifiziert: disqualifiziert(startnummer_disqualifiziert),
             };
-            let owner = Owner { list: "staffeln", index, id };
+            let row = self.lines.staffeln.row(&id);
+            let owner = Owner { list: "staffeln", index, id, row };
             let verzeichnis = &mut self.staffelstarts;
             add_result(&mut staffel.starts, verzeichnis, &owner, ergebnis, source, report);
         }
@@ -1022,8 +1146,13 @@ impl Builder {
         &mut self,
         id: Option<u32>,
         key: Option<WettkampfKey>,
+        row: SourceRow<'_>,
+        report: &mut Report,
     ) -> Option<(StartPosition, Place, &mut Staffelstart)> {
-        let (staffel, start) = self.staffelstarts.find(id, key)?;
+        if let Some(key) = &key {
+            self.lines.wettkaempfe.check(key, row, report);
+        }
+        let (staffel, start) = self.staffelstarts.find(id, key, row, report)?;
         let place = Place::ROOT.at("staffeln", staffel).at("starts", start);
         let found = self.liste.staffeln.get_mut(staffel)?.starts.get_mut(start)?;
         Some(((staffel, start), place, found))
@@ -1047,7 +1176,7 @@ impl Builder {
                 nationalitaet_3,
             } = row;
             let key = wettkampf_key(wettkampfnr, wettkampfart);
-            let start = self.staffelstart(veranstaltungs_id_staffel.value(), key);
+            let start = self.staffelstart(veranstaltungs_id_staffel.value(), key, source, report);
             let (Some((at, place, start)), Some(position)) = (start, startnummer.value()) else {
                 skip(source, report);
                 continue;
@@ -1093,7 +1222,7 @@ impl Builder {
                 zwischenzeit,
             } = row;
             let key = wettkampf_key(wettkampfnr, wettkampfart);
-            let start = self.staffelstart(veranstaltungs_id_staffel.value(), key);
+            let start = self.staffelstart(veranstaltungs_id_staffel.value(), key, source, report);
             let (Some((at, place, start)), Some(position), Some(meter), Some(zeit)) =
                 (start, startnummer.value(), distanz.value(), zwischenzeit.value())
             else {
@@ -1124,7 +1253,7 @@ impl Builder {
                 reaktionszeit,
             } = row;
             let key = wettkampf_key(wettkampfnr, wettkampfart);
-            let start = self.staffelstart(veranstaltungs_id_staffel.value(), key);
+            let start = self.staffelstart(veranstaltungs_id_staffel.value(), key, source, report);
             let (Some((at, place, start)), Some(position), Some(vor_signal), Some(zeit)) =
                 (start, startnummer.value(), art.value(), reaktionszeit.value())
             else {

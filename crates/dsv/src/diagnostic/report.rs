@@ -78,7 +78,7 @@ impl Finding {
     }
 
     pub(crate) fn expected(mut self, expected: impl Into<String>) -> Self {
-        self.expected = Some(expected.into());
+        self.expected = Some(expected.into()).filter(|text: &String| !text.is_empty());
         self
     }
 }
@@ -106,6 +106,19 @@ pub(crate) struct Report {
     lines: Option<BTreeMap<Place, u32>>,
     /// Wie oft schon eine Zeile zu einer Stelle gesucht wurde.
     searches: u32,
+    /// Hinweise, die eine Datei hundertfach auslösen kann: je Element ein Befund.
+    notes: Vec<Note>,
+}
+
+/// Ein Hinweis, der seine Fälle zählt, statt jeden zu nennen.
+struct Note {
+    code: DiagnosticCode,
+    element: &'static str,
+    /// Das andere Element, falls es eins gibt.
+    other: &'static str,
+    /// Die erste Zeile.
+    line: u32,
+    count: u32,
 }
 
 impl Report {
@@ -128,6 +141,7 @@ impl Report {
             places: Vec::new(),
             lines: None,
             searches: 0,
+            notes: Vec::new(),
         }
     }
 
@@ -170,6 +184,37 @@ impl Report {
             value: finding.value,
             expected: finding.expected,
         });
+    }
+
+    /// Merkt sich, dass eine Zeile eine frühere wörtlich wiederholt.
+    pub(crate) fn note_repeated(&mut self, line: u32, element: &'static str) {
+        self.note(DiagnosticCode::RepeatedRow, line, element, "");
+    }
+
+    /// Merkt sich, dass eine Zeile auf ein Element verweist, das erst später kommt. Die Norm
+    /// empfiehlt die umgekehrte Reihenfolge; eindeutig ist die Datei trotzdem.
+    pub(crate) fn note_early(&mut self, line: u32, element: &'static str, target: &'static str) {
+        self.note(DiagnosticCode::ElementOrderViolation, line, element, target);
+    }
+
+    fn note(
+        &mut self,
+        code: DiagnosticCode,
+        line: u32,
+        element: &'static str,
+        other: &'static str,
+    ) {
+        let known = self
+            .notes
+            .iter_mut()
+            .find(|n| n.code == code && n.element == element && n.other == other);
+        match known {
+            Some(note) => {
+                note.line = note.line.min(line);
+                note.count += 1;
+            }
+            None => self.notes.push(Note { code, element, other, line, count: 1 }),
+        }
     }
 
     /// Verzeichnet eine Angabe, die nicht ins Modell passt. Den Pfad ergänzt `finish`.
@@ -233,6 +278,16 @@ impl Report {
 
     /// Schließt den Durchgang ab: ergänzt Pfade und ordnet nach Zeilen.
     pub(crate) fn finish(mut self) -> (Vec<Diagnostic>, Vec<Loss>) {
+        for Note { code, element, other, line, count } in core::mem::take(&mut self.notes) {
+            self.push(
+                Finding::new(code)
+                    .severity(Severity::Info)
+                    .line(line)
+                    .element(element)
+                    .value(count.to_string())
+                    .expected(other),
+            );
+        }
         self.places.sort_by_key(|&(line, _)| line);
         let mut losses = core::mem::take(&mut self.losses);
         for loss in &mut losses {

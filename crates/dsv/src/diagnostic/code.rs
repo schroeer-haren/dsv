@@ -69,6 +69,8 @@ diagnostic_codes! {
     MissingElement = "missing-element", read Error, write Error;
     /// Ein Element kommt zu oft vor.
     CardinalityViolation = "cardinality-violation", read Error, write Error;
+    /// Zwei Elemente schließen sich aus.
+    MutuallyExclusiveElements = "mutually-exclusive-elements", read Error, write Error;
     /// Ein Wert passt nicht zum Datentyp oder verstößt gegen eine Regel.
     InvalidValue = "invalid-value", read Error, write Error;
     /// Ein Code steht nicht in der Werteliste.
@@ -91,18 +93,23 @@ diagnostic_codes! {
     AmbiguousReference = "ambiguous-reference", read Warning, write Error;
     /// Eine Angabe steht doppelt da.
     DuplicateEntry = "duplicate-entry", read Warning, write Error;
+    /// Ein Wert ist lesbar, hat aber nicht die Form, die die Norm beschreibt, etwa eine
+    /// DSV-ID mit fünf Stellen.
+    ImplausibleValue = "implausible-value", read Warning, write Error;
+    /// Eine Zeile wiederholt eine frühere wörtlich.
+    RepeatedRow = "repeated-row", read Info, write Never;
     /// Zwei Zeilen zum selben Start widersprechen sich; die erste gilt.
     ConflictingRows = "conflicting-rows", read Warning, write Never;
     /// Der Verein steht nicht in der Liste der Vereine.
     UnknownVerein = "unknown-verein", read Warning, write Warning;
     /// Eine Staffel nennt nur einen Teil ihrer Mitglieder.
-    IncompleteRelay = "incomplete-relay", read Warning, write Warning;
+    IncompleteRelay = "incomplete-relay", read Warning, write Error;
     /// Unter dieser Bedingung ist das Feld anzugeben.
     ConditionalFieldRequired = "conditional-field-required", read Warning, write Warning;
     /// Die Reihenfolge der Elemente stimmt nicht.
     ElementOrderViolation = "element-order-violation", read Warning, write Never;
-    /// Eine Zeile endet mit einem einzelnen CR; zulässig sind CRLF und LF. Gelesen wird sie
-    /// trotzdem, und gemeldet nur die erste.
+    /// Eine Zeile endet mit einem einzelnen CR oder mit CR CR LF; zulässig sind CRLF und LF.
+    /// Gelesen wird sie trotzdem, und gemeldet nur die erste.
     UnexpectedLineEnding = "unexpected-line-ending", read Warning, write Never;
     /// Die Feldliste endet nicht mit einem Semikolon.
     UnterminatedFieldList = "unterminated-field-list", read Warning, write Never;

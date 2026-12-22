@@ -56,6 +56,25 @@ pub enum Wertungsklasse {
     },
 }
 
+/// Eine Angabe zur Klasse, die in der Datei etwas anderes hieße.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Mismatch {
+    /// Das Feld der Norm.
+    pub(crate) field: &'static str,
+    pub(crate) value: String,
+    pub(crate) expected: &'static str,
+}
+
+const LOWER: &str = "mindestJgAk";
+const UPPER: &str = "maximalJgAk";
+const ALTERSKLASSEN: &str = "0, A..E, J, 20, 100+";
+
+impl Mismatch {
+    const fn typ(value: String, expected: &'static str) -> Self {
+        Self { field: "wertungsklasseTyp", value, expected }
+    }
+}
+
 impl Wertungsklasse {
     /// Jahrgänge von `von` bis `bis`, beide eingeschlossen.
     #[must_use]
@@ -110,21 +129,68 @@ impl Wertungsklasse {
         })
     }
 
-    /// Ob die Klasse in der Datei sich selbst bedeutet, also wieder als dieselbe gelesen wird.
+    /// Was an der Klasse in der Datei etwas anderes hieße als hier; `None`, wenn sie wieder als
+    /// dieselbe gelesen wird.
     ///
     /// Für `0` und `9999` hat die Datei eine eigene Bedeutung, und eine Klasse ohne Grenzen
     /// ist die offene. Wer solche Werte ins Modell schreibt, bekommt beim Schreiben einen
     /// Fehler, statt dass still eine andere Klasse entsteht. Was schon wegen eines einzelnen
     /// Felds auffällt, zählt hier nicht noch einmal.
-    pub(crate) fn is_faithful(&self) -> bool {
-        if let Self::Unbekannt { code, von, bis } = self {
-            let readable = |bound: &str| JgAk::decode(bound, Version::Dsv8).is_some();
-            return !matches!(code.as_str(), "JG" | "AK")
-                || !readable(von)
-                || !(bis.is_empty() || readable(bis));
+    pub(crate) fn mismatch(&self) -> Option<Mismatch> {
+        fn bound<T: FromStr + PartialEq + ToString>(value: Option<&T>, upper: bool) -> bool {
+            value.is_none_or(|value| {
+                let text = value.to_string();
+                let reserved = if upper { is_unlimited(&text) } else { is_zero(&text) };
+                !reserved && text.parse().is_ok_and(|again: T| again == *value)
+            })
         }
-        let (typ, von, bis) = self.to_fields();
-        Self::from_fields(Some(typ), &von, &bis) == *self
+        fn check<T: FromStr + PartialEq + ToString>(
+            von: Option<&T>,
+            bis: Option<&T>,
+            [lower, upper]: [&'static str; 2],
+        ) -> Option<Mismatch> {
+            let text = |value: Option<&T>| value.map(T::to_string).unwrap_or_default();
+            if von.is_none() && bis.is_none() {
+                Some(Mismatch::typ(String::new(), "offen"))
+            } else if !bound(von, false) {
+                Some(Mismatch { field: LOWER, value: text(von), expected: lower })
+            } else if !bound(bis, true) {
+                Some(Mismatch { field: UPPER, value: text(bis), expected: upper })
+            } else {
+                None
+            }
+        }
+
+        match self {
+            Self::Offen => None,
+            Self::Jahrgang { von, bis } => {
+                check(von.as_ref(), bis.as_ref(), ["1..9999", "1..9998"])
+            }
+            Self::Altersklasse { von, bis } => {
+                check(von.as_ref(), bis.as_ref(), [ALTERSKLASSEN; 2])
+            }
+            Self::Unbekannt { code, von, bis } => {
+                let readable = |bound: &str| JgAk::decode(bound, Version::Dsv8).is_some();
+                if !readable(von) || !(bis.is_empty() || readable(bis)) {
+                    return None;
+                }
+                let (typ, expected, fits): (_, _, fn(&str) -> bool) = match code.as_str() {
+                    "JG" => ("jahrgang", "0, 1..9999", |text| text.parse::<u16>().is_ok()),
+                    "AK" => ("altersklasse", ALTERSKLASSEN, |text| {
+                        is_unlimited(text) || text.parse::<Altersklasse>().is_ok()
+                    }),
+                    _ => return None,
+                };
+                if !fits(von) {
+                    Some(Mismatch { field: LOWER, value: von.clone(), expected })
+                } else if !(bis.is_empty() || fits(bis)) {
+                    Some(Mismatch { field: UPPER, value: bis.clone(), expected })
+                } else {
+                    // Beide Grenzen sind deutbar; dafür gibt es die eigene Variante.
+                    Some(Mismatch::typ(code.clone(), typ))
+                }
+            }
+        }
     }
 
     /// Die drei Felder der Datei. „Und jünger“ und „und älter“ stehen dort als `0`.
@@ -312,22 +378,62 @@ mod tests {
     #[test]
     fn kennt_nur_einen_weg_zum_selben_text() {
         let ak = |von, bis| Wertungsklasse::Altersklasse { von, bis };
-        for klasse in [
-            Wertungsklasse::Jahrgang { von: None, bis: None },
-            Wertungsklasse::Jahrgang { von: Some(0), bis: Some(2012) },
-            Wertungsklasse::Jahrgang { von: Some(2012), bis: Some(9999) },
-            ak(None, None),
-            ak(Some(Altersklasse::Masters(0)), Some(Altersklasse::A)),
-            ak(Some(Altersklasse::A), Some(Altersklasse::Masters(9999))),
-            Wertungsklasse::Unbekannt { code: "JG".into(), von: "2012".into(), bis: "".into() },
-            Wertungsklasse::Unbekannt { code: "JG".into(), von: "A".into(), bis: "B".into() },
+        let raw = |code: &str, von: &str, bis: &str| Wertungsklasse::Unbekannt {
+            code: code.into(),
+            von: von.into(),
+            bis: bis.into(),
+        };
+        let (typ, von, bis) = ("wertungsklasseTyp", "mindestJgAk", "maximalJgAk");
+        for (klasse, field) in [
+            (Wertungsklasse::Jahrgang { von: None, bis: None }, typ),
+            (Wertungsklasse::Jahrgang { von: Some(0), bis: Some(2012) }, von),
+            (Wertungsklasse::Jahrgang { von: Some(2012), bis: Some(9999) }, bis),
+            (Wertungsklasse::Jahrgang { von: Some(2012), bis: Some(0) }, bis),
+            (ak(None, None), typ),
+            (ak(Some(Altersklasse::Masters(0)), Some(Altersklasse::A)), von),
+            (ak(Some(Altersklasse::A), Some(Altersklasse::Masters(9999))), bis),
+            (raw("JG", "2012", ""), typ),
+            (raw("JG", "A", "B"), von),
+            (raw("JG", "2012", "B"), bis),
         ] {
-            assert!(!klasse.is_faithful(), "{klasse:?}");
+            assert_eq!(klasse.mismatch().map(|found| found.field), Some(field), "{klasse:?}");
         }
-        for klasse in [Wertungsklasse::Offen, jahrgang("2013", "2012"), jahrgang("0", "2012")] {
-            assert!(klasse.is_faithful(), "{klasse:?}");
+        for klasse in [
+            Wertungsklasse::Offen,
+            jahrgang("2013", "2012"),
+            jahrgang("0", "2012"),
+            ak(Some(Altersklasse::MastersStaffel(100)), None),
+            // Meldet schon das einzelne Feld.
+            raw("JG", "§", "2012"),
+            raw("XX", "2012", ""),
+        ] {
+            assert_eq!(klasse.mismatch(), None, "{klasse:?}");
         }
         assert!("0".parse::<Altersklasse>().is_err());
+    }
+
+    /// `mismatch` sagt genau dann nichts, wenn die Klasse den Weg durch die Datei übersteht.
+    #[test]
+    fn abweichung_heisst_andere_deutung() {
+        let years = [None, Some(0), Some(1), Some(2012), Some(9998), Some(9999)];
+        let ages = [
+            None,
+            Some(Altersklasse::A),
+            Some(Altersklasse::J),
+            Some(Altersklasse::Masters(0)),
+            Some(Altersklasse::Masters(25)),
+            Some(Altersklasse::Masters(9999)),
+            Some(Altersklasse::MastersStaffel(100)),
+        ];
+        let years =
+            years.iter().flat_map(|&von| years.map(|bis| Wertungsklasse::Jahrgang { von, bis }));
+        let ages =
+            ages.iter().flat_map(|&von| ages.map(|bis| Wertungsklasse::Altersklasse { von, bis }));
+        for klasse in years.chain(ages) {
+            let (typ, von, bis) = klasse.to_fields();
+            let again = Wertungsklasse::from_fields(Some(typ), &von, &bis);
+            assert_eq!(klasse.mismatch().is_none(), again == klasse, "{klasse:?}");
+        }
     }
 
     #[test]

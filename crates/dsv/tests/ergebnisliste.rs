@@ -12,7 +12,7 @@ use dsv::{
 };
 
 const VEREIN: &str = include_str!("../../../test/fixtures/synth/vereinsergebnis.dsv8");
-const STAFFEL: &str = include_str!("../../../test/fixtures/synth/ergebnis-staffel.dsv7");
+const STAFFEL: &str = include_str!("../../../test/fixtures/synth/ergebnis-dsv8.dsv8");
 
 fn read(text: &str) -> Reading<Ergebnisliste> {
     dsv::read_as(text).unwrap_or_else(|error| panic!("{error}"))
@@ -194,7 +194,15 @@ fn verfaelschte_felder_gehen_nicht_still_verloren() {
 
                 let gelesen = read(&lines.join("\n"));
                 match dsv::write(&gelesen.liste, gelesen.version) {
-                    Err(_) => assert!(!gelesen.diagnostics.is_empty(), "{changed}"),
+                    // Aus „§§§“ als Ort entsteht kein Dateiname; das merkt erst das Schreiben.
+                    Err(error) => assert!(
+                        !gelesen.diagnostics.is_empty()
+                            || error
+                                .diagnostics()
+                                .iter()
+                                .any(|d| d.element.as_deref() == Some(name)),
+                        "{changed}"
+                    ),
                     // Freier Text darf alles enthalten, muss dann aber wieder dastehen.
                     Ok(file) => assert!(file.text().contains("§§§"), "{changed}"),
                 }
@@ -230,6 +238,12 @@ fn klasse_mit_eigener_bedeutung_in_der_datei() {
     let befund = fehler.diagnostics().iter().find(|d| d.severity == Severity::Error).unwrap();
     assert_eq!(befund.code, DiagnosticCode::InvalidValue);
     assert_eq!(befund.path.as_deref(), Some("wettkaempfe[0].wertungen[0].klasse.von"));
+    assert_eq!((befund.value.as_deref(), befund.expected.as_deref()), (Some("0"), Some("1..9999")));
+
+    liste.wettkaempfe[0].wertungen[0].klasse =
+        Wertungsklasse::Jahrgang { von: Some(2012), bis: Some(9999) };
+    let path = "wettkaempfe[0].wertungen[0].klasse.bis".to_owned();
+    assert_eq!(write_errors(&liste), [(DiagnosticCode::InvalidValue, path)]);
 }
 
 #[test]
@@ -331,6 +345,116 @@ fn inhalt_im_rahmen_geht_nicht_verloren() {
     assert!(read(&VEREIN.replace("DATEIENDE", "DATEIENDE:")).is_complete());
 }
 
+/// Die Norm empfiehlt, Ziele zuerst zu nennen. Umgekehrt entsteht dasselbe Modell, mit einem
+/// Hinweis je Paar von Elementen.
+#[test]
+fn verweis_vor_dem_ziel_ist_ein_hinweis() {
+    let early = |text: &str, element: &str| {
+        let prefix = format!("{element}:");
+        let (moved, rest): (Vec<_>, Vec<_>) =
+            text.lines().partition(|line| line.starts_with(&prefix));
+        let end = rest.len() - 1;
+        let text = [&rest[..end], &moved, &rest[end..]].concat().join("\n");
+        let gelesen = read(&text);
+        let mut found: Vec<_> = gelesen
+            .diagnostics
+            .iter()
+            .filter(|d| d.code == DiagnosticCode::ElementOrderViolation)
+            .map(|d| {
+                assert_eq!((d.severity, d.expected.as_deref()), (Severity::Info, Some(element)));
+                d.element.clone().unwrap()
+            })
+            .collect();
+        found.sort();
+        found
+    };
+    let times = ["PERSONENERGEBNIS", "PNREAKTION", "PNZWISCHENZEIT"];
+    assert_eq!(early(VEREIN, "PERSON"), times);
+    let times = ["STABLOESE", "STAFFELERGEBNIS", "STAFFELPERSON", "STZWISCHENZEIT"];
+    assert_eq!(early(VEREIN, "STAFFEL"), times);
+    // Zeiten und Besetzung verweisen hier auf die Person oder Staffel, nicht auf das Ergebnis.
+    assert_eq!(early(VEREIN, "PERSONENERGEBNIS"), [""; 0]);
+    assert_eq!(
+        read(VEREIN)
+            .diagnostics
+            .iter()
+            .filter(|d| d.code == DiagnosticCode::ElementOrderViolation)
+            .count(),
+        0
+    );
+    // Die Staffel kommt von einem Verein ohne Kennzahl; sein Name ist kein eindeutiges Ziel.
+    assert_eq!(early(STAFFEL, "VEREIN"), ["PNERGEBNIS"]);
+    assert_eq!(early(STAFFEL, "WERTUNG"), ["PNERGEBNIS", "STERGEBNIS"]);
+    let all = [
+        "PNERGEBNIS",
+        "PNREAKTION",
+        "PNZWISCHENZEIT",
+        "STABLOESE",
+        "STAFFELPERSON",
+        "STERGEBNIS",
+        "STZWISCHENZEIT",
+        "WERTUNG",
+    ];
+    assert_eq!(early(STAFFEL, "WETTKAMPF"), all);
+    let times = ["STABLOESE", "STAFFELPERSON", "STZWISCHENZEIT"];
+    assert_eq!(early(STAFFEL, "STERGEBNIS"), times);
+}
+
+/// Hinter einem Kommentar zählt die Schreibweise des Namens nicht. Was dort unklar bleibt, steht
+/// in `losses`; was ganz gestrichen ist, nicht.
+#[test]
+fn element_hinter_einem_kommentar_verschwindet_nicht() {
+    let with = |row: &str| read(&VEREIN.replace("DATEIENDE", &format!("{row}\r\nDATEIENDE")));
+    let original = read(VEREIN);
+    let gelesen = with("(* neu *) Person:Neu, Pia;0;9;W;2012;;;;;");
+    assert!(gelesen.is_complete());
+    assert_eq!(gelesen.liste.personen.len(), original.liste.personen.len() + 1);
+
+    let gelesen = with("(* weg *) PERSON:Neu, Pia;0;9;W;2012;;;;; *)");
+    assert_eq!(gelesen.liste.losses.len(), 1);
+    assert_eq!(gelesen.liste.losses[0].element, "PERSON");
+    let befund = gelesen.diagnostics.iter().find(|d| d.code == DiagnosticCode::MalformedComment);
+    assert!(befund.is_some_and(|befund| befund.data_lost));
+    assert!(dsv::write(&gelesen.liste, gelesen.version).is_err());
+
+    let gelesen = with("(* (* weg *) PERSON:Neu, Pia;0;9;W;2012;;;;; *)");
+    assert_eq!(gelesen.liste, original.liste);
+}
+
+/// Am Rand verschwindet nur Leerraum, den auch der Leser entfernt.
+#[test]
+fn verbotene_zeichen_am_rand_fallen_auf() {
+    let mut liste = read(VEREIN).liste;
+    let name = liste.personen[0].name.clone();
+    for (rand, code_point) in [("\n", "U+000A"), ("\u{85}", "U+0085"), ("\t", "U+0009")] {
+        liste.personen[0].name = format!("{name}{rand}");
+        let fehler = dsv::write(&liste, Version::Dsv8).unwrap_err();
+        let befund = fehler
+            .diagnostics()
+            .iter()
+            .find(|d| d.code == DiagnosticCode::ForbiddenCharacter)
+            .unwrap();
+        assert_eq!(befund.value.as_deref(), Some(code_point));
+        assert_eq!(befund.path.as_deref(), Some("personen[0].name"));
+    }
+    liste.personen[0].name = format!("\u{feff} {name}\u{a0}");
+    let datei = dsv::write(&liste, Version::Dsv8).unwrap();
+    assert_eq!(read(datei.text()).liste.personen[0].name, name);
+}
+
+/// Die Norm verlangt alle Mitglieder einer Staffel oder keins; keine echte Datei weicht ab.
+#[test]
+fn unvollstaendige_staffel_wird_nicht_geschrieben() {
+    let mut liste = read(VEREIN).liste;
+    liste.staffeln[0].starts[0].besetzung.pop();
+    liste.staffeln[0].starts[0].zwischenzeiten.clear();
+    liste.staffeln[0].starts[0].abloesen.clear();
+    let [(code, _)] = write_errors(&liste).try_into().unwrap();
+    assert_eq!(code, DiagnosticCode::IncompleteRelay);
+    liste.staffeln[0].starts[0].besetzung.clear();
+    assert_eq!(write_errors(&liste), []);
+}
+
 /// Zeilenenden vom alten Mac ergeben dasselbe Modell, mit einem einzigen Befund.
 #[test]
 fn liest_einzelne_cr_als_zeilenende() {
@@ -348,9 +472,10 @@ fn liest_einzelne_cr_als_zeilenende() {
     let gelesen = read(&VEREIN.replace("DATEIENDE", person));
     assert_eq!(endings(&gelesen).len(), 1);
     assert_eq!(gelesen.liste.personen.len(), original.liste.personen.len() + 1);
-    // Ein überzähliges CR am Zeilenende schadet nicht.
+    // Ein überzähliges CR am Zeilenende schadet nicht, gehört aber nicht dahin.
     let gelesen = read(&VEREIN.replace("\r\n", "\r\r\n"));
-    assert_eq!(gelesen, original);
+    assert_eq!(endings(&gelesen), [Some(1)]);
+    assert_eq!(gelesen.liste, original.liste);
 }
 
 /// Die Fehler, die `write` meldet, als Code und Pfad.

@@ -5,6 +5,7 @@
 //! Ergebniszeilen: Das Protokoll wiederholt Person und Verein in jeder Zeile, die Vereinsliste
 //! führt sie einmal.
 
+use super::Format::{DsvId, Landesverband, Nation, Vierstellig};
 use super::Listenart::Wettkampfergebnisliste;
 use super::codes::{Enm, Geschlecht, Kampfrichterposition, Klassentyp, Nichtwertung, Wettkampfart};
 pub(crate) use super::common::{
@@ -34,11 +35,11 @@ elements! {
         /// Name des Vereins.
         vereinsbezeichnung: "vereinsbezeichnung" => Text, required;
         /// Vierstellige Vereinskennzahl; 0 bei nicht dem DSV angehörenden Vereinen.
-        vereinskennzahl: "vereinskennzahl" => Kennzahl, required, none("0"), range(0..=9999);
+        vereinskennzahl: "vereinskennzahl" => Kennzahl, required, none("0"), range(0..=9999), format(Vierstellig);
         /// Kennzahl des Landesschwimmverbands; 0 bei ausländischen Vereinen, 99 bei Auswahlmannschaften.
-        landesschwimmverband: "landesschwimmverband" => u16, required, range(0..=99);
+        landesschwimmverband: "landesschwimmverband" => u16, required, range(0..=99), format(Landesverband);
         /// WA-Nationenkürzel, dreistellig.
-        nationenkuerzel: "nationenkuerzel" => Text, required;
+        nationenkuerzel: "nationenkuerzel" => Text, required, format(Nation);
     }
     /// Einzelergebnis im Protokoll, je Wertung eine Zeile.
     "PNERGEBNIS" as PnergebnisRow, spec "S. 45" {
@@ -55,7 +56,7 @@ elements! {
         /// Name und Vorname.
         name: "name" => Text, required;
         /// Sechsstellige DSV-ID; 0 wenn unbekannt.
-        dsv_id: "dsvId" => u32, required, none("0");
+        dsv_id: "dsvId" => u32, required, none("0"), format(DsvId);
         /// Veranstaltungsweit eindeutige Kennung der Person.
         veranstaltungs_id: "veranstaltungsId" => u32, required;
         /// Geschlecht der Person.
@@ -67,7 +68,7 @@ elements! {
         /// Name des Vereins.
         verein: "verein" => Text, required;
         /// Vereinskennzahl; 0 bei nicht dem DSV angehörenden Vereinen.
-        vereinskennzahl: "vereinskennzahl" => Kennzahl, required, none("0"), range(0..=9999);
+        vereinskennzahl: "vereinskennzahl" => Kennzahl, required, none("0"), range(0..=9999), format(Vierstellig);
         /// Erreichte Endzeit; bei Nichtwertung 00:00:00,00.
         endzeit: "endzeit" => Zeit, required, none("00:00:00,00");
         /// Erläuterung zur Disqualifikation.
@@ -75,11 +76,11 @@ elements! {
         /// Kennzeichen zum erhöhten nachträglichen Meldegeld.
         erhoehtes_nachtraegliches_meldegeld: "erhoehtesNachtraeglichesMeldegeld" => Enm;
         /// WA-Nationenkürzel; leer wenn unbekannt.
-        nationalitaet_1: "nationalitaet1" => Text;
+        nationalitaet_1: "nationalitaet1" => Text, format(Nation);
         /// Zweite Staatsangehörigkeit.
-        nationalitaet_2: "nationalitaet2" => Text;
+        nationalitaet_2: "nationalitaet2" => Text, format(Nation);
         /// Dritte Staatsangehörigkeit.
-        nationalitaet_3: "nationalitaet3" => Text;
+        nationalitaet_3: "nationalitaet3" => Text, format(Nation);
     }
     /// Zwischenzeit eines Einzelstarts.
     "PNZWISCHENZEIT" as PnzwischenzeitRow, spec "S. 33, 46" {
@@ -126,7 +127,7 @@ elements! {
         /// Name des Vereins.
         verein: "verein" => Text, required;
         /// Vereinskennzahl; 0 bei nicht dem DSV angehörenden Vereinen.
-        vereinskennzahl: "vereinskennzahl" => Kennzahl, required, none("0"), range(0..=9999);
+        vereinskennzahl: "vereinskennzahl" => Kennzahl, required, none("0"), range(0..=9999), format(Vierstellig);
         /// Erreichte Endzeit; bei Nichtwertung 00:00:00,00.
         endzeit: "endzeit" => Zeit, required, none("00:00:00,00");
         /// Startnummer der disqualifizierten Person innerhalb der Staffel.
@@ -147,7 +148,7 @@ elements! {
         /// Name und Vorname.
         name: "name" => Text, required;
         /// Sechsstellige DSV-ID; 0 wenn unbekannt.
-        dsv_id: "dsvId" => u32, required, none("0");
+        dsv_id: "dsvId" => u32, required, none("0"), format(DsvId);
         /// Startnummer innerhalb der Staffel.
         startnummer: "startnummer" => u8, required;
         /// Geschlecht der Person.
@@ -157,11 +158,11 @@ elements! {
         /// Altersklasse; die Norm beschreibt das Feld nicht.
         altersklasse: "altersklasse" => u16;
         /// WA-Nationenkürzel.
-        nationalitaet_1: "nationalitaet1" => Text;
+        nationalitaet_1: "nationalitaet1" => Text, format(Nation);
         /// Zweite Staatsangehörigkeit.
-        nationalitaet_2: "nationalitaet2" => Text;
+        nationalitaet_2: "nationalitaet2" => Text, format(Nation);
         /// Dritte Staatsangehörigkeit.
-        nationalitaet_3: "nationalitaet3" => Text;
+        nationalitaet_3: "nationalitaet3" => Text, format(Nation);
     }
     /// Zwischenzeit einer Staffel.
     "STZWISCHENZEIT" as StzwischenzeitRow, spec "S. 36, 49" {
@@ -198,7 +199,7 @@ elements! {
         /// Name und Vorname.
         name: "name" => Text, required;
         /// DSV-Identifikationsnummer.
-        dsv_id: "dsvId" => u32, required, none("0");
+        dsv_id: "dsvId" => u32, required, none("0"), format(DsvId);
         /// Kennung der Person innerhalb dieser Veranstaltung.
         veranstaltungs_id: "veranstaltungsId" => u32, required;
         /// Geschlecht.
@@ -208,11 +209,11 @@ elements! {
         /// Altersklasse; die Norm beschreibt das Feld nicht.
         altersklasse: "altersklasse" => u16;
         /// Erste Staatsangehörigkeit, WA-Nationenkürzel.
-        nationalitaet_1: "nationalitaet1" => Text;
+        nationalitaet_1: "nationalitaet1" => Text, format(Nation);
         /// Zweite Staatsangehörigkeit, WA-Nationenkürzel.
-        nationalitaet_2: "nationalitaet2" => Text;
+        nationalitaet_2: "nationalitaet2" => Text, format(Nation);
         /// Dritte Staatsangehörigkeit, WA-Nationenkürzel.
-        nationalitaet_3: "nationalitaet3" => Text;
+        nationalitaet_3: "nationalitaet3" => Text, format(Nation);
     }
     /// Einzelergebnis in der Vereinsergebnisliste, je Wertung eine Zeile.
     "PERSONENERGEBNIS" as PersonenergebnisRow, spec "S. 32" {

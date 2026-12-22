@@ -14,6 +14,7 @@
 /// - `default("N")`: Unterlassungswert, wenn das Feld leer ist
 /// - `range(0..=99)`: zulässiger Zahlenbereich
 /// - `since(Dsv8)`: Feld gibt es erst ab dieser Version
+/// - `format(Nation)`: Form, die über den Datentyp hinausgeht, siehe [`Format`]
 /// - `any_case`: Codes gelten beim Lesen auch in anderer Groß- und Kleinschreibung
 macro_rules! elements {
     ($(
@@ -88,6 +89,14 @@ macro_rules! rows {
                     return Some(Self::$row($row::read(cells)));
                 })+
                 None
+            }
+
+            /// Schreibt die Zeile, wie sie gelesen wurde.
+            #[cfg(feature = "tooling")]
+            pub(crate) fn write(&self, writer: &mut crate::format::RowWriter<'_>) {
+                match self {
+                    $(Self::$row(row) => writer.row(crate::diagnostic::Place::ROOT, row)),+
+                }
             }
 
             /// Namen der Elemente, für den Vergleich mit den Listen.

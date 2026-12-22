@@ -5,32 +5,26 @@ use alloc::{
     string::{String, ToString},
 };
 
+use super::check_klasse;
 use crate::diagnostic::{DiagnosticCode, Finding, Place, Report, Severity};
 use crate::model::ergebnisliste::{
     Disqualifiziert, Ergebnisart, Platzierung, Staffelstart, Vereinsbezug, Wettkampf,
 };
 use crate::model::{Ergebnisliste, WettkampfKey};
-use crate::schema::codes::{
-    Ausuebung, Bestenliste, Geschlecht, Nichtwertung, Technik, Wettkampfart,
-};
-use crate::value::{Wertungsklasse, Zeit};
+use crate::schema::codes::Nichtwertung;
+use crate::value::Zeit;
 
-/// Prüft eine Ergebnisliste auf Bezüge und Bedingungen.
+/// Prüft, was erst das Modell zusammenführt: Starts, Ergebnisse und Staffeln. Alles, was sich
+/// an den Zeilen entscheiden lässt, prüft [`super::rows`].
 pub(crate) fn check(liste: &Ergebnisliste, report: &mut Report) {
     let known = Known::new(liste);
-    abschnitte(liste, &known, report);
-    for (index, wettkampf) in liste.wettkaempfe.iter().enumerate() {
-        check_wettkampf(wettkampf, Place::ROOT.at("wettkaempfe", index), &known, report);
-    }
     klassen(liste, report);
-    kennungen(liste, report);
     personen(liste, &known, report);
     staffeln(liste, &known, report);
 }
 
 /// Worauf eine Liste verweisen kann.
 struct Known<'a> {
-    abschnitte: BTreeSet<u8>,
     wettkaempfe: BTreeMap<WettkampfKey, &'a Wettkampf>,
     /// Der Wettkampf je Wertung.
     wertungen: BTreeMap<u32, WettkampfKey>,
@@ -50,7 +44,6 @@ impl<'a> Known<'a> {
             }
         }
         Self {
-            abschnitte: liste.abschnitte.iter().map(|a| a.nummer).collect(),
             wettkaempfe,
             wertungen,
             kennzahlen: liste.vereine.iter().filter_map(|v| v.kennzahl).collect(),
@@ -70,156 +63,17 @@ fn describe(key: &WettkampfKey) -> String {
     format!("{} {}", key.nummer, key.art.code())
 }
 
-fn abschnitte(liste: &Ergebnisliste, known: &Known<'_>, report: &mut Report) {
-    let mut seen = BTreeSet::new();
-    for (index, abschnitt) in liste.abschnitte.iter().enumerate() {
-        if !seen.insert(abschnitt.nummer) {
-            report.push(
-                Finding::new(DiagnosticCode::AmbiguousReference)
-                    .place(Place::ROOT.at("abschnitte", index))
-                    .element("ABSCHNITT")
-                    .field("abschnittsnr")
-                    .value(abschnitt.nummer.to_string()),
-            );
-        }
-    }
-    for (index, kampfrichter) in liste.kampfgericht.iter().enumerate() {
-        if !known.abschnitte.contains(&kampfrichter.abschnitt) {
-            report.push(
-                Finding::new(DiagnosticCode::DanglingReference)
-                    .place(Place::ROOT.at("kampfgericht", index))
-                    .element("KAMPFGERICHT")
-                    .field("abschnittsnr")
-                    .value(kampfrichter.abschnitt.to_string()),
-            );
-        }
-    }
-}
-
-fn check_wettkampf(wettkampf: &Wettkampf, place: Place, known: &Known<'_>, report: &mut Report) {
-    let finding = |code, field| Finding::new(code).place(place).element("WETTKAMPF").field(field);
-    let first = known.wettkaempfe.get(&wettkampf.key());
-
-    if first.is_some_and(|first| !core::ptr::eq(*first, wettkampf)) {
-        report.push(
-            finding(DiagnosticCode::AmbiguousReference, "wettkampfnr")
-                .value(describe(&wettkampf.key())),
-        );
-    }
-    if !known.abschnitte.contains(&wettkampf.abschnitt) {
-        report.push(
-            finding(DiagnosticCode::DanglingReference, "abschnittsnr")
-                .value(wettkampf.abschnitt.to_string()),
-        );
-    }
-
-    // Kicks sind Beinschläge des Schmetterlings.
-    let kicks =
-        matches!(wettkampf.ausuebung, Ausuebung::KicksBauchlage | Ausuebung::KicksRueckenlage);
-    if kicks && wettkampf.technik != Technik::Schmetterling {
-        report.push(
-            finding(DiagnosticCode::InvalidValue, "ausuebung")
-                .value(wettkampf.ausuebung.code())
-                .expected("technik S"),
-        );
-    }
-    // In echten Dateien häufig anders, etwa bei Masters; deshalb nie ein Fehler.
-    if wettkampf.geschlecht == Geschlecht::Gemischt
-        && wettkampf.bestenliste != Bestenliste::Standard
-    {
-        report.push(
-            finding(DiagnosticCode::InvalidValue, "zuordnungBestenliste")
-                .severity(Severity::Warning)
-                .value(wettkampf.bestenliste.code())
-                .expected("SW"),
-        );
-    }
-
-    match &wettkampf.qualifikation {
-        Some(qualifikation) => {
-            let exists = match &qualifikation.art {
-                Some(art) => known
-                    .wettkaempfe
-                    .contains_key(&WettkampfKey::new(qualifikation.nummer, art.clone())),
-                // Der Vorlauf ist die kleinste Art; der nächste Schlüssel hat dieselbe Nummer oder
-                // keiner hat sie.
-                None => known
-                    .wettkaempfe
-                    .range(WettkampfKey::new(qualifikation.nummer, Wettkampfart::Vorlauf)..)
-                    .next()
-                    .is_some_and(|(key, _)| key.nummer == qualifikation.nummer),
-            };
-            if !exists {
-                report.push(
-                    finding(DiagnosticCode::DanglingReference, "qualifikationswettkampfnr")
-                        .value(qualifikation.nummer.to_string()),
-                );
-            }
-        }
-        None if matches!(wettkampf.art, Wettkampfart::Zwischenlauf | Wettkampfart::Finale) => {
-            report.push(finding(
-                DiagnosticCode::ConditionalFieldRequired,
-                "qualifikationswettkampfnr",
-            ));
-        }
-        None => {}
-    }
-}
-
 /// Klassen, die in der Datei etwas anderes hießen als im Modell.
 fn klassen(liste: &Ergebnisliste, report: &mut Report) {
-    let mut check = |klasse: &Wertungsklasse, place, element| {
-        if !klasse.is_faithful() {
-            report.push(
-                Finding::new(DiagnosticCode::InvalidValue)
-                    .place(place)
-                    .element(element)
-                    .field("mindestJgAk")
-                    .value(klasse.to_string()),
-            );
-        }
-    };
     for (index, wettkampf) in liste.wettkaempfe.iter().enumerate() {
         let place = Place::ROOT.at("wettkaempfe", index);
         for (index, wertung) in wettkampf.wertungen.iter().enumerate() {
-            check(&wertung.klasse, place.at("wertungen", index), "WERTUNG");
+            check_klasse(&wertung.klasse, place.at("wertungen", index), "WERTUNG", report);
         }
     }
     for (index, staffel) in liste.staffeln.iter().enumerate() {
         if let Some(klasse) = &staffel.klasse {
-            check(klasse, Place::ROOT.at("staffeln", index), "STAFFEL");
-        }
-    }
-}
-
-/// Kennungen von Wertungen, Vereinen und Personen dürfen nur einmal vorkommen.
-fn kennungen(liste: &Ergebnisliste, report: &mut Report) {
-    let mut ids = BTreeSet::new();
-    for (index, wettkampf) in liste.wettkaempfe.iter().enumerate() {
-        for (position, wertung) in wettkampf.wertungen.iter().enumerate() {
-            if !ids.insert(wertung.id) {
-                report.push(
-                    Finding::new(DiagnosticCode::AmbiguousReference)
-                        .place(Place::ROOT.at("wettkaempfe", index).at("wertungen", position))
-                        .element("WERTUNG")
-                        .field("wertungsId")
-                        .value(wertung.id.to_string()),
-                );
-            }
-        }
-    }
-    let mut kennzahlen = BTreeSet::new();
-    for (index, verein) in liste.vereine.iter().enumerate() {
-        // Die 0 steht für alle Vereine außerhalb des DSV.
-        let Some(kennzahl) = verein.kennzahl.filter(|&k| k != 0) else { continue };
-        if !kennzahlen.insert(kennzahl) {
-            report.push(
-                Finding::new(DiagnosticCode::AmbiguousReference)
-                    .place(Place::ROOT.at("vereine", index))
-                    .element("VEREIN")
-                    .field("vereinskennzahl")
-                    .value(kennzahl.to_string()),
-            );
+            check_klasse(klasse, Place::ROOT.at("staffeln", index), "STAFFEL", report);
         }
     }
 }
