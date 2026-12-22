@@ -2,7 +2,7 @@ use alloc::{string::ToString, vec, vec::Vec};
 
 use super::{check_cell, check_format};
 use crate::check::rows::{Origin, RowRules};
-use crate::diagnostic::{DiagnosticCode, Finding, ReadError, Report};
+use crate::diagnostic::{DiagnosticCode, Finding, ReadError, Report, Severity};
 use crate::document::lexer::{self, BOM, Fields, Lexed, RawElement};
 use crate::schema::{
     Cell, ElementDef, FieldDef, FieldType, ListDef, Listenart, ReadCells, Version, list_def,
@@ -222,6 +222,19 @@ impl Frame {
         if name.eq_ignore_ascii_case("FORMAT") {
             self.formats += 1;
             check_frame_fields("FORMAT", FORMAT_FIELDS, raw, line, report);
+            // Die Norm sagt nichts zur Schreibweise; ein strenger Empfänger vergleicht genau.
+            let listart = raw.fields().next().unwrap_or_default();
+            if self.formats == 1 && listart != report.listenart.name() {
+                report.push(
+                    Finding::new(DiagnosticCode::UnknownCode)
+                        .severity(Severity::Info)
+                        .line(line)
+                        .element("FORMAT")
+                        .field("listart")
+                        .value(listart)
+                        .expected(report.listenart.name()),
+                );
+            }
             if self.formats > 1 {
                 // Es gilt das erste; ein zweites könnte etwas anderes sagen.
                 report.lose_row(line, "FORMAT", &raw.fields().collect::<Vec<_>>().join(";"));

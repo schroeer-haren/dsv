@@ -41,6 +41,8 @@ const NEU: Record<string, string> = {
   // Die Wertung eines Wettkampfs, den es nicht gibt. Beide melden den Verweis; hier hat sie
   // danach keinen Platz im Modell und steht in `losses`.
   'row-skipped error WERTUNG.': '2 in 2',
+  // Eine Datei schreibt die Listenart in Großbuchstaben.
+  'unknown-code info FORMAT.listart': '1 in 1',
   // Finals in Meldelisten. Die Norm nennt die Art dort nicht; 1.2.0 nahm sie ohne Hinweis an.
   'unknown-code info WETTKAMPF.wettkampfart': '170 in 8',
 };

@@ -628,7 +628,16 @@ struct Wettkampf {
 ```
 
 Was die Norm verlangt, eine kaputte Datei aber weglassen kann, ist hier `Option`.
-`write` verlangt es.
+`write` verlangt es. Nur Meldeschluss, Pflichtzeit und Meldegeld gibt es ganz oder gar nicht: Ist
+Tag, Uhrzeit, Zeit oder Betrag nicht lesbar, steht die Zeile in `losses`.
+
+`index()` schlägt nach: `wettkampf(key)`, `wertung(id)` mit ihrem Wettkampf, `abschnitt(nummer)`
+und `wettkaempfe(abschnitt)`.
+
+**Regeln, die erst das Modell sieht:** Der Nachweiszeitraum endet nicht vor seinem Beginn;
+Masters stehen bei Staffeln mit Pluszeichen und einzeln ohne; ein gemischter Wettkampf nennt die
+Zahl der Teilnehmenden, und sei es 1. Alle drei sind beim Lesen eine Warnung und beim Schreiben ein
+Fehler. Vertauschte Jahrgänge ergeben einen Hinweis je Datei.
 
 ### 6.5 `Vereinsmeldeliste`
 
@@ -790,7 +799,11 @@ scheitert mit `not-in-version`; niemand verlangt versehentlich etwas anderes.
 | 8 → 7    | Kontoinhaber, Lastschrift, Geschlecht von Kampfrichter und Trainer               | `Dropped`                                                         |
 | 8 → 7    | Kicks, Wettkampf oder Wertung `divers`, Teilnehmermeldegeld, Abschnittspauschale | `InputNeeded`: bleibt stehen, `write` verweigert                  |
 
-`convert` errät nichts. Was offen ist, bleibt offen, und `write` besteht darauf.
+`convert` errät nichts. Was offen ist, bleibt offen, und `write` besteht darauf. Was
+`InputNeeded` nennt, bestimmt der Schreiber der Zielversion: jede Stelle, die er mit
+`not-in-version` ablehnt, und jedes Pflichtfeld, das es erst mit ihr gibt. So kann dem Bericht
+nichts fehlen, was `write` beanstandet. `before` und `after` heißen wie in JSON; bei `InputNeeded`
+fehlen sie, denn der Wert steht noch im Modell.
 
 ## 7. Fehler und Befunde
 
@@ -1006,6 +1019,7 @@ impl Ergebnisliste {
     pub fn fuer_verein(&self, kennzahl: u16) -> Option<Ergebnisliste>;
 }
 impl Wettkampfdefinitionsliste {
+    pub fn index(&self) -> DefinitionsIndex<'_>;           // wettkampf(), wertung(), abschnitt(), wettkaempfe()
     pub fn neue_meldung(&self, erzeuger: Erzeuger, verein: Verein, ansprechpartner: Kontakt) -> Vereinsmeldeliste;
 }
 
@@ -1276,10 +1290,10 @@ export interface Modelle {
 
 export function check(liste: Input<Liste>, options: CheckOptions): Diagnostic[];
 export function write(liste: Input<Liste>, options: WriteOptions): DsvFile;
-export function convert<L extends Liste>(
-  liste: Input<L>,
+export function convert<L extends Input<Liste>>(
+  liste: L,
   options: { version: Version },
-): Conversion<L>;
+): Conversion<ModellZu<L['listenart']>>; // das Modell zu dieser Listenart
 export interface CheckOptions {
   version: Version;
   language?: Language;
@@ -1383,6 +1397,7 @@ export function gueltigeZeit(
 ): Zeit | undefined;
 export function umfasst(klasse: Wertungsklasse, jahrgang: number): boolean | undefined;
 export function index(liste: Ergebnisliste): ErgebnisIndex; // wettkampf(), starts(), staffeln(), wertung(), person()
+export function index(liste: Wettkampfdefinitionsliste): DefinitionsIndex; // wettkampf(), wertung(), abschnitt(), wettkaempfe()
 export function fuerVerein(liste: Ergebnisliste, kennzahl: number): Ergebnisliste | undefined;
 export function neueMeldung(
   ausschreibung: Wettkampfdefinitionsliste,
@@ -1991,11 +2006,6 @@ Aus der Prüfung der Pakete 1 und 2 kommt hinzu:
     `anzahlStarter`. Masters-Staffeln haben gleiche Unter- und Obergrenze.
   - Die übrigen Prüfungen aus dem Changelog von 1.2.0: Landesverband und Kennzahl passend zur
     Nation, Aufstellung nicht vor dem Staffelstart.
-- **P6, Ausschreibung und Umwandlung:**
-  - Beide Meldegeldpauschalen überstehen die Rundreise über JSON.
-  - `convert` behandelt Pauschale, `LASTSCHRIFT` und Kontoinhaber.
-  - `ABSCHNITT` hat hier zwei Felder mehr als in den anderen Listen: Einlass und
-    Kampfrichtersitzung. `WETTKAMPF` und `WERTUNG` sind dieselben Zeilentypen wie dort.
 - **P5 und P6:** die eigene Liste aus `PENDING` (`format/mod.rs`) und dem Zweig
   `NotYetSupported` (`api.rs`) streichen, ebenso das `allow(dead_code)` in `schema/mod.rs`, und
   die Pfade der Felder in `model_field` ergänzen.

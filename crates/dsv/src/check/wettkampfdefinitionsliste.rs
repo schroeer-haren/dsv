@@ -14,12 +14,17 @@ pub(crate) fn check(liste: &Wettkampfdefinitionsliste, report: &mut Report) {
     let mut swapped = Swapped::default();
     for (index, wettkampf) in liste.wettkaempfe.iter().enumerate() {
         let place = Place::ROOT.at("wettkaempfe", index);
-        // Einen gemischten Wettkampf ohne Zahl hält ein Empfänger für einen Einzelwettkampf.
-        // Das kann stimmen, meist ist es aber eine Staffel.
+        // Einen gemischten Wettkampf ohne Zahl hält ein Empfänger für einen Einzelwettkampf,
+        // meist ist es aber eine Staffel. Wer ihn schreibt, legt sich mit 1 oder mehr fest.
         if wettkampf.geschlecht == Geschlecht::Gemischt && wettkampf.strecke.starter.is_none() {
-            let code = DiagnosticCode::ConditionalFieldRequired;
-            let finding = Finding::new(code).place(place).element("WETTKAMPF");
-            report.push(finding.field("anzahlStarter"));
+            let severity = strict(report);
+            report.push(
+                Finding::new(DiagnosticCode::ConditionalFieldRequired)
+                    .severity(severity)
+                    .place(place)
+                    .element("WETTKAMPF")
+                    .field("anzahlStarter"),
+            );
         }
         for (index, wertung) in wettkampf.wertungen.iter().enumerate() {
             let place = place.at("wertungen", index);
@@ -37,8 +42,12 @@ pub(crate) fn check(liste: &Wettkampfdefinitionsliste, report: &mut Report) {
 
 /// Zwei Angaben, die jede für sich stimmen, aber nicht zusammen. Gelesen wird das trotzdem.
 fn contradiction(report: &Report) -> Finding {
-    let severity = if report.is_reading() { Severity::Warning } else { Severity::Error };
-    Finding::new(DiagnosticCode::InvalidValue).severity(severity)
+    Finding::new(DiagnosticCode::InvalidValue).severity(strict(report))
+}
+
+/// Lesen mit Warnung, schreiben gar nicht.
+const fn strict(report: &Report) -> Severity {
+    if report.is_reading() { Severity::Warning } else { Severity::Error }
 }
 
 /// Ein Zeitraum, der vor seinem Beginn endet, lässt keine Zeit zu.

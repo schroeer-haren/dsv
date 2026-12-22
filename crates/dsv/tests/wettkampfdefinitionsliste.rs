@@ -268,9 +268,9 @@ fn regeln_des_modells() {
     let mut liste = original;
     liste.wettkaempfe[1].strecke.starter = None;
     liste.wettkaempfe[1].wertungen.clear();
-    let warnungen = written(&liste, Version::Dsv8, Severity::Warning);
+    let fehler = written(&liste, Version::Dsv8, Severity::Error);
     let path = "wettkaempfe[1].strecke.starter".to_owned();
-    assert_eq!(warnungen, [(DiagnosticCode::ConditionalFieldRequired, path)]);
+    assert_eq!(fehler, [(DiagnosticCode::ConditionalFieldRequired, path)]);
 }
 
 /// Was die Norm verlangt, verlangt auch `write`, mit einem Befund je Angabe.
