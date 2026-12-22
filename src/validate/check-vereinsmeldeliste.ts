@@ -53,13 +53,15 @@ interface UniqueKey {
    * dasteht.
    */
   readonly code: 'ambiguous-reference' | 'duplicate-entry';
+  /** Ein Feld, das mitzählt, aber leer sein darf. */
+  readonly optional?: string;
 }
 
 /**
  * Was je Datei nur einmal vorkommen darf.
  *
- * KARIABSCHNITT fehlt bewusst: Mehrere Einsatzwünsche derselben Person für
- * denselben Abschnitt sind sinnvoll und kein doppelter Eintrag.
+ * KARIABSCHNITT zählt den Einsatzwunsch mit: Mehrere Wünsche derselben Person
+ * für denselben Abschnitt sind sinnvoll, zweimal derselbe ist ein Versehen.
  */
 const UNIQUE_KEYS: readonly UniqueKey[] = [
   { element: 'ABSCHNITT', fields: ['abschnittsnr'], code: 'ambiguous-reference' },
@@ -70,6 +72,12 @@ const UNIQUE_KEYS: readonly UniqueKey[] = [
   { element: 'PNMELDUNG', fields: ['veranstaltungsId'], code: 'ambiguous-reference' },
   { element: 'STMELDUNG', fields: ['veranstaltungsIdStaffel'], code: 'ambiguous-reference' },
   { element: 'HANDICAP', fields: ['veranstaltungsId'], code: 'duplicate-entry' },
+  {
+    element: 'KARIABSCHNITT',
+    fields: ['nummerKampfrichter', 'abschnittsnummer'],
+    optional: 'einsatzwunsch',
+    code: 'duplicate-entry',
+  },
   { element: 'STARTPN', fields: ['veranstaltungsId', 'wettkampfnummer'], code: 'duplicate-entry' },
   {
     element: 'STARTST',
@@ -87,6 +95,9 @@ const UNIQUE_KEYS: readonly UniqueKey[] = [
     code: 'duplicate-entry',
   },
 ];
+
+/** Frühere Jahre gelten als Tippfehler, etwa 26 statt 2026. */
+const EARLIEST_YEAR = 1900;
 
 const NATION = {
   test: (value: string): boolean => /^[A-Z]{3}$/.test(value),
@@ -106,6 +117,20 @@ interface Plausibility {
  * steht deshalb nicht in der Tabelle.
  */
 const PLAUSIBILITIES: readonly Plausibility[] = [
+  {
+    element: 'ABSCHNITT',
+    field: 'abschnittsdatum',
+    // Ein unlesbares Datum meldet bereits das Schema.
+    test: (value) => (decodeDatum(value)?.year ?? EARLIEST_YEAR) >= EARLIEST_YEAR,
+    expected: `a date from ${String(EARLIEST_YEAR)} on`,
+  },
+  {
+    element: 'HANDICAP',
+    field: 'exceptions',
+    // dsv8.md:2355 — „Mehrere Exceptions durch ein Leerzeichen getrennt."
+    test: (value) => /^[A-Za-z0-9+]+(?: [A-Za-z0-9+]+)*$/.test(value),
+    expected: 'exceptions separated by single spaces, such as "T A 3 12+"',
+  },
   {
     element: 'VEREIN',
     field: 'vereinskennzahl',
@@ -136,9 +161,6 @@ const PLAUSIBILITIES: readonly Plausibility[] = [
   { element: 'PNMELDUNG', field: 'nationalitaet2', ...NATION },
   { element: 'PNMELDUNG', field: 'nationalitaet3', ...NATION },
 ];
-
-/** Ältester Jahrgang, der noch als Angabe und nicht als Tippfehler gilt. */
-const EARLIEST_JAHRGANG = 1900;
 
 /** Ein Record mit seiner Stelle in der Liste. */
 interface Entry {
@@ -220,6 +242,8 @@ export function checkVereinsmeldeliste(records: readonly TypedRecord[]): Diagnos
     ...checkRelayPositions(of),
     ...checkRelayAgeGroups(of),
     ...checkPlausibility(of),
+    ...checkClubAffiliation(of),
+    ...checkNationalities(of),
   ];
 
   // In der Reihenfolge der Datei, nicht in der der Regeln.
@@ -239,12 +263,13 @@ function keyOf(entry: Entry, fields: readonly string[]): string | null {
 function checkUniqueKeys(of: Lookup): Diagnostic[] {
   const diagnostics: Diagnostic[] = [];
 
-  for (const { element, fields, code } of UNIQUE_KEYS) {
+  for (const { element, fields, optional, code } of UNIQUE_KEYS) {
     const seen = new Map<string, number>();
 
     for (const entry of of(element)) {
-      const key = keyOf(entry, fields);
-      if (key === null) continue;
+      const required = keyOf(entry, fields);
+      if (required === null) continue;
+      const key = optional === undefined ? required : `${required};${valueOf(entry, optional)}`;
 
       const first = seen.get(key);
       if (first === undefined) {
@@ -335,21 +360,38 @@ function checkQualification(of: Lookup): Diagnostic[] {
   return diagnostics;
 }
 
-/** Eine Aufstellung ohne den Start ihrer Staffel meldet niemanden. */
+/** Eine Aufstellung ohne den Start ihrer Staffel meldet niemanden und folgt auf ihn. */
 function checkRelayMembers(
   of: Lookup,
   targets: ReadonlyMap<Target, ReadonlyMap<string, number>>,
 ): Diagnostic[] {
   const fields = ['veranstaltungsIdStaffel', 'wettkampfnummer'];
-  const starts = new Set(of('STARTST').map((entry) => keyOf(entry, fields)));
+  const starts = new Map<string, number>();
+  for (const entry of of('STARTST')) {
+    const key = keyOf(entry, fields);
+    if (key !== null && !starts.has(key)) starts.set(key, entry.index);
+  }
   const diagnostics: Diagnostic[] = [];
 
   for (const entry of of('STAFFELPERSON')) {
     const key = keyOf(entry, fields);
-    if (key === null || starts.has(key)) continue;
+    if (key === null) continue;
 
     const staffel = valueOf(entry, 'veranstaltungsIdStaffel');
     const nummer = valueOf(entry, 'wettkampfnummer');
+    const start = starts.get(key);
+    if (start !== undefined) {
+      if (start < entry.index) continue;
+      diagnostics.push(
+        finding(
+          'element-order-violation',
+          entry,
+          `STAFFELPERSON must follow the STARTST of relay ${staffel} in WETTKAMPF ${nummer}`,
+          { field: 'wettkampfnummer', value: nummer, target: 'STARTST' },
+        ),
+      );
+      continue;
+    }
     // Fehlt schon die Staffel oder der Wettkampf, ist das bereits gemeldet.
     if (targets.get('STMELDUNG')?.has(normalize(staffel)) !== true) continue;
     if (targets.get('WETTKAMPF')?.has(normalize(nummer)) !== true) continue;
@@ -367,12 +409,24 @@ function checkRelayMembers(
   return diagnostics;
 }
 
-/** Je Wettkampfnummer die Angaben zu `anzahlStarter`; ohne Angabe `NaN`. */
+/** Wettkampfarten, zu denen gemeldet werden kann (dsv8.md:1729). */
+const ENTERABLE_ARTEN = new Set(['V', 'E']);
+
+/**
+ * Je Wettkampfnummer die Angaben zu `anzahlStarter` der Vorläufe und
+ * Entscheidungen. Die übrigen Arten bleiben ausser Acht: Trägt ein Finale
+ * dieselbe Nummer wie sein Vorlauf, ist der Vorlauf gemeint.
+ *
+ * Ein leeres Feld heisst 1, also Einzelwettkampf: Bei Staffeln ist die Zahl der
+ * Teilnehmenden anzugeben. Eine unlesbare Angabe ergibt `NaN`.
+ */
 function startersByNumber(of: Lookup): Map<string, number[]> {
   const starters = new Map<string, number[]>();
   for (const entry of of('WETTKAMPF')) {
+    if (!ENTERABLE_ARTEN.has(valueOf(entry, 'wettkampfart'))) continue;
+
     const nummer = normalize(valueOf(entry, 'wettkampfnr'));
-    const raw = valueOf(entry, 'anzahlStarter');
+    const raw = valueOf(entry, 'anzahlStarter') || '1';
     const anzahl = /^\d+$/.test(raw) ? Number(raw) : Number.NaN;
     starters.set(nummer, [...(starters.get(nummer) ?? []), anzahl]);
   }
@@ -380,14 +434,15 @@ function startersByNumber(of: Lookup): Map<string, number[]> {
 }
 
 /**
- * Einzelstarts gehören auf Einzelwettkämpfe, Staffelstarts auf Staffeln.
+ * Gemeldet wird nur zu Vorläufen und Entscheidungen; über Zwischenläufe, Finals,
+ * Aus- und Nachschwimmen entscheidet erst die Veranstaltung. Die Zeilen solcher
+ * Wettkämpfe dürfen in der Datei stehen — echte Meldelisten führen sie —, nur
+ * eine Meldung darauf nicht.
  *
- * Ist `anzahlStarter` leer, hängt der Unterlassungswert davon ab, ob der
- * Wettkampf eine Staffel ist — und genau das steht dann nirgends. Ein einzelner
- * Start gibt dann keinen Anlass zu einem Befund. Beides zugleich ist aber immer
- * falsch: Die Starts nennen nur die Nummer, und unter einer Nummer wird entweder
- * einzeln oder in Staffeln geschwommen. Führen mehrere Wettkämpfe dieselbe
- * Nummer, genügt für sich genommen einer, der passt.
+ * Einzelstarts gehören auf Einzelwettkämpfe, Staffelstarts auf Staffeln. Beides
+ * unter einer Nummer ist immer falsch, denn die Starts nennen nur die Nummer.
+ * Führen ein Vorlauf und eine Entscheidung dieselbe, genügt für sich genommen
+ * einer, der passt.
  */
 function checkStartTypes(of: Lookup): Diagnostic[] {
   const starters = startersByNumber(of);
@@ -416,8 +471,28 @@ function checkStartTypes(of: Lookup): Diagnostic[] {
     }
   };
 
+  const wettkaempfe = new Map<string, string>();
+  for (const w of of('WETTKAMPF')) {
+    const nummer = normalize(valueOf(w, 'wettkampfnr'));
+    if (!wettkaempfe.has(nummer)) wettkaempfe.set(nummer, valueOf(w, 'wettkampfart'));
+  }
+  for (const entry of [...of('STARTPN'), ...of('STARTST')]) {
+    const value = valueOf(entry, 'wettkampfnummer');
+    const art = wettkaempfe.get(normalize(value));
+    if (art === undefined || art === '' || starters.has(normalize(value))) continue;
+
+    diagnostics.push(
+      finding(
+        'start-type-mismatch',
+        entry,
+        `${entry.element} enters WETTKAMPF ${value} of type ${art}; only V and E can be entered`,
+        { field: 'wettkampfnummer', value, wettkampfart: art },
+      ),
+    );
+  }
+
   check('STARTPN', (anzahl) => anzahl > 1, 'a relay event');
-  check('STARTST', (anzahl) => anzahl === 1, 'an individual event');
+  check('STARTST', (anzahl) => anzahl === 1, 'an individual event, or lacks anzahlStarter');
 
   const individual = new Set(of('STARTPN').map((s) => normalize(valueOf(s, 'wettkampfnummer'))));
   for (const entry of of('STARTST')) {
@@ -561,19 +636,84 @@ function checkPlausibility(of: Lookup): Diagnostic[] {
 
   for (const plausibility of PLAUSIBILITIES) check(plausibility);
 
-  // Niemand startet vor seiner Geburt. Ohne lesbares Datum bleibt die
-  // Obergrenze offen; das fehlende Datum meldet bereits das Schema.
+  // Niemand startet vor seiner Geburt. Ohne glaubhaftes Datum
+  // bleibt die Obergrenze offen; das Datum selbst ist dann schon gemeldet.
   const years = of('ABSCHNITT').map((a) => decodeDatum(valueOf(a, 'abschnittsdatum'))?.year ?? 0);
-  const eventYear = Math.max(0, ...years);
-  const latest = eventYear === 0 ? 9999 : eventYear;
+  const eventYear = Math.max(...years);
+  const latest = eventYear < EARLIEST_YEAR ? 9999 : eventYear;
 
   check({
     element: 'PNMELDUNG',
     field: 'jahrgang',
     test: (value) =>
-      /^\d{4}$/.test(value) && Number(value) >= EARLIEST_JAHRGANG && Number(value) <= latest,
-    expected: `a four-digit year between ${String(EARLIEST_JAHRGANG)} and ${String(latest)}`,
+      /^\d{4}$/.test(value) && Number(value) >= EARLIEST_YEAR && Number(value) <= latest,
+    expected: `a four-digit year between ${String(EARLIEST_YEAR)} and ${String(latest)}`,
   });
+
+  return diagnostics;
+}
+
+/**
+ * Kennzahl und Landesverband passend zur Nation (dsv8.md:1840-1857): Vereine
+ * ausserhalb des DSV führen beide mit 0, deutsche nie den Landesverband 0.
+ *
+ * Auswahlmannschaften bleiben unberührt — Landesverband 99 oder die Nummer des
+ * Verbands, dazu dessen Kennzahl wie `0100` oder 0. Ein deutscher Verein mit
+ * Kennzahl 0 ist zulässig: Er muss dem DSV nicht angehören.
+ */
+function checkClubAffiliation(of: Lookup): Diagnostic[] {
+  const diagnostics: Diagnostic[] = [];
+
+  for (const entry of of('VEREIN')) {
+    const nation = valueOf(entry, 'nationenkuerzel');
+    // Ein Kürzel in falscher Form ist bereits gemeldet.
+    if (!NATION.test(nation)) continue;
+
+    const check = (field: string, wrong: (value: number) => boolean, expected: string): void => {
+      const value = valueOf(entry, field);
+      if (!/^\d+$/.test(value) || !wrong(Number(value))) return;
+      diagnostics.push(
+        finding(
+          'invalid-value',
+          entry,
+          `VEREIN.${field}: ${value} does not fit a club from ${nation}, expected ${expected}`,
+          { field, value, nationenkuerzel: nation },
+        ),
+      );
+    };
+
+    if (nation === 'GER') {
+      check('landesschwimmverband', (value) => value === 0, '1 to 18, or 99 for selections');
+    } else {
+      check('landesschwimmverband', (value) => value !== 0, '0');
+      check('vereinskennzahl', (value) => value !== 0, '0');
+    }
+  }
+
+  return diagnostics;
+}
+
+/** Die zweite Nationalität setzt die erste voraus, die dritte die zweite. */
+function checkNationalities(of: Lookup): Diagnostic[] {
+  const diagnostics: Diagnostic[] = [];
+
+  for (const entry of of('PNMELDUNG')) {
+    const values = [1, 2, 3].map((n) => valueOf(entry, `nationalitaet${String(n)}`));
+    const gap = values.findIndex(
+      (value, i) => value === '' && values.slice(i).some((v) => v !== ''),
+    );
+    if (gap === -1) continue;
+
+    const field = `nationalitaet${String(gap + 1)}`;
+    diagnostics.push(
+      finding(
+        'conditional-field-required',
+        entry,
+        `PNMELDUNG.${field} is empty although a later nationality is given`,
+        { field },
+      ),
+    );
+  }
 
   return diagnostics;
 }

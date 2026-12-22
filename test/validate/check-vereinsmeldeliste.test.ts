@@ -176,6 +176,24 @@ describe('checkVereinsmeldeliste', () => {
       'start-type-mismatch',
       'STARTST',
     ],
+    [
+      'zweimal derselbe Einsatzwunsch',
+      append('KARIABSCHNITT:1;1;ZN;'),
+      'duplicate-entry',
+      'KARIABSCHNITT',
+    ],
+    [
+      'Aufstellung vor dem Staffelstart',
+      append('STMELDUNG:2;901;JG;2010;;;', 'STAFFELPERSON:901;2;1;1;', 'STARTST:901;2;;'),
+      'element-order-violation',
+      'STAFFELPERSON',
+    ],
+    [
+      'Staffelstart ohne anzahlStarter',
+      append('STARTST:900;3;;'),
+      'start-type-mismatch',
+      'STARTST',
+    ],
     ['doppelter Einzelstart', append('STARTPN:1;1;00:00:32,00;'), 'duplicate-entry', 'STARTPN'],
     ['doppelter Einzelstart mit 01', append('STARTPN:01;001;;'), 'duplicate-entry', 'STARTPN'],
     ['doppelter Staffelstart', append('STARTST:900;2;;'), 'duplicate-entry', 'STARTST'],
@@ -224,10 +242,8 @@ describe('checkVereinsmeldeliste', () => {
     expect(checkVereinsmeldeliste(records).map((d) => d.code)).toEqual(['duplicate-entry']);
   });
 
-  it('urteilt nicht über die Startart, wenn die Zahl der Starter fehlt', () => {
-    // Leer heisst laut Spezifikation „1 oder die Zahl der Staffelteilnehmer".
+  it('hält einen Wettkampf ohne Zahl der Starter für einen Einzelwettkampf', () => {
     expect(checkVereinsmeldeliste(recordsOf(append('STARTPN:2;3;;')))).toEqual([]);
-    expect(checkVereinsmeldeliste(recordsOf(append('STARTST:900;3;;')))).toEqual([]);
   });
 
   it('lässt mehrere Einsatzwünsche für denselben Abschnitt zu', () => {
@@ -248,6 +264,105 @@ describe('Einzel und Staffel unter derselben Nummer', () => {
   });
 });
 
+describe('Wettkampfart', () => {
+  const wettkampf = (nummer: number, art: string): string =>
+    `WETTKAMPF:${String(nummer)};${art};1;1;50;F;GL;W;;;`;
+  /** Fügt Wettkämpfe hinter den vorhandenen ein. */
+  const withEvents = (lines: readonly string[], ...events: string[]): string[] => {
+    const at = lines.findIndex((l) => l.startsWith('VEREIN:'));
+    return [...lines.slice(0, at), ...events, ...lines.slice(at)];
+  };
+
+  it.each(['Z', 'F', 'A', 'N'])(
+    '%s darf in der Datei stehen, aber nicht gemeldet werden',
+    (art) => {
+      const ohne = recordsOf(withEvents(LINES, wettkampf(101, art)));
+      expect(checkVereinsmeldeliste(ohne)).toEqual([]);
+      expect(writeVereinsmeldeliste(ohne)).toContain(wettkampf(101, art));
+
+      for (const start of ['STARTPN:1;101;;', 'STARTST:900;101;;']) {
+        const mit = recordsOf(withEvents(append(start), wettkampf(101, art)));
+        expect(checkVereinsmeldeliste(mit)).toMatchObject([
+          {
+            code: 'start-type-mismatch',
+            data: { element: start.split(':')[0], wettkampfart: art },
+          },
+        ]);
+        expect(() => writeVereinsmeldeliste(mit)).toThrow(DsvWriteError);
+      }
+    },
+  );
+
+  it('meint bei gleicher Nummer den Vorlauf, auch hinter dem Finale', () => {
+    const lines = withEvents(append('STARTPN:1;7;;'), wettkampf(7, 'F'), wettkampf(7, 'V'));
+    const records = recordsOf(lines);
+    expect(checkVereinsmeldeliste(records)).toEqual([]);
+    expect(writeVereinsmeldeliste(records)).toBe(toText(lines));
+  });
+
+  it('beurteilt die Startart am Vorlauf und nicht am Finale', () => {
+    // Das Finale ist hier eine Staffel, der Vorlauf nicht.
+    const staffel = 'WETTKAMPF:7;F;1;4;50;F;GL;W;;;';
+    const lines = withEvents(append('STARTST:900;7;;'), wettkampf(7, 'V'), staffel);
+    expect(checkVereinsmeldeliste(recordsOf(lines)).map((d) => d.code)).toEqual([
+      'start-type-mismatch',
+    ]);
+  });
+});
+
+describe('Handicap und Nationalitäten', () => {
+  const codes = (lines: readonly string[]) =>
+    checkVereinsmeldeliste(recordsOf(lines)).map((d) => [d.code, d.data?.['field']]);
+
+  it.each([
+    ['T A 3 12+', true],
+    ['H', true],
+    ['', true],
+    ['T,A,3,12+', false],
+    ['T, A', false],
+    ['T/A', false],
+    ['T  A', false],
+  ])('Exceptions „%s": zulässig %s', (exceptions, ok) => {
+    expect(codes(append(`HANDICAP:1;;;S9;SB8;SM9;${exceptions};`))).toEqual(
+      ok ? [] : [['invalid-value', 'exceptions']],
+    );
+  });
+
+  it.each([
+    ['GER;AUT;SUI', null],
+    ['GER;;', null],
+    [';AUT;', 'nationalitaet1'],
+    ['GER;;SUI', 'nationalitaet2'],
+    [';;SUI', 'nationalitaet1'],
+  ])('Nationalitäten %s', (nationen, field) => {
+    const lines = replace(
+      'PNMELDUNG:Muster, Lea;0;2;W;2011;;;GER;;;',
+      `PNMELDUNG:Muster, Lea;0;2;W;2011;;;${nationen};`,
+    );
+    expect(codes(lines)).toEqual(field === null ? [] : [['conditional-field-required', field]]);
+  });
+});
+
+describe('Listart', () => {
+  it('wird in der Schreibweise der Spezifikation geschrieben', () => {
+    const records = recordsOf([
+      LINES[0]!.replace('Vereinsmelde', 'VEREINSMELDE'),
+      ...LINES.slice(1),
+    ]);
+    expect(writeVereinsmeldeliste(records)).toBe(toText(LINES));
+    expect(writeVereinsmeldelistePreservingDefects(records).text).toBe(toText(LINES));
+  });
+
+  it('wird nicht stillschweigend aus einer anderen Listart', () => {
+    const records = recordsOf(LINES).map((r) =>
+      r.element === 'FORMAT'
+        ? { ...r, values: { ...r.values, listart: 'Vereinsergebnisliste' } }
+        : r,
+    );
+    expect(() => writeVereinsmeldeliste(records)).toThrow(DsvWriteError);
+  });
+});
+
 describe('Staffelplätze', () => {
   const LAST = 'STAFFELPERSON:900;2;2;2;';
 
@@ -263,11 +378,6 @@ describe('Staffelplätze', () => {
     expect(found.map((d) => [d.code, d.data?.['field']])).toEqual(
       ok ? [] : [['invalid-value', 'startnummer']],
     );
-  });
-
-  it('kennen ohne anzahlStarter keine Obergrenze, aber die 1 als Anfang', () => {
-    const lines = append('STARTST:900;3;;', 'STAFFELPERSON:900;3;1;9;', 'STAFFELPERSON:900;3;2;0;');
-    expect(checkVereinsmeldeliste(recordsOf(lines)).map((d) => d.data?.['value'])).toEqual(['0']);
   });
 });
 
@@ -326,6 +436,7 @@ describe('Plausibilität', () => {
     expect(() => writeVereinsmeldeliste(records)).toThrow(DsvWriteError);
   });
 
+  const ABSCHNITT = 'ABSCHNITT:1;10.05.2026;09:00;;';
   const PARTNER = 'ANSPRECHPARTNER:Muster, Max;;;;GER;;;info@example.org;';
 
   const PERSON = 'PNMELDUNG:Muster, Lea;0;2;W;2011;;;GER;;;';
@@ -340,6 +451,31 @@ describe('Plausibilität', () => {
     ['Nationalität als Wort', PERSON, PERSON.replace('GER', 'Deutschland'), 'nationalitaet1'],
     ['Landesverband 55', VEREIN, VEREIN.replace(';10;', ';55;'), 'landesschwimmverband'],
     ['achtstellige Kennzahl', VEREIN, VEREIN.replace('1234', '99999999'), 'vereinskennzahl'],
+    [
+      'ausländischer Verein mit deutschem Verband',
+      VEREIN,
+      VEREIN.replace('1234;10;GER', '0;17;AUT'),
+      'landesschwimmverband',
+    ],
+    [
+      'ausländischer Verein mit Kennzahl',
+      VEREIN,
+      VEREIN.replace('1234;10;GER', '1234;0;AUT'),
+      'vereinskennzahl',
+    ],
+    [
+      'ausländischer Verein als Auswahl',
+      VEREIN,
+      VEREIN.replace('1234;10;GER', '0;99;AUT'),
+      'landesschwimmverband',
+    ],
+    [
+      'deutscher Verein mit Verband 0',
+      VEREIN,
+      VEREIN.replace(';10;', ';0;'),
+      'landesschwimmverband',
+    ],
+    ['Abschnitt im Jahr 26', ABSCHNITT, ABSCHNITT.replace('2026', '0026'), 'abschnittsdatum'],
     ['Land als Wort', PARTNER, PARTNER.replace('GER', 'Deutschland'), 'land'],
     ['Nation als Wort', VEREIN, VEREIN.replace('GER', 'Deutschland'), 'nationenkuerzel'],
   ])('weist zurück: %s', (_name, line, by, field) => {
@@ -353,7 +489,11 @@ describe('Plausibilität', () => {
   });
 
   it.each([
-    ['Kennzahl 0, Verband 0', VEREIN.replace('1234;10', '0;0')],
+    ['ausländischer Verein', VEREIN.replace('1234;10;GER', '0;0;NED')],
+    ['deutscher Verein ausserhalb des DSV', VEREIN.replace('1234', '0')],
+    ['Auswahl mit eigener Kennzahl', VEREIN.replace('1234;10', '0100;99')],
+    ['Auswahl mit der Nummer ihres Verbands', VEREIN.replace('1234;10', '1800;18')],
+    ['Auswahl ohne eigene Kennzahl', VEREIN.replace('1234;10', '0;99')],
     ['Auswahlmannschaft', VEREIN.replace(';10;', ';99;')],
     ['Kennzahl mit führender Null', VEREIN.replace('1234', '0123')],
   ])('nimmt an: %s', (_name, by) => {
