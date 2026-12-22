@@ -6,7 +6,7 @@ import { defineConfig } from 'tsdown';
 // (egoist/tsup#1405). Ausgabe wie bisher: dist/index.js (ESM), index.cjs,
 // index.d.ts und index.d.cts, jeweils mit Sourcemap.
 export default defineConfig({
-  entry: ['src/index.ts'],
+  entry: { index: 'src/index.ts', zip: 'src/zip/index.ts' },
   format: ['esm', 'cjs'],
   dts: true,
   clean: true,

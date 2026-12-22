@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
@@ -15,6 +16,8 @@ interface Manifest {
   readonly module: string;
   readonly types: string;
   readonly exports: Record<string, unknown>;
+  readonly typesVersions?: unknown;
+  readonly dependencies?: unknown;
   readonly files: readonly string[];
 }
 
@@ -30,6 +33,33 @@ describe('Paketkonfiguration', () => {
       import: { types: './dist/index.d.ts', default: './dist/index.js' },
       require: { types: './dist/index.d.cts', default: './dist/index.cjs' },
     });
+  });
+
+  it('gibt die ZIP-Variante als eigenen Einstiegspunkt aus', () => {
+    // Getrennt, weil sie `node:zlib` braucht und der Haupteinstieg im Browser
+    // laufen soll.
+    expect(manifest.exports['./zip']).toEqual({
+      import: { types: './dist/zip.d.ts', default: './dist/zip.js' },
+      require: { types: './dist/zip.d.cts', default: './dist/zip.cjs' },
+    });
+    // Für Werkzeuge, die `exports` nicht auswerten.
+    expect(manifest.typesVersions).toEqual({ '*': { zip: ['./dist/zip.d.ts'] } });
+  });
+
+  it('hält den Haupteinstieg frei von Node-Modulen', () => {
+    const src = fileURLToPath(new URL('../src/', import.meta.url));
+    const files = readdirSync(src, { recursive: true, encoding: 'utf8' }).filter((f) =>
+      f.endsWith('.ts'),
+    );
+    const withNode = files.filter((f) => readFileSync(join(src, f), 'utf8').includes("'node:"));
+    const withZip = files.filter((f) => /from '.*\/zip\//.test(readFileSync(join(src, f), 'utf8')));
+
+    expect(withNode).toEqual([join('zip', 'dsv8z.ts')]);
+    expect(withZip).toEqual([]);
+  });
+
+  it('kommt ohne Laufzeitabhängigkeit aus', () => {
+    expect(manifest.dependencies).toBeUndefined();
   });
 
   it('stellt die package.json selbst bereit', () => {

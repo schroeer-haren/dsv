@@ -50,20 +50,24 @@ ein Präfix wäre eine Verdopplung.
 
 ## Schreiben
 
-| Name                                              | Art      | Beschreibung                                                                                |
-| ------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------- |
-| `writeDsv`                                        | function | Schreibt ein `DsvDocument` byte-identisch zurück in Text.                                   |
-| `writeWettkampfdefinitionsliste`                  | function | Schreibt eine typisierte Wettkampfdefinitionsliste als DSV-Text.                            |
-| `writeWettkampfergebnisliste`                     | function | Schreibt eine typisierte Wettkampfergebnisliste als DSV-Text.                               |
-| `writeVereinsmeldeliste`                          | function | Schreibt eine typisierte Vereinsmeldeliste als DSV-Text.                                    |
-| `writeVereinsergebnisliste`                       | function | Schreibt eine typisierte Vereinsergebnisliste als DSV-Text.                                 |
-| `writeWettkampfdefinitionslistePreservingDefects` | function | Wie oben, reicht aber vorbestehende Mängel der Quelle durch und meldet sie.                 |
-| `writeWettkampfergebnislistePreservingDefects`    | function | Wie oben, reicht aber vorbestehende Mängel der Quelle durch und meldet sie.                 |
-| `writeVereinsmeldelistePreservingDefects`         | function | Wie oben, reicht aber vorbestehende Mängel der Quelle durch und meldet sie.                 |
-| `writeVereinsergebnislistePreservingDefects`      | function | Wie oben, reicht aber vorbestehende Mängel der Quelle durch und meldet sie.                 |
-| `DsvWriteError`                                   | class    | Fehler beim Schreiben, wenn die Daten das Schema verletzen und keine gültige Datei ergäben. |
-| `WriteOptions`                                    | type     | Einstellungen des Schreibens: Zeilenende (`eol`) und Formatversion (`version`).             |
-| `WriteResult`                                     | type     | Ergebnis des Durchreichens: der Text und die durchgereichten Mängel (`preservedDefects`).   |
+| Name                                              | Art      | Beschreibung                                                                                                        |
+| ------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------- |
+| `buildVereinsmeldeliste`                          | function | Schreibt eine Vereinsmeldeliste aus Objekten statt aus Records und nennt zu jedem Fehler die Stelle in der Eingabe. |
+| `checkVereinsmeldeliste`                          | function | Prüft Bezüge, Doppelungen, Startart und Plausibilität einer Vereinsmeldeliste; der Writer ruft sie selbst auf.      |
+| `buildDsvFileName`                                | function | Bildet den Dateinamen einer Liste nach der Vorgabe der Spezifikation.                                               |
+| `DsvFileNameOptions`                              | type     | Angaben für `buildDsvFileName`: Listenart, Version, letzter Abschnitt, Ort, Verein.                                 |
+| `writeDsv`                                        | function | Schreibt ein `DsvDocument` byte-identisch zurück in Text.                                                           |
+| `writeWettkampfdefinitionsliste`                  | function | Schreibt eine typisierte Wettkampfdefinitionsliste als DSV-Text.                                                    |
+| `writeWettkampfergebnisliste`                     | function | Schreibt eine typisierte Wettkampfergebnisliste als DSV-Text.                                                       |
+| `writeVereinsmeldeliste`                          | function | Schreibt eine typisierte Vereinsmeldeliste als DSV-Text.                                                            |
+| `writeVereinsergebnisliste`                       | function | Schreibt eine typisierte Vereinsergebnisliste als DSV-Text.                                                         |
+| `writeWettkampfdefinitionslistePreservingDefects` | function | Wie oben, reicht aber vorbestehende Mängel der Quelle durch und meldet sie.                                         |
+| `writeWettkampfergebnislistePreservingDefects`    | function | Wie oben, reicht aber vorbestehende Mängel der Quelle durch und meldet sie.                                         |
+| `writeVereinsmeldelistePreservingDefects`         | function | Wie oben, reicht aber vorbestehende Mängel der Quelle durch und meldet sie.                                         |
+| `writeVereinsergebnislistePreservingDefects`      | function | Wie oben, reicht aber vorbestehende Mängel der Quelle durch und meldet sie.                                         |
+| `DsvWriteError`                                   | class    | Fehler beim Schreiben, wenn die Daten das Schema verletzen und keine gültige Datei ergäben.                         |
+| `WriteOptions`                                    | type     | Einstellungen des Schreibens: Zeilenende (`eol`) und Formatversion (`version`).                                     |
+| `WriteResult`                                     | type     | Ergebnis des Durchreichens: der Text und die durchgereichten Mängel (`preservedDefects`).                           |
 
 ## Schema-freie Ebene
 
@@ -116,15 +120,22 @@ trifft die Formatierungsregel damit exakt, statt sie nachzubauen.
 
 ## Objektgraph der Wettkampfdefinitionsliste
 
-| Name                         | Art  | Beschreibung                                                              |
-| ---------------------------- | ---- | ------------------------------------------------------------------------- |
-| `DefinitionProjectionResult` | type | Ergebnis der Projektion einer Wettkampfdefinitionsliste, mit Diagnostics. |
-| `Wettkampfdefinition`        | type | Wurzel des Objektgraphen einer Wettkampfdefinitionsliste.                 |
-| `DefinitionVeranstaltung`    | type | Die Veranstaltung mit Ort, Bahnlänge und Zeitmessung.                     |
-| `DefinitionAbschnitt`        | type | Ein Abschnitt der Veranstaltung mit seinen Zeitangaben.                   |
-| `DefinitionWettkampf`        | type | Ein ausgeschriebener Wettkampf mit Strecke, Technik und Altersklasse.     |
-| `DefinitionWertung`          | type | Eine Wertungsgruppe eines Wettkampfs.                                     |
-| `DefinitionPflichtzeit`      | type | Eine geforderte Pflichtzeit zu einem Wettkampf.                           |
+| Name                          | Art  | Beschreibung                                                              |
+| ----------------------------- | ---- | ------------------------------------------------------------------------- |
+| `DefinitionProjectionResult`  | type | Ergebnis der Projektion einer Wettkampfdefinitionsliste, mit Diagnostics. |
+| `Wettkampfdefinition`         | type | Wurzel des Objektgraphen einer Wettkampfdefinitionsliste.                 |
+| `DefinitionVeranstaltung`     | type | Die Veranstaltung mit Ort, Bahnlänge und Zeitmessung.                     |
+| `DefinitionVeranstaltungsort` | type | Die Schwimmhalle mit Anschrift.                                           |
+| `DefinitionAusrichter`        | type | Der durchführende Verein samt Ansprechperson.                             |
+| `DefinitionMeldeadresse`      | type | Wohin die Meldungen gehen.                                                |
+| `DefinitionMeldeschluss`      | type | Datum und Uhrzeit des Meldeschlusses.                                     |
+| `DefinitionBankverbindung`    | type | Das Konto für die Meldegelder.                                            |
+| `DefinitionNachweis`          | type | Der Zeitraum, in dem Pflichtzeiten erzielt sein müssen.                   |
+| `DefinitionMeldegeld`         | type | Ein Meldegeldposten, Betrag zusätzlich in Cent.                           |
+| `DefinitionAbschnitt`         | type | Ein Abschnitt der Veranstaltung mit seinen Zeitangaben.                   |
+| `DefinitionWettkampf`         | type | Ein ausgeschriebener Wettkampf mit Strecke, Technik und Altersklasse.     |
+| `DefinitionWertung`           | type | Eine Wertungsgruppe eines Wettkampfs.                                     |
+| `DefinitionPflichtzeit`       | type | Eine geforderte Pflichtzeit zu einem Wettkampf.                           |
 
 ## Objektgraph der Wettkampfergebnisliste
 
@@ -167,6 +178,23 @@ trifft die Formatierungsregel damit exakt, statt sie nachzubauen.
 | `MeldungTrainer`             | type | Ein gemeldeter Trainer.                                           |
 | `MeldungKampfrichter`        | type | Ein gemeldeter Kampfrichter.                                      |
 | `MeldungKampfrichterEinsatz` | type | Der Abschnitt, für den ein Kampfrichter gemeldet ist.             |
+
+## Eingabe von `buildVereinsmeldeliste`
+
+| Name                          | Art  | Beschreibung                                                           |
+| ----------------------------- | ---- | ---------------------------------------------------------------------- |
+| `VereinsmeldungInput`         | type | Wurzel der Eingabe: eine Vereinsmeldung als Objekte.                   |
+| `BuildOptions`                | type | Formatversion (Pflicht) und Zeilenende.                                |
+| `MeldungAbschnittInput`       | type | Ein Abschnitt der Veranstaltung.                                       |
+| `MeldungWettkampfInput`       | type | Ein Wettkampf, auf den gemeldet wird.                                  |
+| `MeldungVereinInput`          | type | Der meldende Verein.                                                   |
+| `MeldungAnsprechpartnerInput` | type | Der Ansprechpartner des meldenden Vereins.                             |
+| `MeldungKampfrichterInput`    | type | Ein Kampfrichter samt den Abschnitten, für die er zur Verfügung steht. |
+| `MeldungTrainerInput`         | type | Ein Trainer.                                                           |
+| `MeldungPersonInput`          | type | Eine Person samt Einzelstarts und Handicap-Angaben.                    |
+| `MeldungStartInput`           | type | Ein Start auf einen Wettkampf, mit oder ohne Meldezeit.                |
+| `MeldungStaffelInput`         | type | Eine Staffel samt ihren Starts.                                        |
+| `MeldungStaffelStartInput`    | type | Ein Staffelstart samt Aufstellung.                                     |
 
 ## Objektgraph der Vereinsergebnisliste
 
@@ -350,3 +378,17 @@ Aufbau eigener Records nützlich.
 | `VereinsergebnisStabloeseV8`        | type | Felder des Elements `STABLOESE` der Vereinsergebnisliste in Formatversion 8.                |
 | `VereinsergebnisDateiendeV7`        | type | Felder des Elements `DATEIENDE` der Vereinsergebnisliste in Formatversion 7.                |
 | `VereinsergebnisDateiendeV8`        | type | Felder des Elements `DATEIENDE` der Vereinsergebnisliste in Formatversion 8.                |
+
+## Einstiegspunkt `@schroeer-haren/dsv/zip`
+
+Die gepackte Dateivariante `.DSV8z`. Ein eigener Einstiegspunkt, weil er
+`node:zlib` braucht; der Haupteinstieg bleibt frei von Node-Modulen.
+
+| Name              | Art      | Beschreibung                                                      |
+| ----------------- | -------- | ----------------------------------------------------------------- |
+| `packDsv8z`       | function | Packt eine DSV8-Datei zu den Bytes einer `.DSV8z`.                |
+| `unpackDsv8z`     | function | Entpackt eine `.DSV8z` zu Name und Text, begrenzt auf `maxBytes`. |
+| `DsvZipError`     | class    | Fehler beim Packen oder Entpacken, mit dem Grund in `code`.       |
+| `DsvZipErrorCode` | type     | Die Gründe, aus denen Packen oder Entpacken scheitert.            |
+| `UnpackOptions`   | type     | Höchstgröße des entpackten Inhalts; Vorgabe 16 MiB.               |
+| `UnpackedDsv8z`   | type     | Dateiname und Text aus dem Archiv.                                |

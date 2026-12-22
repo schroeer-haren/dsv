@@ -17,11 +17,14 @@ sind aber über ein Feld erreichbar und damit trotzdem Teil der Oberfläche.
 Neu erzeugen mit `npm run api-surface`; `npm run api-surface:check` prüft, dass
 die Datei zum Quellstand passt.
 
-Stand: 228 Typen (davon 0 intern), 26 Werte.
+Stand: 248 Typen (davon 0 intern), 29 Werte.
 
 ## Werte
 
 ```ts
+buildDsvFileName: (options: DsvFileNameOptions) => string
+buildVereinsmeldeliste: (meldung: VereinsmeldungInput, options: BuildOptions) => string
+checkVereinsmeldeliste: (records: ReadonlyArray<TypedRecord>) => Array<Diagnostic>
 decodeDatum: (value: string) => Datum | null
 decodeUhrzeit: (value: string) => number | null
 decodeZeit: (value: string) => number | null
@@ -60,7 +63,7 @@ abschnittsnr: string
 anfangszeit: string
 einlass?: string | undefined
 kampfrichtersitzung?: string | undefined
-relativeAngabe?: 'J' | 'N' | undefined
+relativeAngabe?: 'N' | 'J' | undefined
 ```
 
 ### AbschnittV8
@@ -71,7 +74,7 @@ abschnittsnr: string
 anfangszeit: string
 einlass?: string | undefined
 kampfrichtersitzung?: string | undefined
-relativeAngabe?: 'J' | 'N' | undefined
+relativeAngabe?: 'N' | 'J' | undefined
 ```
 
 ### AusrichterV7
@@ -143,6 +146,13 @@ anmerkungen: string
 anmerkungen: string
 ```
 
+### BuildOptions
+
+```ts
+readonly eol?: '\r\n' | '\n' | undefined
+readonly version: FormatVersion
+```
+
 ### DateiendeV7
 
 ```ts
@@ -174,6 +184,72 @@ readonly relativeAngabe: string
 readonly wettkaempfe: ReadonlyArray<DefinitionWettkampf>
 ```
 
+### DefinitionAusrichter
+
+```ts
+readonly email: string
+readonly fax: string
+readonly land: string
+readonly line: number
+readonly name: string
+readonly nameDesAusrichters: string
+readonly ort: string
+readonly plz: string
+readonly strasse: string
+readonly telefon: string
+```
+
+### DefinitionBankverbindung
+
+```ts
+readonly bic: string
+readonly iban: string
+readonly kontoinhaber: string
+readonly line: number
+readonly nameDerBank: string
+```
+
+### DefinitionMeldeadresse
+
+```ts
+readonly email: string
+readonly fax: string
+readonly land: string
+readonly line: number
+readonly name: string
+readonly ort: string
+readonly plz: string
+readonly strasse: string
+readonly telefon: string
+```
+
+### DefinitionMeldegeld
+
+```ts
+readonly betrag: string
+readonly betragInCent: number | null
+readonly line: number
+readonly typ: string
+readonly wettkampfnr: number | null
+```
+
+### DefinitionMeldeschluss
+
+```ts
+readonly datum: Datum | null
+readonly line: number
+readonly uhrzeit: number | null
+```
+
+### DefinitionNachweis
+
+```ts
+readonly bahnlaenge: string
+readonly bis: Datum | null
+readonly line: number
+readonly von: Datum | null
+```
+
 ### DefinitionPflichtzeit
 
 ```ts
@@ -199,6 +275,20 @@ readonly bahnlaenge: string
 readonly bezeichnung: string
 readonly ort: string
 readonly zeitmessung: string
+```
+
+### DefinitionVeranstaltungsort
+
+```ts
+readonly email: string
+readonly fax: string
+readonly land: string
+readonly line: number
+readonly nameSchwimmhalle: string
+readonly ort: string
+readonly plz: string
+readonly strasse: string
+readonly telefon: string
 ```
 
 ### DefinitionWertung
@@ -244,7 +334,7 @@ readonly severity: Severity
 ### DiagnosticCode
 
 ```ts
-= 'missing-format-element' | 'missing-dateiende-element' | 'format-not-first-element' | 'element-order-violation' | 'unknown-encoding-replacement-character' | 'unexpected-bom' | 'unterminated-field-list' | 'unexpected-field-count' | 'unknown-element' | 'missing-required-field' | 'invalid-value' | 'invalid-enum-value' | 'cardinality-violation' | 'mutually-exclusive-elements' | 'conditional-field-required' | 'unsupported-format-version' | 'wrong-list-type' | 'dangling-reference' | 'ambiguous-reference' | 'incomplete-relay' | 'empty-input'
+= 'missing-format-element' | 'missing-dateiende-element' | 'format-not-first-element' | 'element-order-violation' | 'unknown-encoding-replacement-character' | 'unexpected-bom' | 'unterminated-field-list' | 'unexpected-field-count' | 'unknown-element' | 'unknown-field' | 'missing-required-field' | 'invalid-value' | 'invalid-enum-value' | 'cardinality-violation' | 'mutually-exclusive-elements' | 'conditional-field-required' | 'unsupported-format-version' | 'wrong-list-type' | 'dangling-reference' | 'ambiguous-reference' | 'incomplete-relay' | 'duplicate-entry' | 'start-type-mismatch' | 'empty-input'
 ```
 
 ### DsvBlank
@@ -272,6 +362,18 @@ readonly hasBom: boolean
 readonly items: ReadonlyArray<DsvItem>
 readonly listenart: string | null
 readonly version: number | null
+```
+
+### DsvFileNameOptions
+
+```ts
+readonly gepackt?: boolean | undefined
+readonly laufendeNummer?: number | undefined
+readonly letzterAbschnitt: Datum
+readonly listenart: 'Wettkampfdefinitionsliste' | 'Wettkampfergebnisliste' | 'Vereinsmeldeliste' | 'Vereinsergebnisliste'
+readonly ort: string
+readonly verein?: string | undefined
+readonly version: FormatVersion
 ```
 
 ### DsvItem
@@ -334,7 +436,7 @@ readonly wettkaempfe: ReadonlyArray<ErgebnisWettkampf>
 abschnittsdatum: string
 abschnittsnr: string
 anfangszeit: string
-relativeAngabe?: 'J' | 'N' | undefined
+relativeAngabe?: 'N' | 'J' | undefined
 ```
 
 ### ErgebnisAbschnittV8
@@ -343,7 +445,7 @@ relativeAngabe?: 'J' | 'N' | undefined
 abschnittsdatum: string
 abschnittsnr: string
 anfangszeit: string
-relativeAngabe?: 'J' | 'N' | undefined
+relativeAngabe?: 'N' | 'J' | undefined
 ```
 
 ### ErgebnisAusrichterV7
@@ -419,7 +521,7 @@ version: string
 ```ts
 abschnittsnr: string
 nameKampfrichter: string
-position: 'SCH' | 'STA' | 'ZRO' | 'ZR' | 'ZNO' | 'ZN' | 'RZN' | 'SR' | 'WRO' | 'WR' | 'AUS' | 'SP' | 'PKF' | 'STO' | 'WKH' | 'ASCH' | 'SIB' | 'SAUF' | 'VER' | 'ZBV' | 'SPR'
+position: 'AUS' | 'SCH' | 'SPR' | 'STA' | 'ZRO' | 'ZR' | 'ZNO' | 'ZN' | 'RZN' | 'SR' | 'WRO' | 'WR' | 'SP' | 'PKF' | 'STO' | 'ASCH' | 'SIB' | 'SAUF' | 'VER' | 'WKH' | 'ZBV'
 vereinDesKampfrichters: string
 ```
 
@@ -428,7 +530,7 @@ vereinDesKampfrichters: string
 ```ts
 abschnittsnr: string
 nameKampfrichter: string
-position: 'SCH' | 'STA' | 'ZRO' | 'ZR' | 'ZNO' | 'ZN' | 'RZN' | 'SR' | 'WRO' | 'WR' | 'AUS' | 'SP' | 'PKF' | 'STO' | 'WKH' | 'ASCH' | 'SIB' | 'SAUF' | 'VER' | 'ZBV' | 'SPR'
+position: 'AUS' | 'SCH' | 'SPR' | 'STA' | 'ZRO' | 'ZR' | 'ZNO' | 'ZN' | 'RZN' | 'SR' | 'WRO' | 'WR' | 'SP' | 'PKF' | 'STO' | 'ASCH' | 'SIB' | 'SAUF' | 'VER' | 'WKH' | 'ZBV'
 vereinDesKampfrichters: string
 ```
 
@@ -472,7 +574,7 @@ altersklasse?: string | undefined
 disqualifikationsbemerkung?: string | undefined
 dsvId: string
 endzeit: string
-erhoehtesNachtraeglichesMeldegeld?: 'N' | 'F' | 'E' | undefined
+erhoehtesNachtraeglichesMeldegeld?: 'F' | 'E' | 'N' | undefined
 geschlecht: 'M' | 'W' | 'D'
 grundDerNichtwertung?: 'DS' | 'NA' | 'AB' | 'AU' | 'ZU' | undefined
 jahrgang: string
@@ -485,7 +587,7 @@ veranstaltungsId: string
 verein: string
 vereinskennzahl: string
 wertungsId: string
-wettkampfart: 'N' | 'V' | 'Z' | 'F' | 'E' | 'A'
+wettkampfart: 'V' | 'Z' | 'F' | 'E' | 'A' | 'N'
 wettkampfnr: string
 ```
 
@@ -496,7 +598,7 @@ altersklasse?: string | undefined
 disqualifikationsbemerkung?: string | undefined
 dsvId: string
 endzeit: string
-erhoehtesNachtraeglichesMeldegeld?: 'N' | 'F' | 'E' | undefined
+erhoehtesNachtraeglichesMeldegeld?: 'F' | 'E' | 'N' | undefined
 geschlecht: 'M' | 'W' | 'D'
 grundDerNichtwertung?: 'DS' | 'NA' | 'AB' | 'AU' | 'ZU' | undefined
 jahrgang: string
@@ -509,7 +611,7 @@ veranstaltungsId: string
 verein: string
 vereinskennzahl: string
 wertungsId: string
-wettkampfart: 'N' | 'V' | 'Z' | 'F' | 'E' | 'A'
+wettkampfart: 'V' | 'Z' | 'F' | 'E' | 'A' | 'N'
 wettkampfnr: string
 ```
 
@@ -519,7 +621,7 @@ wettkampfnr: string
 art?: '+' | '-' | undefined
 reaktionszeit: string
 veranstaltungsId: string
-wettkampfart: 'N' | 'V' | 'Z' | 'F' | 'E' | 'A'
+wettkampfart: 'V' | 'Z' | 'F' | 'E' | 'A' | 'N'
 wettkampfnr: string
 ```
 
@@ -529,7 +631,7 @@ wettkampfnr: string
 art?: '+' | '-' | undefined
 reaktionszeit: string
 veranstaltungsId: string
-wettkampfart: 'N' | 'V' | 'Z' | 'F' | 'E' | 'A'
+wettkampfart: 'V' | 'Z' | 'F' | 'E' | 'A' | 'N'
 wettkampfnr: string
 ```
 
@@ -538,7 +640,7 @@ wettkampfnr: string
 ```ts
 distanz: string
 veranstaltungsId: string
-wettkampfart: 'N' | 'V' | 'Z' | 'F' | 'E' | 'A'
+wettkampfart: 'V' | 'Z' | 'F' | 'E' | 'A' | 'N'
 wettkampfnr: string
 zwischenzeit: string
 ```
@@ -548,7 +650,7 @@ zwischenzeit: string
 ```ts
 distanz: string
 veranstaltungsId: string
-wettkampfart: 'N' | 'V' | 'Z' | 'F' | 'E' | 'A'
+wettkampfart: 'V' | 'Z' | 'F' | 'E' | 'A' | 'N'
 wettkampfnr: string
 zwischenzeit: string
 ```
@@ -575,7 +677,7 @@ art?: '+' | '-' | undefined
 reaktionszeit: string
 startnummer: string
 veranstaltungsIdStaffel: string
-wettkampfart: 'N' | 'V' | 'Z' | 'F' | 'E' | 'A'
+wettkampfart: 'V' | 'Z' | 'F' | 'E' | 'A' | 'N'
 wettkampfnr: string
 ```
 
@@ -586,7 +688,7 @@ art?: '+' | '-' | undefined
 reaktionszeit: string
 startnummer: string
 veranstaltungsIdStaffel: string
-wettkampfart: 'N' | 'V' | 'Z' | 'F' | 'E' | 'A'
+wettkampfart: 'V' | 'Z' | 'F' | 'E' | 'A' | 'N'
 wettkampfnr: string
 ```
 
@@ -634,7 +736,7 @@ nationalitaet2?: string | undefined
 nationalitaet3?: string | undefined
 startnummer: string
 veranstaltungsIdStaffel: string
-wettkampfart: 'N' | 'V' | 'Z' | 'F' | 'E' | 'A'
+wettkampfart: 'V' | 'Z' | 'F' | 'E' | 'A' | 'N'
 wettkampfnr: string
 ```
 
@@ -651,7 +753,7 @@ nationalitaet2?: string | undefined
 nationalitaet3?: string | undefined
 startnummer: string
 veranstaltungsIdStaffel: string
-wettkampfart: 'N' | 'V' | 'Z' | 'F' | 'E' | 'A'
+wettkampfart: 'V' | 'Z' | 'F' | 'E' | 'A' | 'N'
 wettkampfnr: string
 ```
 
@@ -690,7 +792,7 @@ readonly zwischenzeiten: ReadonlyArray<ErgebnisZwischenzeit>
 ```ts
 disqualifikationsbemerkung?: string | undefined
 endzeit: string
-erhoehtesNachtraeglichesMeldegeld?: 'N' | 'F' | 'E' | undefined
+erhoehtesNachtraeglichesMeldegeld?: 'F' | 'E' | 'N' | undefined
 grundDerNichtwertung?: 'DS' | 'NA' | 'AB' | 'AU' | 'ZU' | undefined
 nummerDerMannschaft: string
 platz: string
@@ -699,7 +801,7 @@ veranstaltungsId: string
 verein: string
 vereinskennzahl: string
 wertungsId: string
-wettkampfart: 'N' | 'V' | 'Z' | 'F' | 'E' | 'A'
+wettkampfart: 'V' | 'Z' | 'F' | 'E' | 'A' | 'N'
 wettkampfnr: string
 ```
 
@@ -708,7 +810,7 @@ wettkampfnr: string
 ```ts
 disqualifikationsbemerkung?: string | undefined
 endzeit: string
-erhoehtesNachtraeglichesMeldegeld?: 'N' | 'F' | 'E' | undefined
+erhoehtesNachtraeglichesMeldegeld?: 'F' | 'E' | 'N' | undefined
 grundDerNichtwertung?: 'DS' | 'NA' | 'AB' | 'AU' | 'ZU' | undefined
 nummerDerMannschaft: string
 platz: string
@@ -717,7 +819,7 @@ veranstaltungsId: string
 verein: string
 vereinskennzahl: string
 wertungsId: string
-wettkampfart: 'N' | 'V' | 'Z' | 'F' | 'E' | 'A'
+wettkampfart: 'V' | 'Z' | 'F' | 'E' | 'A' | 'N'
 wettkampfnr: string
 ```
 
@@ -727,7 +829,7 @@ wettkampfnr: string
 distanz: string
 startnummer: string
 veranstaltungsIdStaffel: string
-wettkampfart: 'N' | 'V' | 'Z' | 'F' | 'E' | 'A'
+wettkampfart: 'V' | 'Z' | 'F' | 'E' | 'A' | 'N'
 wettkampfnr: string
 zwischenzeit: string
 ```
@@ -738,7 +840,7 @@ zwischenzeit: string
 distanz: string
 startnummer: string
 veranstaltungsIdStaffel: string
-wettkampfart: 'N' | 'V' | 'Z' | 'F' | 'E' | 'A'
+wettkampfart: 'V' | 'Z' | 'F' | 'E' | 'A' | 'N'
 wettkampfnr: string
 zwischenzeit: string
 ```
@@ -767,7 +869,7 @@ readonly zeitmessung: string
 ### ErgebnisVeranstaltungV7
 
 ```ts
-bahnlaenge: '16' | '20' | '25' | '33' | '50' | 'FW' | 'X'
+bahnlaenge: 'X' | '16' | '20' | '25' | '33' | '50' | 'FW'
 veranstaltungsbezeichnung: string
 veranstaltungsort: string
 zeitmessung: 'HANDZEIT' | 'AUTOMATISCH' | 'HALBAUTOMATISCH'
@@ -776,7 +878,7 @@ zeitmessung: 'HANDZEIT' | 'AUTOMATISCH' | 'HALBAUTOMATISCH'
 ### ErgebnisVeranstaltungV8
 
 ```ts
-bahnlaenge: '16' | '20' | '25' | '33' | '50' | 'FW' | 'X'
+bahnlaenge: 'X' | '16' | '20' | '25' | '33' | '50' | 'FW'
 veranstaltungsbezeichnung: string
 veranstaltungsort: string
 zeitmessung: 'HANDZEIT' | 'AUTOMATISCH' | 'HALBAUTOMATISCH'
@@ -825,26 +927,26 @@ readonly wertungsklasseTyp: string
 ### ErgebnisWertungV7
 
 ```ts
-geschlecht?: 'X' | 'M' | 'W' | undefined
+geschlecht?: 'M' | 'W' | 'X' | undefined
 maximalJgAk?: string | undefined
 mindestJgAk: string
 wertungsId: string
 wertungsklasseTyp: 'JG' | 'AK'
 wertungsname: string
-wettkampfart: 'N' | 'V' | 'Z' | 'F' | 'E' | 'A'
+wettkampfart: 'V' | 'Z' | 'F' | 'E' | 'A' | 'N'
 wettkampfnr: string
 ```
 
 ### ErgebnisWertungV8
 
 ```ts
-geschlecht?: 'X' | 'M' | 'W' | 'D' | undefined
+geschlecht?: 'M' | 'W' | 'D' | 'X' | undefined
 maximalJgAk?: string | undefined
 mindestJgAk: string
 wertungsId: string
 wertungsklasseTyp: 'JG' | 'AK'
 wertungsname: string
-wettkampfart: 'N' | 'V' | 'Z' | 'F' | 'E' | 'A'
+wettkampfart: 'V' | 'Z' | 'F' | 'E' | 'A' | 'N'
 wettkampfnr: string
 ```
 
@@ -874,11 +976,11 @@ abschnittsnr: string
 anzahlStarter?: string | undefined
 ausuebung: 'X' | 'GL' | 'BE' | 'AR' | 'ST' | 'WE' | 'GB'
 einzelstrecke: string
-geschlecht: 'X' | 'M' | 'W' | 'D'
+geschlecht: 'M' | 'W' | 'D' | 'X'
 qualifikationswettkampfart?: 'V' | 'Z' | 'F' | 'E' | undefined
 qualifikationswettkampfnr?: string | undefined
-technik: 'X' | 'F' | 'R' | 'B' | 'S' | 'L'
-wettkampfart: 'N' | 'V' | 'Z' | 'F' | 'E' | 'A'
+technik: 'F' | 'R' | 'B' | 'S' | 'L' | 'X'
+wettkampfart: 'V' | 'Z' | 'F' | 'E' | 'A' | 'N'
 wettkampfnr: string
 zuordnungBestenliste: 'SW' | 'EW' | 'PA' | 'MS' | 'KG' | 'XX'
 ```
@@ -890,11 +992,11 @@ abschnittsnr: string
 anzahlStarter?: string | undefined
 ausuebung: 'X' | 'GL' | 'BE' | 'AR' | 'ST' | 'WE' | 'GB' | 'KB' | 'KR'
 einzelstrecke: string
-geschlecht: 'X' | 'M' | 'W' | 'D'
+geschlecht: 'M' | 'W' | 'D' | 'X'
 qualifikationswettkampfart?: 'V' | 'Z' | 'F' | 'E' | undefined
 qualifikationswettkampfnr?: string | undefined
-technik: 'X' | 'F' | 'R' | 'B' | 'S' | 'L'
-wettkampfart: 'N' | 'V' | 'Z' | 'F' | 'E' | 'A'
+technik: 'F' | 'R' | 'B' | 'S' | 'L' | 'X'
+wettkampfart: 'V' | 'Z' | 'F' | 'E' | 'A' | 'N'
 wettkampfnr: string
 zuordnungBestenliste: 'SW' | 'EW' | 'PA' | 'MS' | 'KG' | 'XX'
 ```
@@ -946,13 +1048,13 @@ version: string
 ### LastschriftV7
 
 ```ts
-hinweis?: 'J' | 'N' | undefined
+hinweis?: 'N' | 'J' | undefined
 ```
 
 ### LastschriftV8
 
 ```ts
-hinweis?: 'J' | 'N' | undefined
+hinweis?: 'N' | 'J' | undefined
 ```
 
 ### MeldeadresseV7
@@ -1023,13 +1125,22 @@ readonly relativeAngabe: string
 readonly wettkaempfe: ReadonlyArray<MeldungWettkampf>
 ```
 
+### MeldungAbschnittInput
+
+```ts
+readonly anfangszeit: number
+readonly datum: Datum
+readonly nummer: number
+readonly relativeAngabe?: boolean | undefined
+```
+
 ### MeldungAbschnittV7
 
 ```ts
 abschnittsdatum: string
 abschnittsnr: string
 anfangszeit: string
-relativeAngabe?: 'J' | 'N' | undefined
+relativeAngabe?: 'N' | 'J' | undefined
 ```
 
 ### MeldungAbschnittV8
@@ -1038,7 +1149,7 @@ relativeAngabe?: 'J' | 'N' | undefined
 abschnittsdatum: string
 abschnittsnr: string
 anfangszeit: string
-relativeAngabe?: 'J' | 'N' | undefined
+relativeAngabe?: 'N' | 'J' | undefined
 ```
 
 ### MeldungAnsprechpartner
@@ -1053,6 +1164,19 @@ readonly ort: string
 readonly plz: string
 readonly strasse: string
 readonly telefon: string
+```
+
+### MeldungAnsprechpartnerInput
+
+```ts
+readonly email: string
+readonly fax?: string | undefined
+readonly land?: string | undefined
+readonly name: string
+readonly ort?: string | undefined
+readonly plz?: string | undefined
+readonly strasse?: string | undefined
+readonly telefon?: string | undefined
 ```
 
 ### MeldungAnsprechpartnerV7
@@ -1177,11 +1301,21 @@ readonly line: number
 readonly nummerKampfrichter: number
 ```
 
+### MeldungKampfrichterInput
+
+```ts
+readonly einsaetze?: ReadonlyArray<{ readonly abschnittsnummer: number; readonly einsatzwunsch?: MeldungKariabschnittV8['einsatzwunsch']; }> | undefined
+readonly geschlecht?: 'M' | 'W' | 'D' | undefined
+readonly kampfrichtergruppe: 'WKR' | 'AUS' | 'SCH' | 'SPR'
+readonly name: string
+readonly nummer: number
+```
+
 ### MeldungKariabschnittV7
 
 ```ts
 abschnittsnummer: string
-einsatzwunsch?: 'SCH' | 'STA' | 'ZRO' | 'ZR' | 'ZNO' | 'ZN' | 'RZN' | 'SR' | 'WRO' | 'WR' | 'AUS' | 'SP' | 'PKF' | 'STO' | 'ASCH' | 'SIB' | 'SAUF' | 'VER' | undefined
+einsatzwunsch?: 'AUS' | 'SCH' | 'STA' | 'ZRO' | 'ZR' | 'ZNO' | 'ZN' | 'RZN' | 'SR' | 'WRO' | 'WR' | 'SP' | 'PKF' | 'STO' | 'ASCH' | 'SIB' | 'SAUF' | 'VER' | undefined
 nummerKampfrichter: string
 ```
 
@@ -1189,14 +1323,14 @@ nummerKampfrichter: string
 
 ```ts
 abschnittsnummer: string
-einsatzwunsch?: 'SCH' | 'STA' | 'ZRO' | 'ZR' | 'ZNO' | 'ZN' | 'RZN' | 'SR' | 'WRO' | 'WR' | 'AUS' | 'SP' | 'PKF' | 'STO' | 'ASCH' | 'SIB' | 'SAUF' | 'VER' | undefined
+einsatzwunsch?: 'AUS' | 'SCH' | 'STA' | 'ZRO' | 'ZR' | 'ZNO' | 'ZN' | 'RZN' | 'SR' | 'WRO' | 'WR' | 'SP' | 'PKF' | 'STO' | 'ASCH' | 'SIB' | 'SAUF' | 'VER' | undefined
 nummerKampfrichter: string
 ```
 
 ### MeldungKarimeldungV7
 
 ```ts
-kampfrichtergruppe: 'SCH' | 'AUS' | 'SPR' | 'WKR'
+kampfrichtergruppe: 'WKR' | 'AUS' | 'SCH' | 'SPR'
 name: string
 nummerKampfrichter: string
 ```
@@ -1205,7 +1339,7 @@ nummerKampfrichter: string
 
 ```ts
 geschlecht?: 'M' | 'W' | 'D' | undefined
-kampfrichtergruppe: 'SCH' | 'AUS' | 'SPR' | 'WKR'
+kampfrichtergruppe: 'WKR' | 'AUS' | 'SCH' | 'SPR'
 name: string
 nummerKampfrichter: string
 ```
@@ -1223,6 +1357,21 @@ readonly name: string
 readonly nationalitaeten: ReadonlyArray<string>
 readonly starts: ReadonlyArray<MeldungStart>
 readonly trainer: MeldungTrainer | null
+readonly veranstaltungsId: number
+```
+
+### MeldungPersonInput
+
+```ts
+readonly altersklasse?: number | undefined
+readonly dsvId?: string | number | null | undefined
+readonly geschlecht: 'M' | 'W' | 'D'
+readonly handicap?: Omit<import("../index.js").MeldungHandicapV7, 'veranstaltungsId'> | null | undefined
+readonly jahrgang: number
+readonly name: string
+readonly nationalitaeten?: ReadonlyArray<string> | undefined
+readonly nummerTrainer?: number | null | undefined
+readonly starts?: ReadonlyArray<MeldungStartInput> | undefined
 readonly veranstaltungsId: number
 ```
 
@@ -1277,6 +1426,18 @@ readonly veranstaltungsId: number
 readonly wertungsklasseTyp: string
 ```
 
+### MeldungStaffelInput
+
+```ts
+readonly maximalJgAk?: string | undefined
+readonly mindestJgAk: string
+readonly name?: string | undefined
+readonly nummerDerMannschaft: number
+readonly starts: ReadonlyArray<MeldungStaffelStartInput>
+readonly veranstaltungsId: number
+readonly wertungsklasseTyp: 'JG' | 'AK'
+```
+
 ### MeldungStaffelPerson
 
 ```ts
@@ -1304,12 +1465,27 @@ veranstaltungsIdStaffel: string
 wettkampfnummer: string
 ```
 
+### MeldungStaffelStartInput
+
+```ts
+readonly meldezeit?: number | null | undefined
+readonly personen?: ReadonlyArray<{ readonly veranstaltungsId: number; readonly startnummer: number; }> | undefined
+readonly wettkampfnr: number
+```
+
 ### MeldungStart
 
 ```ts
 readonly line: number
 readonly meldezeit: number | null
 readonly wettkampfart: string
+readonly wettkampfnr: number
+```
+
+### MeldungStartInput
+
+```ts
+readonly meldezeit?: number | null | undefined
 readonly wettkampfnr: number
 ```
 
@@ -1376,6 +1552,14 @@ readonly name: string
 readonly nummer: number
 ```
 
+### MeldungTrainerInput
+
+```ts
+readonly geschlecht?: 'M' | 'W' | 'D' | undefined
+readonly name: string
+readonly nummer: number
+```
+
 ### MeldungTrainerV7
 
 ```ts
@@ -1403,7 +1587,7 @@ readonly zeitmessung: string
 ### MeldungVeranstaltungV7
 
 ```ts
-bahnlaenge: '16' | '20' | '25' | '33' | '50' | 'FW' | 'X'
+bahnlaenge: 'X' | '16' | '20' | '25' | '33' | '50' | 'FW'
 veranstaltungsbezeichnung: string
 veranstaltungsort: string
 zeitmessung: 'HANDZEIT' | 'AUTOMATISCH' | 'HALBAUTOMATISCH'
@@ -1412,7 +1596,7 @@ zeitmessung: 'HANDZEIT' | 'AUTOMATISCH' | 'HALBAUTOMATISCH'
 ### MeldungVeranstaltungV8
 
 ```ts
-bahnlaenge: '16' | '20' | '25' | '33' | '50' | 'FW' | 'X'
+bahnlaenge: 'X' | '16' | '20' | '25' | '33' | '50' | 'FW'
 veranstaltungsbezeichnung: string
 veranstaltungsort: string
 zeitmessung: 'HANDZEIT' | 'AUTOMATISCH' | 'HALBAUTOMATISCH'
@@ -1429,6 +1613,16 @@ readonly line: number
 readonly nationenkuerzel: string
 ```
 
+### MeldungVereinInput
+
+```ts
+readonly bezeichnung: string
+readonly kennzahl: string | number
+readonly landesschwimmverband: number
+readonly lastschrift?: boolean | undefined
+readonly nationenkuerzel: string
+```
+
 ### MeldungVereinV7
 
 ```ts
@@ -1442,7 +1636,7 @@ vereinskennzahl: string
 
 ```ts
 landesschwimmverband: string
-lastschrift?: 'J' | 'N' | undefined
+lastschrift?: 'N' | 'J' | undefined
 nationenkuerzel: string
 vereinsbezeichnung: string
 vereinskennzahl: string
@@ -1465,6 +1659,20 @@ readonly starts: ReadonlyArray<MeldungStart>
 readonly technik: string
 ```
 
+### MeldungWettkampfInput
+
+```ts
+readonly abschnittsnr: number
+readonly anzahlStarter?: number | undefined
+readonly art: 'V' | 'Z' | 'F' | 'E' | 'A' | 'N'
+readonly ausuebung: 'X' | 'GL' | 'BE' | 'AR' | 'ST' | 'WE' | 'GB' | 'KB' | 'KR'
+readonly einzelstrecke: number
+readonly geschlecht: 'M' | 'W' | 'D' | 'X'
+readonly nummer: number
+readonly qualifikationAus?: { readonly nummer: number; readonly art: NonNullable<MeldungWettkampfV8['qualifikationswettkampfart']>; } | null | undefined
+readonly technik: 'F' | 'R' | 'B' | 'S' | 'L' | 'X'
+```
+
 ### MeldungWettkampfV7
 
 ```ts
@@ -1472,11 +1680,11 @@ abschnittsnr: string
 anzahlStarter?: string | undefined
 ausuebung: 'X' | 'GL' | 'BE' | 'AR' | 'ST' | 'WE' | 'GB'
 einzelstrecke: string
-geschlecht: 'X' | 'M' | 'W'
+geschlecht: 'M' | 'W' | 'X'
 qualifikationswettkampfart?: 'V' | 'Z' | 'F' | 'E' | undefined
 qualifikationswettkampfnr?: string | undefined
-technik: 'X' | 'F' | 'R' | 'B' | 'S' | 'L'
-wettkampfart: 'N' | 'V' | 'Z' | 'F' | 'E' | 'A'
+technik: 'F' | 'R' | 'B' | 'S' | 'L' | 'X'
+wettkampfart: 'V' | 'Z' | 'F' | 'E' | 'A' | 'N'
 wettkampfnr: string
 ```
 
@@ -1487,11 +1695,11 @@ abschnittsnr: string
 anzahlStarter?: string | undefined
 ausuebung: 'X' | 'GL' | 'BE' | 'AR' | 'ST' | 'WE' | 'GB' | 'KB' | 'KR'
 einzelstrecke: string
-geschlecht: 'X' | 'M' | 'W' | 'D'
+geschlecht: 'M' | 'W' | 'D' | 'X'
 qualifikationswettkampfart?: 'V' | 'Z' | 'F' | 'E' | undefined
 qualifikationswettkampfnr?: string | undefined
-technik: 'X' | 'F' | 'R' | 'B' | 'S' | 'L'
-wettkampfart: 'N' | 'V' | 'Z' | 'F' | 'E' | 'A'
+technik: 'F' | 'R' | 'B' | 'S' | 'L' | 'X'
+wettkampfart: 'V' | 'Z' | 'F' | 'E' | 'A' | 'N'
 wettkampfnr: string
 ```
 
@@ -1527,7 +1735,7 @@ maximalJgAk?: string | undefined
 mindestJgAk: string
 pflichtzeit: string
 wertungsklasseTyp: 'JG' | 'AK'
-wettkampfart: 'N' | 'V' | 'Z' | 'F' | 'E' | 'A'
+wettkampfart: 'V' | 'Z' | 'F' | 'E' | 'A' | 'N'
 wettkampfnr: string
 ```
 
@@ -1539,7 +1747,7 @@ maximalJgAk?: string | undefined
 mindestJgAk: string
 pflichtzeit: string
 wertungsklasseTyp: 'JG' | 'AK'
-wettkampfart: 'N' | 'V' | 'Z' | 'F' | 'E' | 'A'
+wettkampfart: 'V' | 'Z' | 'F' | 'E' | 'A' | 'N'
 wettkampfnr: string
 ```
 
@@ -1608,7 +1816,7 @@ telefon?: string | undefined
 ### VeranstaltungV7
 
 ```ts
-bahnlaenge: '16' | '20' | '25' | '33' | '50' | 'FW' | 'X'
+bahnlaenge: 'X' | '16' | '20' | '25' | '33' | '50' | 'FW'
 veranstaltungsbezeichnung: string
 veranstaltungsort: string
 zeitmessung: 'HANDZEIT' | 'AUTOMATISCH' | 'HALBAUTOMATISCH'
@@ -1617,7 +1825,7 @@ zeitmessung: 'HANDZEIT' | 'AUTOMATISCH' | 'HALBAUTOMATISCH'
 ### VeranstaltungV8
 
 ```ts
-bahnlaenge: '16' | '20' | '25' | '33' | '50' | 'FW' | 'X'
+bahnlaenge: 'X' | '16' | '20' | '25' | '33' | '50' | 'FW'
 veranstaltungsbezeichnung: string
 veranstaltungsort: string
 zeitmessung: 'HANDZEIT' | 'AUTOMATISCH' | 'HALBAUTOMATISCH'
@@ -1668,7 +1876,7 @@ readonly wettkaempfe: ReadonlyArray<VereinsergebnisWettkampf>
 abschnittsdatum: string
 abschnittsnr: string
 anfangszeit: string
-relativeAngabe?: 'J' | 'N' | undefined
+relativeAngabe?: 'N' | 'J' | undefined
 ```
 
 ### VereinsergebnisAbschnittV8
@@ -1677,7 +1885,7 @@ relativeAngabe?: 'J' | 'N' | undefined
 abschnittsdatum: string
 abschnittsnr: string
 anfangszeit: string
-relativeAngabe?: 'J' | 'N' | undefined
+relativeAngabe?: 'N' | 'J' | undefined
 ```
 
 ### VereinsergebnisAusrichterV7
@@ -1753,7 +1961,7 @@ version: string
 ```ts
 abschnittsnr: string
 nameKampfrichter: string
-position: 'SCH' | 'STA' | 'ZRO' | 'ZR' | 'ZNO' | 'ZN' | 'RZN' | 'SR' | 'WRO' | 'WR' | 'AUS' | 'SP' | 'PKF' | 'STO' | 'WKH' | 'ASCH' | 'SIB' | 'SAUF' | 'VER' | 'ZBV' | 'SPR'
+position: 'AUS' | 'SCH' | 'SPR' | 'STA' | 'ZRO' | 'ZR' | 'ZNO' | 'ZN' | 'RZN' | 'SR' | 'WRO' | 'WR' | 'SP' | 'PKF' | 'STO' | 'ASCH' | 'SIB' | 'SAUF' | 'VER' | 'WKH' | 'ZBV'
 vereinDesKampfrichters: string
 ```
 
@@ -1762,7 +1970,7 @@ vereinDesKampfrichters: string
 ```ts
 abschnittsnr: string
 nameKampfrichter: string
-position: 'SCH' | 'STA' | 'ZRO' | 'ZR' | 'ZNO' | 'ZN' | 'RZN' | 'SR' | 'WRO' | 'WR' | 'AUS' | 'SP' | 'PKF' | 'STO' | 'WKH' | 'ASCH' | 'SIB' | 'SAUF' | 'VER' | 'ZBV' | 'SPR'
+position: 'AUS' | 'SCH' | 'SPR' | 'STA' | 'ZRO' | 'ZR' | 'ZNO' | 'ZN' | 'RZN' | 'SR' | 'WRO' | 'WR' | 'SP' | 'PKF' | 'STO' | 'ASCH' | 'SIB' | 'SAUF' | 'VER' | 'WKH' | 'ZBV'
 vereinDesKampfrichters: string
 ```
 
@@ -1804,12 +2012,12 @@ readonly veranstaltungsId: number
 ```ts
 disqualifikationsbemerkung?: string | undefined
 endzeit: string
-erhoehtesNachtraeglichesMeldegeld?: 'N' | 'F' | 'E' | undefined
+erhoehtesNachtraeglichesMeldegeld?: 'F' | 'E' | 'N' | undefined
 grundDerNichtwertung?: 'DS' | 'NA' | 'AB' | 'AU' | 'ZU' | undefined
 platz: string
 veranstaltungsId: string
 wertungsId: string
-wettkampfart: 'N' | 'V' | 'Z' | 'F' | 'E' | 'A'
+wettkampfart: 'V' | 'Z' | 'F' | 'E' | 'A' | 'N'
 wettkampfnr: string
 ```
 
@@ -1818,12 +2026,12 @@ wettkampfnr: string
 ```ts
 disqualifikationsbemerkung?: string | undefined
 endzeit: string
-erhoehtesNachtraeglichesMeldegeld?: 'N' | 'F' | 'E' | undefined
+erhoehtesNachtraeglichesMeldegeld?: 'F' | 'E' | 'N' | undefined
 grundDerNichtwertung?: 'DS' | 'NA' | 'AB' | 'AU' | 'ZU' | undefined
 platz: string
 veranstaltungsId: string
 wertungsId: string
-wettkampfart: 'N' | 'V' | 'Z' | 'F' | 'E' | 'A'
+wettkampfart: 'V' | 'Z' | 'F' | 'E' | 'A' | 'N'
 wettkampfnr: string
 ```
 
@@ -1872,7 +2080,7 @@ readonly wertungsId: number
 art?: '+' | '-' | undefined
 reaktionszeit: string
 veranstaltungsId: string
-wettkampfart: 'N' | 'V' | 'Z' | 'F' | 'E' | 'A'
+wettkampfart: 'V' | 'Z' | 'F' | 'E' | 'A' | 'N'
 wettkampfnr: string
 ```
 
@@ -1882,7 +2090,7 @@ wettkampfnr: string
 art?: '+' | '-' | undefined
 reaktionszeit: string
 veranstaltungsId: string
-wettkampfart: 'N' | 'V' | 'Z' | 'F' | 'E' | 'A'
+wettkampfart: 'V' | 'Z' | 'F' | 'E' | 'A' | 'N'
 wettkampfnr: string
 ```
 
@@ -1891,7 +2099,7 @@ wettkampfnr: string
 ```ts
 distanz: string
 veranstaltungsId: string
-wettkampfart: 'N' | 'V' | 'Z' | 'F' | 'E' | 'A'
+wettkampfart: 'V' | 'Z' | 'F' | 'E' | 'A' | 'N'
 wettkampfnr: string
 zwischenzeit: string
 ```
@@ -1901,7 +2109,7 @@ zwischenzeit: string
 ```ts
 distanz: string
 veranstaltungsId: string
-wettkampfart: 'N' | 'V' | 'Z' | 'F' | 'E' | 'A'
+wettkampfart: 'V' | 'Z' | 'F' | 'E' | 'A' | 'N'
 wettkampfnr: string
 zwischenzeit: string
 ```
@@ -1928,7 +2136,7 @@ art?: '+' | '-' | undefined
 reaktionszeit: string
 startnummer: string
 veranstaltungsIdStaffel: string
-wettkampfart: 'N' | 'V' | 'Z' | 'F' | 'E' | 'A'
+wettkampfart: 'V' | 'Z' | 'F' | 'E' | 'A' | 'N'
 wettkampfnr: string
 ```
 
@@ -1939,7 +2147,7 @@ art?: '+' | '-' | undefined
 reaktionszeit: string
 startnummer: string
 veranstaltungsIdStaffel: string
-wettkampfart: 'N' | 'V' | 'Z' | 'F' | 'E' | 'A'
+wettkampfart: 'V' | 'Z' | 'F' | 'E' | 'A' | 'N'
 wettkampfnr: string
 ```
 
@@ -1970,13 +2178,13 @@ readonly zwischenzeiten: ReadonlyArray<VereinsergebnisStaffelZwischenzeit>
 ```ts
 disqualifikationsbemerkung?: string | undefined
 endzeit: string
-erhoehtesNachtraeglichesMeldegeld?: 'N' | 'F' | 'E' | undefined
+erhoehtesNachtraeglichesMeldegeld?: 'F' | 'E' | 'N' | undefined
 grundDerNichtwertung?: 'DS' | 'NA' | 'AB' | 'AU' | 'ZU' | undefined
 platz: string
 startnummerDisqualifiziert?: string | undefined
 veranstaltungsIdStaffel: string
 wertungsId: string
-wettkampfart: 'N' | 'V' | 'Z' | 'F' | 'E' | 'A'
+wettkampfart: 'V' | 'Z' | 'F' | 'E' | 'A' | 'N'
 wettkampfnr: string
 ```
 
@@ -1985,13 +2193,13 @@ wettkampfnr: string
 ```ts
 disqualifikationsbemerkung?: string | undefined
 endzeit: string
-erhoehtesNachtraeglichesMeldegeld?: 'N' | 'F' | 'E' | undefined
+erhoehtesNachtraeglichesMeldegeld?: 'F' | 'E' | 'N' | undefined
 grundDerNichtwertung?: 'DS' | 'NA' | 'AB' | 'AU' | 'ZU' | undefined
 platz: string
 startnummerDisqualifiziert?: string | undefined
 veranstaltungsIdStaffel: string
 wertungsId: string
-wettkampfart: 'N' | 'V' | 'Z' | 'F' | 'E' | 'A'
+wettkampfart: 'V' | 'Z' | 'F' | 'E' | 'A' | 'N'
 wettkampfnr: string
 ```
 
@@ -2021,7 +2229,7 @@ nationalitaet2?: string | undefined
 nationalitaet3?: string | undefined
 startnummer: string
 veranstaltungsIdStaffel: string
-wettkampfart: 'N' | 'V' | 'Z' | 'F' | 'E' | 'A'
+wettkampfart: 'V' | 'Z' | 'F' | 'E' | 'A' | 'N'
 wettkampfnr: string
 ```
 
@@ -2038,7 +2246,7 @@ nationalitaet2?: string | undefined
 nationalitaet3?: string | undefined
 startnummer: string
 veranstaltungsIdStaffel: string
-wettkampfart: 'N' | 'V' | 'Z' | 'F' | 'E' | 'A'
+wettkampfart: 'V' | 'Z' | 'F' | 'E' | 'A' | 'N'
 wettkampfnr: string
 ```
 
@@ -2116,7 +2324,7 @@ readonly zwischenzeiten: ReadonlyArray<VereinsergebnisZwischenzeit>
 distanz: string
 startnummer: string
 veranstaltungsIdStaffel: string
-wettkampfart: 'N' | 'V' | 'Z' | 'F' | 'E' | 'A'
+wettkampfart: 'V' | 'Z' | 'F' | 'E' | 'A' | 'N'
 wettkampfnr: string
 zwischenzeit: string
 ```
@@ -2127,7 +2335,7 @@ zwischenzeit: string
 distanz: string
 startnummer: string
 veranstaltungsIdStaffel: string
-wettkampfart: 'N' | 'V' | 'Z' | 'F' | 'E' | 'A'
+wettkampfart: 'V' | 'Z' | 'F' | 'E' | 'A' | 'N'
 wettkampfnr: string
 zwischenzeit: string
 ```
@@ -2156,7 +2364,7 @@ readonly zeitmessung: string
 ### VereinsergebnisVeranstaltungV7
 
 ```ts
-bahnlaenge: '16' | '20' | '25' | '33' | '50' | 'FW' | 'X'
+bahnlaenge: 'X' | '16' | '20' | '25' | '33' | '50' | 'FW'
 veranstaltungsbezeichnung: string
 veranstaltungsort: string
 zeitmessung: 'HANDZEIT' | 'AUTOMATISCH' | 'HALBAUTOMATISCH'
@@ -2165,7 +2373,7 @@ zeitmessung: 'HANDZEIT' | 'AUTOMATISCH' | 'HALBAUTOMATISCH'
 ### VereinsergebnisVeranstaltungV8
 
 ```ts
-bahnlaenge: '16' | '20' | '25' | '33' | '50' | 'FW' | 'X'
+bahnlaenge: 'X' | '16' | '20' | '25' | '33' | '50' | 'FW'
 veranstaltungsbezeichnung: string
 veranstaltungsort: string
 zeitmessung: 'HANDZEIT' | 'AUTOMATISCH' | 'HALBAUTOMATISCH'
@@ -2214,26 +2422,26 @@ readonly wertungsklasseTyp: string
 ### VereinsergebnisWertungV7
 
 ```ts
-geschlecht?: 'X' | 'M' | 'W' | undefined
+geschlecht?: 'M' | 'W' | 'X' | undefined
 maximalJgAk?: string | undefined
 mindestJgAk: string
 wertungsId: string
 wertungsklasseTyp: 'JG' | 'AK'
 wertungsname: string
-wettkampfart: 'N' | 'V' | 'Z' | 'F' | 'E' | 'A'
+wettkampfart: 'V' | 'Z' | 'F' | 'E' | 'A' | 'N'
 wettkampfnr: string
 ```
 
 ### VereinsergebnisWertungV8
 
 ```ts
-geschlecht?: 'X' | 'M' | 'W' | 'D' | undefined
+geschlecht?: 'M' | 'W' | 'D' | 'X' | undefined
 maximalJgAk?: string | undefined
 mindestJgAk: string
 wertungsId: string
 wertungsklasseTyp: 'JG' | 'AK'
 wertungsname: string
-wettkampfart: 'N' | 'V' | 'Z' | 'F' | 'E' | 'A'
+wettkampfart: 'V' | 'Z' | 'F' | 'E' | 'A' | 'N'
 wettkampfnr: string
 ```
 
@@ -2263,11 +2471,11 @@ abschnittsnr: string
 anzahlStarter?: string | undefined
 ausuebung: 'X' | 'GL' | 'BE' | 'AR' | 'ST' | 'WE' | 'GB'
 einzelstrecke: string
-geschlecht: 'X' | 'M' | 'W'
+geschlecht: 'M' | 'W' | 'X'
 qualifikationswettkampfart?: 'V' | 'Z' | 'F' | 'E' | undefined
 qualifikationswettkampfnr?: string | undefined
-technik: 'X' | 'F' | 'R' | 'B' | 'S' | 'L'
-wettkampfart: 'N' | 'V' | 'Z' | 'F' | 'E' | 'A'
+technik: 'F' | 'R' | 'B' | 'S' | 'L' | 'X'
+wettkampfart: 'V' | 'Z' | 'F' | 'E' | 'A' | 'N'
 wettkampfnr: string
 zuordnungBestenliste: 'SW' | 'EW' | 'PA' | 'MS' | 'KG' | 'XX'
 ```
@@ -2279,11 +2487,11 @@ abschnittsnr: string
 anzahlStarter?: string | undefined
 ausuebung: 'X' | 'GL' | 'BE' | 'AR' | 'ST' | 'WE' | 'GB' | 'KB' | 'KR'
 einzelstrecke: string
-geschlecht: 'X' | 'M' | 'W' | 'D'
+geschlecht: 'M' | 'W' | 'D' | 'X'
 qualifikationswettkampfart?: 'V' | 'Z' | 'F' | 'E' | undefined
 qualifikationswettkampfnr?: string | undefined
-technik: 'X' | 'F' | 'R' | 'B' | 'S' | 'L'
-wettkampfart: 'N' | 'V' | 'Z' | 'F' | 'E' | 'A'
+technik: 'F' | 'R' | 'B' | 'S' | 'L' | 'X'
+wettkampfart: 'V' | 'Z' | 'F' | 'E' | 'A' | 'N'
 wettkampfnr: string
 zuordnungBestenliste: 'SW' | 'EW' | 'PA' | 'MS' | 'KG' | 'XX'
 ```
@@ -2326,29 +2534,44 @@ readonly wettkaempfeOhneAbschnitt: ReadonlyArray<MeldungWettkampf>
 readonly wettkampfByKey: ReadonlyMap<string, MeldungWettkampf>
 ```
 
+### VereinsmeldungInput
+
+```ts
+readonly abschnitte: ReadonlyArray<MeldungAbschnittInput>
+readonly ansprechpartner: MeldungAnsprechpartnerInput
+readonly erzeuger: { readonly software: string; readonly version: string; readonly kontakt: string; }
+readonly kampfrichter?: ReadonlyArray<MeldungKampfrichterInput> | undefined
+readonly personen?: ReadonlyArray<MeldungPersonInput> | undefined
+readonly staffeln?: ReadonlyArray<MeldungStaffelInput> | undefined
+readonly trainer?: ReadonlyArray<MeldungTrainerInput> | undefined
+readonly veranstaltung: { readonly bezeichnung: string; readonly ort: string; readonly bahnlaenge: MeldungVeranstaltungV8['bahnlaenge']; readonly zeitmessung: MeldungVeranstaltungV8['zeitmessung']; }
+readonly verein: MeldungVereinInput
+readonly wettkaempfe: ReadonlyArray<MeldungWettkampfInput>
+```
+
 ### WertungV7
 
 ```ts
-geschlecht?: 'X' | 'M' | 'W' | 'D' | undefined
+geschlecht?: 'M' | 'W' | 'D' | 'X' | undefined
 maximalJgAk?: string | undefined
 mindestJgAk: string
 wertungsId: string
 wertungsklasseTyp: 'JG' | 'AK'
 wertungsname: string
-wettkampfart: 'N' | 'V' | 'Z' | 'F' | 'E' | 'A'
+wettkampfart: 'V' | 'Z' | 'F' | 'E' | 'A' | 'N'
 wettkampfnr: string
 ```
 
 ### WertungV8
 
 ```ts
-geschlecht?: 'X' | 'M' | 'W' | 'D' | undefined
+geschlecht?: 'M' | 'W' | 'D' | 'X' | undefined
 maximalJgAk?: string | undefined
 mindestJgAk: string
 wertungsId: string
 wertungsklasseTyp: 'JG' | 'AK'
 wertungsname: string
-wettkampfart: 'N' | 'V' | 'Z' | 'F' | 'E' | 'A'
+wettkampfart: 'V' | 'Z' | 'F' | 'E' | 'A' | 'N'
 wettkampfnr: string
 ```
 
@@ -2357,7 +2580,18 @@ wettkampfnr: string
 ```ts
 readonly abschnittByNummer: ReadonlyMap<number, DefinitionAbschnitt>
 readonly abschnitte: ReadonlyArray<DefinitionAbschnitt>
+readonly ausrichter: DefinitionAusrichter | null
+readonly ausschreibungImNetz: string
+readonly bankverbindung: DefinitionBankverbindung | null
+readonly besonderes: string
+readonly lastschrift: string
+readonly meldeadresse: DefinitionMeldeadresse | null
+readonly meldegelder: ReadonlyArray<DefinitionMeldegeld>
+readonly meldeschluss: DefinitionMeldeschluss | null
+readonly nachweis: DefinitionNachweis | null
+readonly veranstalter: string
 readonly veranstaltung: DefinitionVeranstaltung
+readonly veranstaltungsort: DefinitionVeranstaltungsort | null
 readonly wertungById: ReadonlyMap<number, DefinitionWertung>
 readonly wettkaempfeOhneAbschnitt: ReadonlyArray<DefinitionWettkampf>
 readonly wettkampfByKey: ReadonlyMap<string, DefinitionWettkampf>
@@ -2406,11 +2640,11 @@ abschnittsnr: string
 anzahlStarter?: string | undefined
 ausuebung: 'X' | 'GL' | 'BE' | 'AR' | 'ST' | 'WE' | 'GB'
 einzelstrecke: string
-geschlecht: 'X' | 'M' | 'W'
+geschlecht: 'M' | 'W' | 'X'
 qualifikationswettkampfart?: 'V' | 'Z' | 'F' | 'E' | undefined
 qualifikationswettkampfnr?: string | undefined
-technik: 'X' | 'F' | 'R' | 'B' | 'S' | 'L'
-wettkampfart: 'N' | 'V' | 'Z' | 'F' | 'E' | 'A'
+technik: 'F' | 'R' | 'B' | 'S' | 'L' | 'X'
+wettkampfart: 'V' | 'Z' | 'F' | 'E' | 'A' | 'N'
 wettkampfnr: string
 zuordnungBestenliste: 'SW' | 'EW' | 'PA' | 'MS' | 'KG' | 'XX'
 ```
@@ -2422,11 +2656,11 @@ abschnittsnr: string
 anzahlStarter?: string | undefined
 ausuebung: 'X' | 'GL' | 'BE' | 'AR' | 'ST' | 'WE' | 'GB' | 'KB' | 'KR'
 einzelstrecke: string
-geschlecht: 'X' | 'M' | 'W' | 'D'
+geschlecht: 'M' | 'W' | 'D' | 'X'
 qualifikationswettkampfart?: 'V' | 'Z' | 'F' | 'E' | undefined
 qualifikationswettkampfnr?: string | undefined
-technik: 'X' | 'F' | 'R' | 'B' | 'S' | 'L'
-wettkampfart: 'N' | 'V' | 'Z' | 'F' | 'E' | 'A'
+technik: 'F' | 'R' | 'B' | 'S' | 'L' | 'X'
+wettkampfart: 'V' | 'Z' | 'F' | 'E' | 'A' | 'N'
 wettkampfnr: string
 zuordnungBestenliste: 'SW' | 'EW' | 'PA' | 'MS' | 'KG' | 'XX'
 ```
@@ -2443,4 +2677,36 @@ readonly version?: FormatVersion | undefined
 ```ts
 readonly preservedDefects: ReadonlyArray<Diagnostic>
 readonly text: string
+```
+
+## Einstiegspunkt `@schroeer-haren/dsv/zip`
+
+```ts
+packDsv8z: (file: { readonly name: string; readonly text: string; }) => Uint8Array<ArrayBufferLike>
+unpackDsv8z: (data: Uint8Array<ArrayBufferLike>, options?: UnpackOptions) => UnpackedDsv8z
+```
+
+### DsvZipError
+
+```ts
+readonly code: DsvZipErrorCode
+```
+
+### DsvZipErrorCode
+
+```ts
+= 'invalid-archive' | 'unsupported-archive' | 'wrong-entry-count' | 'invalid-name' | 'too-large' | 'invalid-content'
+```
+
+### UnpackedDsv8z
+
+```ts
+readonly name: string
+readonly text: string
+```
+
+### UnpackOptions
+
+```ts
+readonly maxBytes?: number | undefined
 ```
