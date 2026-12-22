@@ -128,6 +128,54 @@ describe('checkVereinsmeldeliste', () => {
       'ambiguous-reference',
       'STMELDUNG',
     ],
+    [
+      'doppelter Abschnitt',
+      append('ABSCHNITT:01;11.05.2026;09:00;;'),
+      'ambiguous-reference',
+      'ABSCHNITT',
+    ],
+    [
+      'doppelter Wettkampf',
+      append('WETTKAMPF:2;E;1;4;50;F;GL;X;;;'),
+      'ambiguous-reference',
+      'WETTKAMPF',
+    ],
+    [
+      'doppelte Nummer zweier Kampfrichter',
+      append('KARIMELDUNG:1;Muster, Rolf;WKR;M;'),
+      'ambiguous-reference',
+      'KARIMELDUNG',
+    ],
+    [
+      'doppelte Nummer zweier Trainer',
+      append('TRAINER:1;Muster, Tina;W;'),
+      'ambiguous-reference',
+      'TRAINER',
+    ],
+    [
+      'doppeltes Handicap',
+      append('HANDICAP:1;;;S9;SB9;SM9;;', 'HANDICAP:1;;;S8;SB8;SM8;;'),
+      'duplicate-entry',
+      'HANDICAP',
+    ],
+    [
+      'Aufstellung einer unbekannten Staffel',
+      append('STAFFELPERSON:901;2;1;1;'),
+      'dangling-reference',
+      'STAFFELPERSON',
+    ],
+    [
+      'Aufstellung für einen unbekannten Wettkampf',
+      append('STAFFELPERSON:900;77;1;1;'),
+      'dangling-reference',
+      'STAFFELPERSON',
+    ],
+    [
+      'Einzel- und Staffelstart auf denselben Wettkampf ohne anzahlStarter',
+      append('STARTPN:2;3;;', 'STARTST:900;3;;'),
+      'start-type-mismatch',
+      'STARTST',
+    ],
     ['doppelter Einzelstart', append('STARTPN:1;1;00:00:32,00;'), 'duplicate-entry', 'STARTPN'],
     ['doppelter Einzelstart mit 01', append('STARTPN:01;001;;'), 'duplicate-entry', 'STARTPN'],
     ['doppelter Staffelstart', append('STARTST:900;2;;'), 'duplicate-entry', 'STARTST'],
@@ -187,7 +235,99 @@ describe('checkVereinsmeldeliste', () => {
   });
 });
 
+describe('Einzel und Staffel unter derselben Nummer', () => {
+  it('wird auch abgewiesen, wenn je ein Wettkampf passt', () => {
+    // Die Starts nennen nur die Nummer; 3;E ist hier Einzel, 3;F Staffel.
+    const lines = replace('WETTKAMPF:3;E;1;;100;B;GL;W;;;', 'WETTKAMPF:3;E;1;1;100;B;GL;W;;;');
+    lines.splice(8, 0, 'WETTKAMPF:3;F;1;4;100;B;GL;W;;;');
+    lines.splice(-1, 0, 'STARTPN:2;3;;', 'STARTST:900;3;;');
+
+    expect(checkVereinsmeldeliste(recordsOf(lines)).map((d) => d.code)).toEqual([
+      'start-type-mismatch',
+    ]);
+  });
+});
+
+describe('Staffelplätze', () => {
+  const LAST = 'STAFFELPERSON:900;2;2;2;';
+
+  it.each([
+    ['0', false],
+    ['1000', false],
+    ['5', false],
+    ['4', true],
+  ])('Platz %s in einer Viererstaffel: zulässig %s', (platz, ok) => {
+    const records = recordsOf(replace(LAST, `STAFFELPERSON:900;2;2;${platz};`));
+    const found = checkVereinsmeldeliste(records);
+
+    expect(found.map((d) => [d.code, d.data?.['field']])).toEqual(
+      ok ? [] : [['invalid-value', 'startnummer']],
+    );
+  });
+
+  it('kennen ohne anzahlStarter keine Obergrenze, aber die 1 als Anfang', () => {
+    const lines = append('STARTST:900;3;;', 'STAFFELPERSON:900;3;1;9;', 'STAFFELPERSON:900;3;2;0;');
+    expect(checkVereinsmeldeliste(recordsOf(lines)).map((d) => d.data?.['value'])).toEqual(['0']);
+  });
+});
+
+describe('Wertungsklasse der Staffel', () => {
+  const check = (typ: string, minimum: string, maximum: string) =>
+    checkVereinsmeldeliste(
+      recordsOf(
+        replace('STMELDUNG:1;900;JG;2010;2011;;', `STMELDUNG:1;900;${typ};${minimum};${maximum};;`),
+      ),
+    ).map((d) => [d.code, d.data?.['field']]);
+
+  it.each([
+    ['JG', '2010', '2010'],
+    ['JG', '2010', ''],
+    // „und jünger" — die Form aller 28 echten Staffelmeldungen.
+    ['JG', '2010', '0'],
+    // Offene Klasse.
+    ['JG', '0', '0'],
+    ['JG', '0', '2010'],
+    ['JG', '0', ''],
+    ['AK', '0', ''],
+    ['AK', 'A', 'C'],
+    ['AK', 'C', '0'],
+    ['AK', 'J', 'A'],
+    ['AK', 'A', 'J'],
+    ['AK', '100+', '100+'],
+    ['AK', '100+', ''],
+  ])('nimmt an: %s %s bis „%s"', (typ, minimum, maximum) => {
+    expect(check(typ, minimum, maximum)).toEqual([]);
+  });
+
+  it.each([
+    ['vertauschte Jahrgänge', 'JG', '2012', '2009', 'maximalJgAk'],
+    ['vertauschte Altersklassen', 'AK', 'C', 'A', 'maximalJgAk'],
+    ['Buchstabe als Jahrgang', 'JG', 'A', '', 'mindestJgAk'],
+    ['Gesamtalter als Jahrgang', 'JG', '2010', '80+', 'maximalJgAk'],
+    ['zweistelliger Jahrgang', 'JG', '10', '', 'mindestJgAk'],
+    ['Jahrgang als Altersklasse', 'AK', '2010', '', 'mindestJgAk'],
+    ['Einzelklasse der Masters', 'AK', '25', '', 'mindestJgAk'],
+    ['Masters mit zwei Grenzen', 'AK', '100+', '120+', 'maximalJgAk'],
+    ['Masters und jünger', 'AK', '100+', '0', 'maximalJgAk'],
+    ['Masters bis Altersklasse', 'AK', '100+', 'A', 'maximalJgAk'],
+  ])('weist ab: %s', (_name, typ, minimum, maximum, field) => {
+    expect(check(typ, minimum, maximum)).toEqual([['invalid-value', field]]);
+  });
+});
+
 describe('Plausibilität', () => {
+  it('weist 0 Starter ab', () => {
+    const records = recordsOf(
+      replace('WETTKAMPF:3;E;1;;100;B;GL;W;;;', 'WETTKAMPF:3;E;1;0;100;B;GL;W;;;'),
+    );
+    expect(checkVereinsmeldeliste(records)).toMatchObject([
+      { code: 'invalid-value', data: { element: 'WETTKAMPF', field: 'anzahlStarter' } },
+    ]);
+    expect(() => writeVereinsmeldeliste(records)).toThrow(DsvWriteError);
+  });
+
+  const PARTNER = 'ANSPRECHPARTNER:Muster, Max;;;;GER;;;info@example.org;';
+
   const PERSON = 'PNMELDUNG:Muster, Lea;0;2;W;2011;;;GER;;;';
   const VEREIN = 'VEREIN:SV Test;1234;10;GER;N;';
 
@@ -200,6 +340,7 @@ describe('Plausibilität', () => {
     ['Nationalität als Wort', PERSON, PERSON.replace('GER', 'Deutschland'), 'nationalitaet1'],
     ['Landesverband 55', VEREIN, VEREIN.replace(';10;', ';55;'), 'landesschwimmverband'],
     ['achtstellige Kennzahl', VEREIN, VEREIN.replace('1234', '99999999'), 'vereinskennzahl'],
+    ['Land als Wort', PARTNER, PARTNER.replace('GER', 'Deutschland'), 'land'],
     ['Nation als Wort', VEREIN, VEREIN.replace('GER', 'Deutschland'), 'nationenkuerzel'],
   ])('weist zurück: %s', (_name, line, by, field) => {
     const records = recordsOf(replace(line, by));

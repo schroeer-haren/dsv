@@ -126,6 +126,12 @@ const PLAUSIBILITIES: readonly Plausibility[] = [
     test: (value) => /^(?:0+|\d{6})$/.test(value),
     expected: 'six digits, or 0 if unknown',
   },
+  {
+    element: 'WETTKAMPF',
+    field: 'anzahlStarter',
+    test: (value) => Number(value) >= 1,
+    expected: 'at least 1',
+  },
   { element: 'PNMELDUNG', field: 'nationalitaet1', ...NATION },
   { element: 'PNMELDUNG', field: 'nationalitaet2', ...NATION },
   { element: 'PNMELDUNG', field: 'nationalitaet3', ...NATION },
@@ -165,8 +171,8 @@ function finding(
 /**
  * Prüft eine Vereinsmeldeliste über die einzelnen Zeilen hinaus: ob jeder
  * Verweis sein Ziel hat und erst danach steht, ob etwas doppelt gemeldet ist,
- * ob Einzel- und Staffelstarts zum Wettkampf passen und ob Kennzahlen und
- * Jahrgänge plausibel sind.
+ * ob Einzel- und Staffelstarts zum Wettkampf passen und ob Kennzahlen,
+ * Jahrgänge, Staffelplätze und Wertungsklassen plausibel sind.
  *
  * `writeVereinsmeldeliste` ruft die Prüfung selbst auf und verweigert die
  * Ausgabe bei jedem Befund; `writeVereinsmeldelistePreservingDefects` reicht
@@ -211,6 +217,8 @@ export function checkVereinsmeldeliste(records: readonly TypedRecord[]): Diagnos
     ...checkQualification(of),
     ...checkRelayMembers(of, targets),
     ...checkStartTypes(of),
+    ...checkRelayPositions(of),
+    ...checkRelayAgeGroups(of),
     ...checkPlausibility(of),
   ];
 
@@ -359,15 +367,8 @@ function checkRelayMembers(
   return diagnostics;
 }
 
-/**
- * Einzelstarts gehören auf Einzelwettkämpfe, Staffelstarts auf Staffeln.
- *
- * Beurteilt wird nur, was `anzahlStarter` ausdrücklich sagt: Ist das Feld leer,
- * hängt der Unterlassungswert davon ab, ob der Wettkampf eine Staffel ist — und
- * genau das steht dann nirgends. Führen mehrere Wettkämpfe dieselbe Nummer,
- * genügt einer, der passt.
- */
-function checkStartTypes(of: Lookup): Diagnostic[] {
+/** Je Wettkampfnummer die Angaben zu `anzahlStarter`; ohne Angabe `NaN`. */
+function startersByNumber(of: Lookup): Map<string, number[]> {
   const starters = new Map<string, number[]>();
   for (const entry of of('WETTKAMPF')) {
     const nummer = normalize(valueOf(entry, 'wettkampfnr'));
@@ -375,7 +376,23 @@ function checkStartTypes(of: Lookup): Diagnostic[] {
     const anzahl = /^\d+$/.test(raw) ? Number(raw) : Number.NaN;
     starters.set(nummer, [...(starters.get(nummer) ?? []), anzahl]);
   }
+  return starters;
+}
 
+/**
+ * Einzelstarts gehören auf Einzelwettkämpfe, Staffelstarts auf Staffeln.
+ *
+ * Ist `anzahlStarter` leer, hängt der Unterlassungswert davon ab, ob der
+ * Wettkampf eine Staffel ist — und genau das steht dann nirgends. Ein einzelner
+ * Start gibt dann keinen Anlass zu einem Befund. Beides zugleich ist aber immer
+ * falsch: Die Starts nennen nur die Nummer, und unter einer Nummer wird entweder
+ * einzeln oder in Staffeln geschwommen. Führen mehrere Wettkämpfe dieselbe
+ * Nummer, genügt für sich genommen einer, der passt.
+ */
+function checkStartTypes(of: Lookup): Diagnostic[] {
+  const starters = startersByNumber(of);
+  /** Nummern, zu denen schon ein Befund vorliegt. */
+  const reported = new Set<string>();
   const diagnostics: Diagnostic[] = [];
   const check = (
     element: string,
@@ -387,6 +404,7 @@ function checkStartTypes(of: Lookup): Diagnostic[] {
       const anzahlen = starters.get(normalize(nummer));
       if (anzahlen === undefined || !anzahlen.every(contradicts)) continue;
 
+      reported.add(normalize(nummer));
       diagnostics.push(
         finding(
           'start-type-mismatch',
@@ -400,6 +418,124 @@ function checkStartTypes(of: Lookup): Diagnostic[] {
 
   check('STARTPN', (anzahl) => anzahl > 1, 'a relay event');
   check('STARTST', (anzahl) => anzahl === 1, 'an individual event');
+
+  const individual = new Set(of('STARTPN').map((s) => normalize(valueOf(s, 'wettkampfnummer'))));
+  for (const entry of of('STARTST')) {
+    const value = valueOf(entry, 'wettkampfnummer');
+    const nummer = normalize(value);
+    if (!starters.has(nummer) || !individual.has(nummer) || reported.has(nummer)) continue;
+
+    diagnostics.push(
+      finding(
+        'start-type-mismatch',
+        entry,
+        `WETTKAMPF ${value} is entered both individually and as a relay`,
+        { field: 'wettkampfnummer', value },
+      ),
+    );
+  }
+
+  return diagnostics;
+}
+
+/**
+ * Plätze in einer Staffel beginnen bei 1 und enden bei der Zahl der Starter,
+ * soweit sie angegeben ist.
+ */
+function checkRelayPositions(of: Lookup): Diagnostic[] {
+  const starters = startersByNumber(of);
+  const diagnostics: Diagnostic[] = [];
+
+  for (const entry of of('STAFFELPERSON')) {
+    const value = valueOf(entry, 'startnummer');
+    if (!/^\d+$/.test(value)) continue;
+
+    // Bei mehreren Wettkämpfen gleicher Nummer zählt der grösste Wert; fehlt er
+    // bei einem, ist die Obergrenze offen. Eine 1 heisst Einzelwettkampf — dort
+    // ist schon der Staffelstart beanstandet.
+    const max = Math.max(...(starters.get(normalize(valueOf(entry, 'wettkampfnummer'))) ?? []));
+    const position = Number(value);
+    if (position >= 1 && !(max > 1 && position > max)) continue;
+
+    diagnostics.push(
+      finding(
+        'invalid-value',
+        entry,
+        `STAFFELPERSON.startnummer: ${value} is not a position of a relay${max > 1 ? ` of ${String(max)}` : ''}`,
+        { field: 'startnummer', value },
+      ),
+    );
+  }
+
+  return diagnostics;
+}
+
+const isJahrgang = (value: string): boolean => /^\d{4}$/.test(value);
+/** Mindestgesamtalter einer Masters-Staffel, etwa `100+`. */
+const isMasters = (value: string): boolean => /^\d{2,3}\+$/.test(value);
+const isBuchstabe = (value: string): boolean => /^[ABCDEJ]$/.test(value);
+
+/**
+ * Die Wertungsklasse einer Staffel (dsv8.md:287-296, 2426-2470).
+ *
+ * `0` passt zu beiden Typen: unten „offene Klasse", oben „und jünger". Alle 28
+ * echten Staffelmeldungen haben die Form `JG;2010;0`. Ein leeres Maximum
+ * bedeutet „wie das Minimum" und ist nie falsch.
+ *
+ * Dass Masters-Staffeln ein Pluszeichen tragen, sagt die Spezifikation, und so
+ * halten es alle Ausschreibungen echter Masters-Staffeln.
+ */
+function checkRelayAgeGroups(of: Lookup): Diagnostic[] {
+  const diagnostics: Diagnostic[] = [];
+
+  for (const entry of of('STMELDUNG')) {
+    const typ = valueOf(entry, 'wertungsklasseTyp');
+    if (typ !== 'JG' && typ !== 'AK') continue;
+
+    const minimum = valueOf(entry, 'mindestJgAk');
+    const maximum = valueOf(entry, 'maximalJgAk');
+    const report = (field: string, value: string, expected: string): void => {
+      diagnostics.push(
+        finding(
+          'invalid-value',
+          entry,
+          `STMELDUNG.${field}: "${value}" does not fit, expected ${expected}`,
+          { field, value, wertungsklasseTyp: typ },
+        ),
+      );
+    };
+
+    const fits = (value: string): boolean =>
+      value === '' ||
+      value === '0' ||
+      (typ === 'JG' ? isJahrgang(value) : isMasters(value) || isBuchstabe(value));
+    const expected =
+      typ === 'JG' ? 'a four-digit year or 0' : 'A to E, J, a total age like 100+, or 0';
+
+    const wrong = (
+      [
+        ['mindestJgAk', minimum],
+        ['maximalJgAk', maximum],
+      ] as const
+    ).filter(([, value]) => !fits(value));
+    for (const [field, value] of wrong) report(field, value, expected);
+    if (wrong.length > 0 || minimum === '' || maximum === '') continue;
+
+    if (isMasters(minimum) || isMasters(maximum)) {
+      if (minimum !== maximum) {
+        report('maximalJgAk', maximum, `the same value as mindestJgAk (${minimum}) for masters`);
+      }
+      continue;
+    }
+
+    // Das Minimum ist der kleinste Jahrgang oder die grösste, also älteste
+    // Altersklasse; A ist älter als E. Wo J einzuordnen ist, sagt die
+    // Spezifikation nicht. Eine 0 hat keine Rangfolge.
+    const comparable = minimum !== '0' && maximum !== '0' && minimum !== 'J' && maximum !== 'J';
+    if (comparable && minimum > maximum) {
+      report('maximalJgAk', maximum, `not to come before mindestJgAk (${minimum})`);
+    }
+  }
 
   return diagnostics;
 }

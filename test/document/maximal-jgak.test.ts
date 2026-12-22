@@ -35,7 +35,7 @@ describe('leere obere Grenze einer Wertungsklasse', () => {
 
     expect(graph.staffeln.map((s) => [s.mindestJgAk, s.maximalJgAk])).toEqual([
       ['2008', '2008'],
-      ['100', '100'],
+      ['100+', '100+'],
     ]);
   });
 
