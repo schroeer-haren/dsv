@@ -96,10 +96,7 @@ fn check_format(
     // Eine Meldeliste lehnte schon 1.2.0 deswegen ab, und keine echte Ausschreibung verstößt
     // dagegen. Echte Protokolle tun es.
     let strict = !reading
-        && matches!(
-            listenart,
-            Listenart::Vereinsmeldeliste | Listenart::Wettkampfdefinitionsliste
-        );
+        && matches!(listenart, Listenart::Vereinsmeldeliste | Listenart::Wettkampfdefinitionsliste);
     Some(CellProblem {
         code: DiagnosticCode::ImplausibleValue,
         severity: Some(if strict { Severity::Error } else { Severity::Warning }),

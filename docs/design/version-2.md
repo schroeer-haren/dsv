@@ -902,7 +902,8 @@ ist beim Lesen eine Warnung, ein `gap`-Code in beiden Richtungen ein Hinweis. Be
 Gemischte Wettkämpfe ohne Zuordnung `SW` sind in echten Dateien häufig und bleiben
 in beiden Richtungen eine Warnung.
 
-² Nur in der Vereinsmeldeliste, wo schon 1.2.0 ablehnte; sonst eine Warnung.
+² In Ausschreibung und Vereinsmeldeliste. In den Ergebnislisten eine Warnung, denn echte Protokolle
+verstoßen dagegen.
 
 ³ Ein Bezug auf eine Zeile, die erst später kommt, ist ein Hinweis. Die Norm empfiehlt die
 umgekehrte Reihenfolge, die Datei bleibt aber eindeutig. Dieser Hinweis und `repeated-row`

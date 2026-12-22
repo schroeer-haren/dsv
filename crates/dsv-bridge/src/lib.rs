@@ -338,24 +338,18 @@ impl Failure {
     }
 }
 
-/// Welche Liste ein Modell beschreibt.
-#[derive(Deserialize)]
-struct Kopf {
-    listenart: Option<String>,
-}
-
 /// Liest ein Modell. Eine Liste, wo ein Objekt stehen muss, weist es ab.
 fn model(json: &str) -> Result<Liste, Failure> {
-    if let Some(path) = json_path::misplaced_list(json) {
-        let path = if path.is_empty() { "liste" } else { &path };
+    let scan = json_path::scan(json);
+    if let Some(path) = &scan.misplaced_list {
+        let path = if path.is_empty() { "liste" } else { path };
         return Err(Failure::input(path, "expected an object, found a list"));
     }
-    let Kopf { listenart } = parse("liste", json)?;
-    match listenart.as_deref() {
-        Some("Wettkampfdefinitionsliste") => {
+    match scan.listenart {
+        Some(b"Wettkampfdefinitionsliste") => {
             parse("liste", json).map(Liste::Wettkampfdefinitionsliste)
         }
-        Some("Wettkampfergebnisliste" | "Vereinsergebnisliste") => {
+        Some(b"Wettkampfergebnisliste" | b"Vereinsergebnisliste") => {
             parse("liste", json).map(Liste::Ergebnisliste)
         }
         _ => Err(Failure::input("listenart", "expected the name of a kind of list")),

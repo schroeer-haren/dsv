@@ -40,16 +40,34 @@ pub(crate) fn path_of(json: &str, error: &serde_json::Error) -> String {
     cursor.path()
 }
 
-/// Der Pfad der ersten Liste, die dort steht, wo das Modell ein Objekt hat.
-pub(crate) fn misplaced_list(json: &str) -> Option<String> {
+/// Was sich über ein Modell sagen lässt, bevor feststeht, welches es ist.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(crate) struct Scan<'a> {
+    /// Der Pfad der ersten Liste, die dort steht, wo das Modell ein Objekt hat.
+    pub(crate) misplaced_list: Option<String>,
+    /// Der Text unter `listenart`; mit maskierten Zeichen passt er zu keiner Liste.
+    pub(crate) listenart: Option<&'a [u8]>,
+}
+
+/// Geht den JSON-Text einmal durch. Beides zusammen, weil große Listen Megabytes haben.
+pub(crate) fn scan(json: &str) -> Scan<'_> {
     let mut cursor = Cursor::new(json.as_bytes());
+    let mut scan = Scan::default();
     loop {
         let allowed =
             matches!(cursor.steps.last(), Some(Step::Key(key)) if LIST_FIELDS.contains(key));
+        let is_listenart = !cursor.expects_key
+            && matches!(cursor.steps.as_slice(), [Step::Key(key)] if *key == b"listenart");
         let path_before = cursor.steps.len();
-        if cursor.advance()? == b'[' && !allowed {
-            cursor.steps.truncate(path_before);
-            return Some(cursor.path());
+        match cursor.advance() {
+            Some(b'[') if !allowed => {
+                cursor.steps.truncate(path_before);
+                scan.misplaced_list = Some(cursor.path());
+                return scan;
+            }
+            Some(b'"') if is_listenart => scan.listenart = Some(cursor.text),
+            Some(_) => {}
+            None => return scan,
         }
     }
 }
@@ -64,13 +82,15 @@ enum Step<'a> {
 struct Cursor<'a> {
     rest: &'a [u8],
     steps: Vec<Step<'a>>,
+    /// Der zuletzt gelesene Text.
+    text: &'a [u8],
     /// Ob als Nächstes ein Schlüssel kommt.
     expects_key: bool,
 }
 
 impl<'a> Cursor<'a> {
     const fn new(json: &'a [u8]) -> Self {
-        Self { rest: json, steps: Vec::new(), expects_key: false }
+        Self { rest: json, steps: Vec::new(), text: b"", expects_key: false }
     }
 
     /// Liest das nächste Zeichen, bei einem Text gleich den ganzen.
@@ -93,10 +113,10 @@ impl<'a> Cursor<'a> {
                 None => {}
             },
             b'"' => {
-                let text = self.string();
+                self.text = self.string();
                 if self.expects_key {
                     if let Some(Step::Key(key)) = self.steps.last_mut() {
-                        *key = text;
+                        *key = self.text;
                     }
                     self.expects_key = false;
                 }
@@ -182,11 +202,21 @@ mod tests {
     #[test]
     fn findet_listen_an_der_falschen_stelle() {
         let good = r#"{"erzeuger":{"software":"["},"personen":[{"starts":[{}]}],"losses":[]}"#;
-        assert_eq!(misplaced_list(good), None);
-        let find = |json| misplaced_list(json).unwrap();
+        assert_eq!(scan(good), Scan::default());
+        let find = |json| scan(json).misplaced_list.unwrap();
         assert_eq!(find(r#"{"personen":[],"erzeuger":["a","b","c"]}"#), "erzeuger");
         assert_eq!(find(r#"{"personen":[{"id":1},[2,"b"]]}"#), "personen[1]");
         assert_eq!(find(r#"{"personen":[{"verein":["a"]}]}"#), "personen[0].verein");
         assert_eq!(find("[]"), "");
+    }
+
+    #[test]
+    fn findet_die_listenart() {
+        let find = |json| scan(json).listenart;
+        assert_eq!(find(r#"{"losses":[],"listenart": "A","x":"B"}"#), Some(&b"A"[..]));
+        // Nur ganz oben, und nur als Text.
+        assert_eq!(find(r#"{"verein":{"listenart":"A"},"x":"listenart"}"#), None);
+        assert_eq!(find(r#"{"listenart":7,"x":"B"}"#), None);
+        assert_eq!(find(r#"{"listenart":{"a":"B"}}"#), None);
     }
 }

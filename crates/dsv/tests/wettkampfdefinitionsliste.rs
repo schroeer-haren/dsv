@@ -249,7 +249,8 @@ fn regeln_des_modells() {
     assert_eq!(found, invalid("wettkaempfe[0].pflichtzeiten[0].klasse.von"));
 
     // Ein Jahrgang ist keine Altersklasse.
-    let jahrgang = Wertungsklasse::Altersklasse { von: Some(Altersklasse::Masters(2010)), bis: None };
+    let jahrgang =
+        Wertungsklasse::Altersklasse { von: Some(Altersklasse::Masters(2010)), bis: None };
     let found = errors(&|l| l.wettkaempfe[0].wertungen[0].klasse = jahrgang.clone());
     assert_eq!(found, invalid("wettkaempfe[0].wertungen[0].klasse.von"));
 
