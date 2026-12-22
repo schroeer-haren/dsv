@@ -26,6 +26,8 @@ export type DiagnosticCode =
   | 'dangling-reference'
   | 'ambiguous-reference'
   | 'incomplete-relay'
+  | 'duplicate-entry'
+  | 'start-type-mismatch'
   | 'empty-input';
 
 export interface Diagnostic {

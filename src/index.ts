@@ -19,6 +19,7 @@ export { projectWettkampfdefinitionsliste } from './document/wettkampfdefinition
 export { projectWettkampfergebnisliste } from './document/wettkampfergebnisliste.js';
 export { projectVereinsergebnisliste } from './document/vereinsergebnisliste.js';
 export { projectVereinsmeldeliste } from './document/vereinsmeldeliste.js';
+export { checkVereinsmeldeliste } from './validate/check-vereinsmeldeliste.js';
 export { writeDsv } from './write/write-dsv.js';
 export {
   writeWettkampfdefinitionsliste,
