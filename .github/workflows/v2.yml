@@ -1,0 +1,120 @@
+# Prüft die Rust-Fassung und die neuen npm-Pakete. Die TypeScript-Fassung 1.x prüft ci.yml.
+name: v2
+
+on:
+  push:
+    branches: ['feature/**', 'fix/**']
+  pull_request:
+    branches: [v2]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: v2-${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  # Wer kein Rust installiert hat, holt sich hier die fehlende Formatierung und die
+  # erzeugten Dateien: `gh run download <lauf> -n korrektur && git apply korrektur.patch`.
+  generated:
+    name: Format und erzeugte Dateien
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal -c rustfmt && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: npm/package-lock.json
+      - run: npm ci
+        working-directory: npm
+      - name: Formatieren und erzeugen
+        run: |
+          cargo fmt --all || true
+          npm --prefix npm run generate || touch gescheitert
+          git add --all --intent-to-add -- . ':!gescheitert'
+          git diff -- . ':!gescheitert' > korrektur.patch
+          test ! -s korrektur.patch || touch abweichung
+      - uses: actions/upload-artifact@v7
+        if: hashFiles('abweichung') != ''
+        with:
+          name: korrektur
+          path: korrektur.patch
+      - name: Es darf keine Abweichung geben
+        run: |
+          git diff --stat
+          test ! -e gescheitert && test ! -e abweichung
+
+  rust:
+    name: Clippy und Tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal -c clippy && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+      - run: cargo clippy -p dsv-schwimmen --all-targets -- -D warnings
+        if: '!cancelled()'
+      - run: cargo test --workspace --features dsv-schwimmen/serde --no-fail-fast -- --nocapture
+        if: '!cancelled()'
+      - run: cargo doc -p dsv-schwimmen --no-deps
+        if: '!cancelled()'
+        env:
+          RUSTDOCFLAGS: -D warnings
+
+  platforms:
+    name: no_std, WebAssembly, Rust 1.88
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          rustup toolchain install 1.88 --profile minimal \
+            -t thumbv7em-none-eabi -t wasm32-unknown-unknown
+          rustup default 1.88
+      - uses: Swatinem/rust-cache@v2
+      - name: Kern ohne Standardbibliothek
+        run: cargo check -p dsv-schwimmen --features serde --target thumbv7em-none-eabi
+      - run: cargo check -p dsv-wasm --target wasm32-unknown-unknown
+        if: '!cancelled()'
+      - run: cargo check -p dsv-node
+        if: '!cancelled()'
+
+  node:
+    name: Node.js ${{ matrix.node }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22, 26]
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: node
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+          cache-dependency-path: npm/package-lock.json
+      - run: npm ci
+        working-directory: npm
+      - run: npm run native
+        working-directory: npm
+      - run: npm run typecheck
+        working-directory: npm
+        if: '!cancelled()'
+      - run: npm run build
+        working-directory: npm
+        if: '!cancelled()'
+      - run: npm test
+        working-directory: npm
+        if: '!cancelled()'
