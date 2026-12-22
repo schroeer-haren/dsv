@@ -110,6 +110,13 @@ npm run check       # lint + typecheck + test
 CI (`.github/workflows/ci.yml`) führt Build, Lint, Typecheck und Test bei jedem
 Push und Pull-Request auf `main` aus.
 
+## Prüfungen auf GitHub statt lokal
+
+`scripts/fern.sh check` wartet auf alle GitHub-Actions-Läufe des gepushten Commits und
+zeigt bei Rot die Fehlerausgabe; `scripts/fern.sh starten <workflow>` startet einen
+Workflow von Hand (`workflow_dispatch`). Das Skript ist allgemein gehalten und lässt sich
+unverändert in andere Repos kopieren. Geprüft wird es mit `bash scripts/fern_test.sh`.
+
 ## Konventionen
 
 - **Code, Bezeichner und öffentliche API auf Englisch**; Doc-Kommentare und
