@@ -330,7 +330,8 @@ ab DSV8 `PauschaleJeVerein`, davor `PauschaleJeMeldung`. Der Schreiber prüft de
 und nicht nur seinen Text.
 
 **Nur Schlüssel mit heutigem Bedarf.** Es gibt `required`, `default`, `range`, `since`, `none`
-und `any_case` (nur beim Meldegeldtyp), dazu an Codes `since`, `only_in`, `tolerated` und `gap`
+und `any_case` (nur beim Meldegeldtyp), `format` für eine Form über den Datentyp hinaus (etwa
+`format(Nation)`, `format(DsvId)`), dazu an Codes `since`, `only_in`, `tolerated` und `gap`
 (heute `tolerated` und `specGap`). `none("0")` nennt die Schreibweise für „keine Angabe“, etwa bei DSV-ID, Platz und
 Endzeit; daraus folgt auch, welches leere Pflichtfeld ein Verlust ist (Abschnitt 5.1). Ein Test
 verlangt für jedes Feld, das eine Null annimmt, eine Entscheidung. Ein
@@ -730,8 +731,7 @@ enum Disqualifiziert { Staffel, Position(u8) }
 - **Ein Start ohne Platzierung ist ein Fehler** (`start-without-wertung`): Die Datei
   hat keine Zeile, die ohne Wertung auskommt.
 - **Ein Verein, der nicht unter `vereine` steht, ist nur eine Warnung**
-  (`unknown-verein`), auch beim Schreiben. 1.753 Ergebniszeilen in sieben echten
-  Dateien sind so.
+  (`unknown-verein`), auch beim Schreiben (Abschnitt 13.3).
 - **Eine Angabe je Start:** Die Datei wiederholt ein Ergebnis je Wertung. Zeit, Grund
   und Bemerkung hängen trotzdem am Start: In allen 13.903 Wiederholungen bei Personen
   und 134 bei Staffeln weichen sie nie voneinander ab. Tun sie es doch, gilt die
@@ -830,6 +830,13 @@ pub struct Diagnostic {
   größte Schwäche von 1.x: Dort kannte nur die Vereinsmeldeliste diese Prüfungen, und
   unmögliche Protokolle ließen sich schreiben. Die Reihenfolge der Elemente kann beim
   Schreiben nicht falsch sein, weil allein der Schreiber sie bestimmt.
+- **Zwei Ebenen von Regeln.** Was sich an den Zeilen entscheiden lässt, prüft
+  `check/rows.rs`: Bedingungen innerhalb einer Zeile, Verweise, doppelte Kennungen und Elemente,
+  die sich ausschließen. Leser und Schreiber legen dort jede Zeile vor; deshalb gelten diese
+  Regeln in jeder Liste und in beiden Richtungen, auch bevor es ein Modell gibt. Eine Regel
+  hängt an Feldnamen, nicht an einer Liste. Die Module je Liste prüfen nur noch, was erst das
+  Modell zusammenführt, etwa mehrere Zeilen zu einem Start. Die Form eines einzelnen Werts
+  steht als `format(…)` am Feld im Schema.
 - **Zeile und Pfad gehören zusammen.** Beim Lesen merkt sich `Report` zu jeder Zeile ihre
   Stelle im Modell. Eine Regel, die nur das Modell sieht, nennt so auch die Zeile, und ein
   unlesbares Feld auch den Pfad.
@@ -863,13 +870,16 @@ pub struct Diagnostic {
 | `data-lost`                                                                           | –        | error     |
 | `not-in-listenart`, `start-without-wertung`                                           | –        | error     |
 | `dangling-reference`, `ambiguous-reference`, `duplicate-entry`                        | warning  | error     |
-| `start-type-mismatch`, `implausible-value`                                            | warning  | error     |
-| `unknown-verein`, `incomplete-relay`                                                  | warning  | warning   |
+| `start-type-mismatch`                                                                 | warning  | error     |
+| `implausible-value`                                                                   | warning  | error²    |
+| `incomplete-relay`                                                                    | warning  | error     |
+| `unknown-verein`                                                                      | warning  | warning   |
 | `conditional-field-required`                                                          | warning¹ | warning¹  |
-| `element-order-violation`, `unterminated-field-list`, `unexpected-field-count`        | warning  | –         |
+| `element-order-violation`                                                             | warning³ | –         |
+| `unterminated-field-list`, `unexpected-field-count`                                   | warning  | –         |
 | `unexpected-bom`, `replacement-character`, `conflicting-rows`, `too-many-diagnostics` | warning  | –         |
 | `malformed-comment`, `unexpected-line-ending`                                         | warning  | –         |
-| `element-after-comment`                                                               | info     | –         |
+| `element-after-comment`, `repeated-row`                                               | info     | –         |
 | `forbidden-character`, `invalid-input`, `unknown-field`                               | –        | error     |
 | `missing-dsv-id`                                                                      | –        | info      |
 
@@ -877,6 +887,12 @@ pub struct Diagnostic {
 ist beim Lesen eine Warnung, ein `gap`-Code in beiden Richtungen ein Hinweis. Beispiel:
 Gemischte Wettkämpfe ohne Zuordnung `SW` sind in echten Dateien häufig und bleiben
 in beiden Richtungen eine Warnung.
+
+² Nur in der Vereinsmeldeliste, wo schon 1.2.0 ablehnte; sonst eine Warnung.
+
+³ Ein Bezug auf eine Zeile, die erst später kommt, ist ein Hinweis. Die Norm empfiehlt die
+umgekehrte Reihenfolge, die Datei bleibt aber eindeutig. Dieser Hinweis und `repeated-row`
+zählen ihre Fälle, statt jeden zu nennen: Eine echte Datei wiederholt Tausende Zeilen.
 
 `–` heißt, dass der Fall dort nicht entstehen kann. Reihenfolge, Trennzeichen und
 Zahl der Felder bestimmt beim Schreiben allein die Bibliothek.
@@ -1966,21 +1982,14 @@ verstehen: klein (S), mittel (M), groß (L).
 
 Aus der Prüfung der Pakete 1 und 2 kommt hinzu:
 
-- **P4, Regeln innerhalb einer Zeile oder zwischen Elementen:**
-  - `BANKVERBINDUNG` und `LASTSCHRIFT` schließen sich aus.
-  - `Wkmeldegeld` verlangt eine Wettkampfnummer.
-  - Kicks (`KB`, `KR`) gibt es nur mit Technik `S`.
-  - Landesverband ist 0, 1 bis 18 oder 99; das Schema prüft nur 0 bis 99. Zuerst als Warnung.
-  - DSV-ID sechsstellig oder 0, Nationenkürzel dreistellig.
-  - Meldelisten mit Zwischenlauf oder Finale ergeben Hinweise, die 1.2.0 nicht kennt.
+- **P5 und P6, Regeln:** Verweise, Kennungen, Formen und Bedingungen innerhalb einer Zeile
+  gelten schon (Abschnitt 13.3). Das Modell ruft nur `check::check_klasse` für seine
+  Wertungsklassen auf, und die Liste verlässt `PENDING` in `format/mod.rs`.
 - **P5, Vereinsmeldeliste:**
   - Gemeldet wird nur auf Vorlauf und Entscheidung, eine Staffel nur auf einen Wettkampf mit
     `anzahlStarter`. Masters-Staffeln haben gleiche Unter- und Obergrenze.
   - Die übrigen Prüfungen aus dem Changelog von 1.2.0: Landesverband und Kennzahl passend zur
-    Nation, Aufstellung nicht vor dem Staffelstart, kein doppelter Einsatzwunsch, keine
-    Nationalität ohne die davor, Exceptions durch Leerzeichen getrennt, kein Abschnitt vor 1900.
-  - Der Schreiber gibt `none` nur bei Pflichtfeldern aus. Eine fehlende Meldezeit bleibt leer,
-    wie in 1.2.0.
+    Nation, Aufstellung nicht vor dem Staffelstart.
 - **P6, Ausschreibung und Umwandlung:**
   - Beide Meldegeldpauschalen überstehen die Rundreise über JSON.
   - `convert` behandelt Pauschale, `LASTSCHRIFT` und Kontoinhaber.
@@ -2039,10 +2048,8 @@ Pfadfinder statt `serde_path_to_error` spart 8 Prozent (Abschnitt 10). In Chromi
 von 1.572 geprüften Regeln, 1.1.0 bestand 1.310. Zeilenfolge und eingesetzte
 Unterlassungswerte zählten dabei als gleich. Was fehlt, sind vor allem Hinweise beim Lesen:
 Formate wie die Länge der DSV-ID und die Form des Nationenkürzels, Bezüge auf Zeilen, die
-erst später kommen, und bloße Wiederholungen. Das gehört zu Paket 4. **Geschrieben** werden
-trotz Regelverstoß nur vier Fälle, jeder mit Befund und mit Absicht: Finale ohne
-Qualifikation, Wertung zu Aus- und Nachschwimmen in der Vereinsliste, unvollständige Staffel
-und ein Verein, der nicht in der Liste steht.
+erst später kommen, und bloße Wiederholungen. Das kam mit
+Paket 4 (Abschnitt 13.3).
 
 Zwei Folgerungen für die nächsten Pakete:
 
@@ -2056,18 +2063,51 @@ Zwei Folgerungen für die nächsten Pakete:
 **Vergleich mit 1.2.0 aus npm** (`npm/tests/vergleich.ts`, in jedem Lauf): 172 Dateien mit
 259.525 Zeilen, 300.000 zufällige Zeilen aus Klammern, Trennzeichen und Leerraum und gut 66.000
 Zeiten, Tage und Uhrzeiten, echte und verfälschte. Beträge deckt die gemeinsame Tabelle ab,
-dazu sind alle 1.204 echten lesbar. Drei Abweichungen sind gewollt, jede andere ist ein Fehler:
+dazu sind alle 1.204 echten lesbar. Vier Abweichungen sind gewollt, jede andere ist ein Fehler:
 
 1. Ein einzelnes CR beendet die Zeile, `\r\r\n` ebenso. In 1.2.0 gehört das CR zum Inhalt.
 2. Leerraum hinter dem letzten Semikolon ergibt kein zusätzliches leeres Feld.
 3. Steht vor dem ersten Semikolon U+2028 oder U+2029, wird ein Element hinter einem Kommentar
    trotzdem gelesen.
+4. Hinter einem Kommentar zählt die Schreibweise des Elementnamens nicht (seit Paket 4).
 
 **Gleiches Verhalten in beiden Sprachen** sichert eine Tabelle,
 `crates/dsv/tests/werte.json`, die Rust, TypeScript und der Vergleich mit 1.2.0 lesen.
 
 **Speicher:** `DsvDocument` schickt den Text nicht mehr zurück und zählt Zeilen ohne Element
 nicht auf. 10 MB Leerzeilen brauchen 31 MB; vorher scheiterten sie.
+
+### 13.3 Was Paket 4 ergeben hat
+
+**Befunde gegen 1.2.0** (`npm/tests/befunde.ts`, in jedem Lauf): 137 echte Dateien in DSV7,
+verglichen nach Zeile, Element, Feld, Code und Schwere. Alle 328 Befunde aus 1.2.0 gibt es auch
+hier. Die fünf übrigen der 142 Dateien sind DSV6 und in Version 2 ein `ReadError`. Neu sind, jeder
+mit Zahl im Test:
+
+- Finals in Meldelisten: 170 Hinweise in 8 Dateien. Die Norm nennt diese Art dort nicht.
+- `implausible-value`: 12 fünfstellige DSV-IDs und 25-mal die Nation `DK`.
+- `repeated-row`: ein Hinweis je Datei und Element, 69 insgesamt.
+- 9 Plätze mit `0` ohne Grund.
+- Eine Wertung zu einem Wettkampf, den es nicht gibt, steht zusätzlich als `row-skipped` da: Sie
+  hat keinen Platz im Modell.
+
+**Jedes Feld aller vier Listen** wird in `crates/xtask/tests/felder.rs` einmal verfälscht und
+einmal geleert, auch ohne Modell. Beides ergibt einen Fehler, oder der Text bleibt stehen, oder
+es gilt der Unterlassungswert.
+
+**Die vier Fälle, die Paket 1 trotz Regelverstoß schrieb:**
+
+| Fall                                             | Entscheidung     | Grund                                                                                                                                                                                                     |
+| ------------------------------------------------ | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Finale ohne Qualifikation                        | bleibt Warnung   | 36 Wettkämpfe in vier echten Protokollen und 22 in zwei echten Ausschreibungen. Direkte Finals haben keinen Lauf, der davor lag.                                                                          |
+| Wertung zu Aus- und Nachschwimmen (Vereinsliste) | bleibt erlaubt   | Die Norm widerspricht sich: Jedes Ergebnis nennt eine Wertung, auch das eines Ausschwimmens. Ohne die Wertung ließe es sich nicht schreiben.                                                              |
+| Unvollständige Staffel                           | **jetzt Fehler** | Die Norm verlangt alle oder keins, und keine echte Datei weicht ab. Wer die Namen nicht kennt, lässt die Besetzung leer. Beim Lesen bleibt es eine Warnung.                                               |
+| Verein nicht in der Liste                        | bleibt Warnung   | Die Zeile nennt Name und Kennzahl selbst, es geht also nichts verloren und nichts ist mehrdeutig. Keine echte Datei enthält den Fall; die frühere Angabe von 1.753 Zeilen ließ sich nicht nachvollziehen. |
+
+**Kommentare:** Hinter einem Kommentar zählt die Schreibweise des Elementnamens nicht mehr. Steht
+dort erkennbar ein Element, das wegen unklarer Klammern nicht gelesen wird, steht die Zeile in
+`losses`. Schließt die äußere Klammer erst am Zeilenende, ist alles gestrichen und bleibt
+Kommentar.
 
 ## 14. Risiken
 
