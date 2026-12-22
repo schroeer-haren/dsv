@@ -7,6 +7,11 @@ export interface DsvRecord {
   readonly fields: readonly string[];
   readonly rawFields: readonly string[];
   readonly comment: string | null;
+  /**
+   * Der Kommentar vor dem Element, wenn die Zeile mit einem beginnt; sonst fehlt
+   * das Feld. Dazu gehört ein Befund `element-after-comment`.
+   */
+  readonly leadingComment?: string;
   readonly bare: boolean;
   /**
    * Ob die Attributliste mit `;` abgeschlossen ist (dsv8.md:228-229).

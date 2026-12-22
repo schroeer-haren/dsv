@@ -21,6 +21,48 @@ describe('lexLine — Kommentare und Leerzeilen', () => {
   });
 });
 
+describe('lexLine — Element hinter einem Kommentar', () => {
+  it.each([
+    ['(* Nachmeldung *) STARTPN:11;3;;', '(* Nachmeldung *) ', 'STARTPN', ['11', '3', '']],
+    ['  (* a: b; *)STARTPN: 11;3;;', '  (* a: b; *)', 'STARTPN', ['11', '3', '']],
+    ['(* a *) (* b *) STARTPN:11;3;;', '(* a *) (* b *) ', 'STARTPN', ['11', '3', '']],
+    ['(* Ende *) DATEIENDE', '(* Ende *) ', 'DATEIENDE', []],
+  ])('liest das Element: %s', (raw, leadingComment, element, fields) => {
+    expect(lexLine(raw, 3)).toMatchObject({
+      kind: 'element',
+      element,
+      fields,
+      leadingComment,
+      raw,
+      line: 3,
+    });
+  });
+
+  it('kennt daneben den Kommentar am Zeilenende', () => {
+    const l = lexLine('(* a *) STARTPN:11;3;; (* b *)', 1);
+    if (l.kind !== 'element') throw new Error('erwartet: element');
+    expect(l.fields).toEqual(['11', '3', '']);
+    expect(l.comment).toBe(' (* b *)');
+  });
+
+  it.each([
+    '(* offen',
+    '(* STARTPN:11;3;;',
+    '(* a *) bitte beachten',
+    '(* a *) Hinweis: bitte; beachten',
+    '(* a (* b *) c *)',
+    '(*)',
+  ])('rät nicht und kennzeichnet die Zeile: %s', (raw) => {
+    expect(lexLine(raw, 1)).toEqual({ kind: 'comment', raw, line: 1, malformed: true });
+  });
+
+  it('kennzeichnet einen gewöhnlichen Kommentar nicht', () => {
+    for (const raw of ['(* x *)', '  (* x *)  ', '(* a *) (* b *)', '(* STARTPN:11;3;; *)']) {
+      expect(lexLine(raw, 1)).toEqual({ kind: 'comment', raw, line: 1 });
+    }
+  });
+});
+
 describe('lexLine — Elementzeilen', () => {
   it('trennt Elementnamen und Felder', () => {
     const l = lexLine('WETTKAMPF:1;V;', 1);
