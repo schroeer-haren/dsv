@@ -1,4 +1,4 @@
-use alloc::{format, string::ToString};
+use alloc::{borrow::ToOwned, format, string::ToString};
 
 use super::check_klasse;
 use crate::diagnostic::{DiagnosticCode, Finding, Place, Report, Severity};
@@ -76,12 +76,15 @@ fn klasse(
     check_klasse(klasse, place, element, report);
     let Wertungsklasse::Altersklasse { von, bis } = klasse else { return };
     // Ohne Zahl der Teilnehmenden ist offen, ob es eine Staffel ist.
-    let Some(starter) = wettkampf.strecke.starter else { return };
-    let staffel = starter > 1;
+    let staffel = wettkampf.strecke.starter.map(|starter| starter > 1);
     for (field, grenze) in [("mindestJgAk", von), ("maximalJgAk", bis)] {
-        let expected = match grenze {
-            Some(Altersklasse::Masters(alter)) if staffel => format!("{alter}+"),
-            Some(Altersklasse::MastersStaffel(alter)) if !staffel => alter.to_string(),
+        let expected = match (grenze, staffel) {
+            // So alt ist niemand, auch keine Staffel zusammen: Das ist ein Jahrgang.
+            (Some(Altersklasse::Masters(1000..) | Altersklasse::MastersStaffel(1000..)), _) => {
+                "0, A..E, J, 20, 100+".to_owned()
+            }
+            (Some(Altersklasse::Masters(alter)), Some(true)) => format!("{alter}+"),
+            (Some(Altersklasse::MastersStaffel(alter)), Some(false)) => alter.to_string(),
             _ => continue,
         };
         let value = grenze.as_ref().map(ToString::to_string).unwrap_or_default();

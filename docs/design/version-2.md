@@ -635,8 +635,9 @@ Tag, Uhrzeit, Zeit oder Betrag nicht lesbar, steht die Zeile in `losses`.
 und `wettkaempfe(abschnitt)`.
 
 **Regeln, die erst das Modell sieht:** Der Nachweiszeitraum endet nicht vor seinem Beginn;
-Masters stehen bei Staffeln mit Pluszeichen und einzeln ohne; ein gemischter Wettkampf nennt die
-Zahl der Teilnehmenden, und sei es 1. Alle drei sind beim Lesen eine Warnung und beim Schreiben ein
+Masters stehen bei Staffeln mit Pluszeichen und einzeln ohne, und ein Jahrgang ist keine
+Altersklasse; ein gemischter Wettkampf nennt die
+Zahl der Teilnehmenden, und sei es 1. All das ist beim Lesen eine Warnung und beim Schreiben ein
 Fehler. Vertauschte Jahrgänge ergeben einen Hinweis je Datei.
 
 ### 6.5 `Vereinsmeldeliste`

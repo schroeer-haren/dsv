@@ -93,9 +93,13 @@ fn check_format(
     reading: bool,
 ) -> Option<CellProblem> {
     let format = def.format.filter(|format| !format.matches(raw))?;
-    // Eine Meldeliste lehnte schon 1.2.0 deswegen ab. In den übrigen Listen ist die Regel neu,
-    // und echte Protokolle verstoßen dagegen.
-    let strict = !reading && listenart == Listenart::Vereinsmeldeliste;
+    // Eine Meldeliste lehnte schon 1.2.0 deswegen ab, und keine echte Ausschreibung verstößt
+    // dagegen. Echte Protokolle tun es.
+    let strict = !reading
+        && matches!(
+            listenart,
+            Listenart::Vereinsmeldeliste | Listenart::Wettkampfdefinitionsliste
+        );
     Some(CellProblem {
         code: DiagnosticCode::ImplausibleValue,
         severity: Some(if strict { Severity::Error } else { Severity::Warning }),
