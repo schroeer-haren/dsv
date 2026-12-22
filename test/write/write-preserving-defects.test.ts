@@ -209,38 +209,36 @@ describe('Durchreichen über den echten Bestand', () => {
    * wieder ausschreiben. Vor diesem Commit scheiterten 28 Dateien an einem
    * Pflichtfeld, das schon im Original leer war.
    */
-  it('schreibt jede der 137 DSV7-Dateien über den ausdrücklichen Weg aus', () => {
-    const gescheitert: string[] = [];
-    let mitMangel = 0;
+  describe('schreibt jede der 137 DSV7-Dateien über den ausdrücklichen Weg aus', () => {
+    const mitMangel = new Set<string>();
 
-    for (const name of dsv7Files) {
+    // Ein Test je Datei: Der ganze Bestand in einem einzigen Test überschritt
+    // auf langsamen Rechnern die Zeitgrenze, und ein Fehler nannte nicht sofort
+    // die Datei.
+    it.each(dsv7Files)('%s', (name) => {
       const text = read(name);
       const listenart = (parseDsv(text).document.listenart ?? '').trim().toLowerCase();
       const schema = schemas.find((s) => s.listenart.toLowerCase() === listenart);
-      expect(schema, name).toBeDefined();
+      expect(schema).toBeDefined();
 
       const parsed = parseTypedList(text, schema!);
+      const result = writeTypedListPreservingDefects(parsed.document.records, schema!, {
+        version: 7,
+      });
+      if (result.preservedDefects.length > 0) mitMangel.add(name);
+    });
 
-      try {
-        const result = writeTypedListPreservingDefects(parsed.document.records, schema!, {
-          version: 7,
-        });
-        if (result.preservedDefects.length > 0) mitMangel++;
-      } catch {
-        gescheitert.push(name);
-      }
-    }
-
-    // Das Abnahmekriterium: alle 137, keine Ausnahme. 28 Dateien bringen ein
-    // leeres Pflichtfeld mit, 2 einen tolerierten Aufzählungswert.
+    // 28 Dateien bringen ein leeres Pflichtfeld mit, 2 einen tolerierten
+    // Aufzählungswert. Steht nach den Einzeltests, weil es deren Ergebnis zählt.
     //
     // Vormals waren es 4: Die beiden Dateien mit den Wettkampfarten `A` und `N`
     // zählen nicht mehr mit, seit die Arten als `specGap` gelten. Ein
     // ausgeschriebenes Ausschwimmen ist kein Mangel der Datei, also darf es
     // auch nicht als vorbestehender Mangel durchgereicht werden — es geht den
     // Vorgabeweg (siehe den Test unten).
-    expect(gescheitert).toEqual([]);
-    expect(mitMangel).toBe(30);
+    it('und nennt bei genau 30 von ihnen einen vorbestehenden Mangel', () => {
+      expect(mitMangel.size).toBe(30);
+    });
   });
 
   /**
@@ -269,34 +267,41 @@ describe('Durchreichen über den echten Bestand', () => {
    * je einem echten Beispiel fest, damit sie nicht einseitig verschoben wird:
    * Ein `tolerated`-Wert sperrt den Vorgabeweg, ein `specGap`-Wert nicht.
    */
-  it('verweigert weiterhin 30 Dateien auf dem Vorgabeweg', () => {
+  describe('verweigert weiterhin 30 Dateien auf dem Vorgabeweg', () => {
+    const geprueft = new Set<string>();
     const gescheitert: string[] = [];
 
-    for (const name of dsv7Files) {
+    it.each(dsv7Files)('%s', (name) => {
       const text = read(name);
       const listenart = (parseDsv(text).document.listenart ?? '').trim().toLowerCase();
-      const schema = schemas.find((s) => s.listenart.toLowerCase() === listenart)!;
-      const parsed = parseTypedList(text, schema);
+      const schema = schemas.find((s) => s.listenart.toLowerCase() === listenart);
+      expect(schema).toBeDefined();
+      const parsed = parseTypedList(text, schema!);
 
       try {
-        writeTypedList(parsed.document.records, schema, { version: 7 });
-      } catch {
+        writeTypedList(parsed.document.records, schema!, { version: 7 });
+      } catch (fehler) {
+        expect(fehler).toBeInstanceOf(DsvWriteError);
         gescheitert.push(name);
       }
-    }
+      geprueft.add(name);
+    });
 
-    expect(gescheitert).toHaveLength(30);
+    it('und zwar genau die mit einem vorbestehenden Mangel', () => {
+      expect(geprueft.size).toBe(137);
+      expect(gescheitert).toHaveLength(30);
 
-    // `tolerated` sperrt weiterhin: Diese beiden Dateien schreiben einen von
-    // der Wertetabelle geführten Wert in abweichender Schreibweise.
-    expect(gescheitert).toContain('gh-dsvparser-definition.dsv7');
-    expect(gescheitert).toContain('gh-dsvparser-ergebnis.dsv7');
+      // `tolerated` sperrt weiterhin: Diese beiden Dateien schreiben einen von
+      // der Wertetabelle geführten Wert in abweichender Schreibweise.
+      expect(gescheitert).toContain('gh-dsvparser-definition.dsv7');
+      expect(gescheitert).toContain('gh-dsvparser-ergebnis.dsv7');
 
-    // `specGap` sperrt nicht: Genau diese beiden Dateien tragen die
-    // Wettkampfarten `A` bzw. `N` und gingen vor der Umstufung ebenfalls hier
-    // durchs Raster. Sie müssen den Vorgabeweg jetzt bestehen — sonst wäre die
-    // Umstufung wirkungslos.
-    expect(gescheitert).not.toContain('2026-06-28-Gera-SVHaren-Me.dsv7');
-    expect(gescheitert).not.toContain('dsvportal-13062024-Wk.dsv7');
+      // `specGap` sperrt nicht: Genau diese beiden Dateien tragen die
+      // Wettkampfarten `A` bzw. `N` und gingen vor der Umstufung ebenfalls hier
+      // durchs Raster. Sie müssen den Vorgabeweg jetzt bestehen — sonst wäre die
+      // Umstufung wirkungslos.
+      expect(gescheitert).not.toContain('2026-06-28-Gera-SVHaren-Me.dsv7');
+      expect(gescheitert).not.toContain('dsvportal-13062024-Wk.dsv7');
+    });
   });
 });
