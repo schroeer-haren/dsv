@@ -57,6 +57,12 @@ pub(crate) fn unpack(data: &[u8], limit: usize) -> Result<Unpacked, ReadError> {
 
     let end = find_end(data).ok_or_else(damaged)?;
     let (entries, directory) = read_directory(data, end).map_err(problem)?;
+    // Diese Werte sagen: Der richtige steht in den Zusatzfeldern von ZIP64.
+    let is_zip64 =
+        |entry: &Entry<'_>| [entry.size, entry.packed_size, entry.local].contains(&u32::MAX);
+    if entries.iter().any(is_zip64) {
+        return Err(problem(ArchiveProblem::Unsupported));
+    }
     let total = entries.iter().fold(0_u64, |sum, entry| sum.saturating_add(entry.size.into()));
     if usize::try_from(total).map_or(true, |total| total > limit) {
         return Err(ReadError::TooLarge { limit });
@@ -74,8 +80,7 @@ pub(crate) fn unpack(data: &[u8], limit: usize) -> Result<Unpacked, ReadError> {
     if entry.flags & FLAG_ENCRYPTED != 0 {
         return Err(problem(ArchiveProblem::Unsupported));
     }
-    let name = core::str::from_utf8(entry.name)
-        .ok()
+    let name = decode_name(entry)
         .filter(|name| is_plain_name(name))
         .ok_or_else(|| problem(ArchiveProblem::InvalidName))?;
 
@@ -91,7 +96,7 @@ pub(crate) fn unpack(data: &[u8], limit: usize) -> Result<Unpacked, ReadError> {
     if content.len() != size || crc32(&content) != entry.checksum {
         return Err(damaged());
     }
-    Ok(Unpacked { name: name.to_owned(), content })
+    Ok(Unpacked { name, content })
 }
 
 /// Packt eine DSV8-Datei.
@@ -161,6 +166,26 @@ fn read16(data: &[u8], offset: usize) -> Option<u16> {
 fn read32(data: &[u8], offset: usize) -> Option<u32> {
     let bytes = data.get(offset..)?.first_chunk()?;
     Some(u32::from_le_bytes(*bytes))
+}
+
+/// Die obere Hälfte des Zeichensatzes CP437, in dem ZIP-Namen ohne Kennzeichen stehen.
+const CP437: &str = "ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀\
+                     αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■\u{a0}";
+
+/// Der Name einer Datei im Archiv. Viele Programme schreiben Umlaute in UTF-8, ohne es zu
+/// kennzeichnen, ältere in CP437.
+fn decode_name(entry: &Entry<'_>) -> Option<String> {
+    if let Ok(name) = core::str::from_utf8(entry.name) {
+        return Some(name.to_owned());
+    }
+    if entry.flags & FLAG_UTF8 != 0 {
+        return None;
+    }
+    let decode = |&byte: &u8| match byte.checked_sub(128) {
+        None => Some(char::from(byte)),
+        Some(high) => CP437.chars().nth(high.into()),
+    };
+    entry.name.iter().map(decode).collect()
 }
 
 /// Ein bloßer Dateiname: kein Pfad, keine Steuerzeichen, nicht `.` oder `..`.
@@ -290,6 +315,7 @@ mod tests {
     use std::vec;
 
     use super::*;
+    use crate::diagnostic::Language;
 
     const TEXT: &str = "FORMAT:Vereinsmeldeliste;8;\r\nDATEIENDE\r\n";
     const NAME: &str = "2027-01-10-Haren-SVHaren-Me.DSV8";
@@ -375,7 +401,7 @@ mod tests {
         assert_eq!(reason(&archive), ArchiveProblem::Damaged);
 
         // Auch die Beigaben von macOS zählen mit.
-        let archive = stored(&[file(NAME, TEXT), ("__MACOSX/x".as_bytes(), b"", u32::MAX)]);
+        let archive = stored(&[file(NAME, TEXT), ("__MACOSX/x".as_bytes(), b"", u32::MAX - 1)]);
         assert_eq!(unpack(&archive, LIMIT), Err(ReadError::TooLarge { limit: LIMIT }));
     }
 
@@ -394,8 +420,28 @@ mod tests {
                 "{name:?}"
             );
         }
-        let latin1: (&[u8], &[u8], u32) = (b"M\xfcnchen.DSV8", b"", 0);
-        assert_eq!(reason(&stored(&[latin1])), ArchiveProblem::InvalidName);
+    }
+
+    #[test]
+    fn liest_umlaute_ohne_kennzeichen() {
+        assert_eq!(CP437.chars().count(), 128);
+        for name in [&b"M\x81nchen.DSV8"[..], "München.DSV8".as_bytes()] {
+            let content = (name, TEXT.as_bytes(), u32::try_from(TEXT.len()).unwrap());
+            assert_eq!(unpack(&stored(&[content]), LIMIT).unwrap().name, "München.DSV8");
+        }
+        // Als UTF-8 gekennzeichnet, aber keins.
+        let mut archive = stored(&[(b"M\x81nchen.DSV8", b"", 0)]);
+        let directory = archive.len() - END_OF_DIRECTORY_SIZE - CENTRAL_HEADER_SIZE - 12;
+        archive[directory + 9] = 8;
+        assert_eq!(reason(&archive), ArchiveProblem::InvalidName);
+    }
+
+    #[test]
+    fn nennt_zip64_beim_namen() {
+        let archive = stored(&[(NAME.as_bytes(), TEXT.as_bytes(), u32::MAX)]);
+        assert_eq!(reason(&archive), ArchiveProblem::Unsupported);
+        let error = ReadError::InvalidArchive { reason: ArchiveProblem::Unsupported };
+        assert!(error.message(Language::De).contains("ZIP64"));
     }
 
     #[test]

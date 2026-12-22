@@ -11,9 +11,9 @@ use dsv::vereinsmeldeliste::{
 };
 use dsv::{
     Altersklasse, Ausuebung, Bahnlaenge, DiagnosticCode, Erzeuger, Geschlecht, Kampfrichtergruppe,
-    Kampfrichterposition, Kontakt, Language, Reading, Severity, Startklasse, StartklasseBrust,
-    StartklasseLagen, Strecke, Technik, Veranstaltung, Vereinsmeldeliste, Version, Wertungsklasse,
-    Wettkampfart, Zeitmessung,
+    Kampfrichterposition, Kennzahl, Kontakt, Language, Reading, Severity, Startklasse,
+    StartklasseBrust, StartklasseLagen, Strecke, Technik, Veranstaltung, Vereinsmeldeliste,
+    Version, Wertungsklasse, Wettkampfart, Zeitmessung,
 };
 
 const MELDUNG: &str = include_str!("../../../test/fixtures/synth/vereinsmeldung.dsv8");
@@ -47,7 +47,7 @@ fn meldung() -> Vereinsmeldeliste {
             Bahnlaenge::Meter25,
             Zeitmessung::Handzeit,
         ),
-        Verein::new("SV Musterstadt", "GER").kennzahl(123).landesverband(9),
+        Verein::new("SV Musterstadt", "GER").kennzahl("0123".parse().unwrap()).landesverband(9),
         Kontakt::new("Meier, Anna", "anna@example.org"),
     );
     let tag = "2027-01-10".parse().unwrap();
@@ -106,11 +106,12 @@ fn echte_meldelisten_in_beiden_versionen() {
         let name = path.display();
         let gelesen = read(&std::fs::read_to_string(&path).unwrap());
         assert!(gelesen.is_complete(), "{name}");
-        assert!(
-            gelesen.diagnostics.iter().all(|d| d.severity == Severity::Info),
-            "{name}: {:?}",
-            gelesen.diagnostics
-        );
+        for befund in gelesen.diagnostics.iter().filter(|d| d.severity != Severity::Info) {
+            // In drei Dateien haben verschiedene Personen dieselbe DSV-ID.
+            let doppelt = befund.code == DiagnosticCode::DuplicateEntry
+                && befund.field.as_deref() == Some("dsvId");
+            assert!(doppelt && befund.severity == Severity::Warning, "{name}: {befund:?}");
+        }
         for version in [Version::Dsv7, Version::Dsv8] {
             let datei = dsv::write(&gelesen.liste, version).unwrap();
             let mut wieder = read(datei.text());
@@ -279,7 +280,7 @@ fn verein_passt_zu_seiner_nation() {
         expect(
             |l| {
                 l.verein.nation = nation.to_owned();
-                l.verein.kennzahl = nummer;
+                l.verein.kennzahl = nummer.and_then(Kennzahl::new);
                 l.verein.landesverband = Some(landesverband);
             },
             expected,
@@ -369,7 +370,107 @@ fn besetzung_einer_staffel() {
     let invalid = DiagnosticCode::InvalidValue;
     expect(|l| besetzung(l, [0, 5]), &[(invalid, &path(0)), (invalid, &path(1))]);
     // Verweise und doppelte Einträge prüfen die Zeilenregeln.
-    expect(|l| besetzung(l, [1, 1]), &[(DiagnosticCode::DuplicateEntry, "staffeln[0].id")]);
+    expect(
+        |l| besetzung(l, [1, 1]),
+        &[(DiagnosticCode::DuplicateEntry, "staffeln[0].starts[0].besetzung[1].position")],
+    );
+}
+
+/// Der Pfad führt zu der Angabe, die zu ändern ist, nicht nur zur Person oder Staffel.
+#[test]
+fn doppelte_eintraege_nennen_ihre_stelle() {
+    let duplicate = DiagnosticCode::DuplicateEntry;
+    expect(
+        |l| l.personen[0].starts.push(Start::new(1)),
+        &[(duplicate, "personen[0].starts[1].wettkampf")],
+    );
+    expect(
+        |l| l.staffeln[0].starts.push(Staffelstart::new(2)),
+        &[(duplicate, "staffeln[0].starts[1].wettkampf")],
+    );
+    expect(
+        |l| l.staffeln[0].starts[0].besetzung[2].person = 1,
+        &[(duplicate, "staffeln[0].starts[0].besetzung[2].person")],
+    );
+}
+
+/// Eindeutig, aber vermutlich ein Versehen.
+#[test]
+fn verdaechtiges_ist_eine_warnung() {
+    let warnings = |change: &dyn Fn(&mut Vereinsmeldeliste)| -> Vec<(DiagnosticCode, String)> {
+        let mut liste = meldung();
+        change(&mut liste);
+        let datei = dsv::write(&liste, Version::Dsv8).unwrap();
+        let found = datei.diagnostics().iter();
+        found.map(|d| (d.code, d.path.clone().unwrap_or_default())).collect()
+    };
+    let mismatch = (DiagnosticCode::StartTypeMismatch, "personen[0].starts[0].wettkampf".into());
+    assert_eq!(warnings(&|l| l.personen[0].geschlecht = Geschlecht::Maennlich), [mismatch]);
+    for fits in [Geschlecht::Weiblich, Geschlecht::Divers] {
+        assert_eq!(warnings(&|l| l.personen[0].geschlecht = fits.clone()), []);
+    }
+    let gemischt = |l: &mut Vereinsmeldeliste| {
+        l.wettkaempfe[0].geschlecht = Geschlecht::Gemischt;
+        l.wettkaempfe[0].strecke.starter = Some(1);
+        l.personen[0].geschlecht = Geschlecht::Maennlich;
+    };
+    assert_eq!(warnings(&gemischt), []);
+
+    let duplicate = DiagnosticCode::DuplicateEntry;
+    assert_eq!(
+        warnings(&|l| l.personen[2].dsv_id = Some(123_456)),
+        [(duplicate, "personen[2].dsvId".into())]
+    );
+    let zweite = |mannschaft| {
+        move |l: &mut Vereinsmeldeliste| {
+            let klasse = Wertungsklasse::jahrgang(2012, 2013);
+            l.staffeln.push(Staffel::new(2, mannschaft, klasse).start(Staffelstart::new(2)));
+        }
+    };
+    assert_eq!(warnings(&zweite(1)), [(duplicate, "staffeln[1].mannschaft".into())]);
+    assert_eq!(warnings(&zweite(2)), []);
+}
+
+#[test]
+fn namen_ohne_lateinische_zeichen() {
+    let mut liste = meldung();
+    liste.veranstaltung.ort = "東京".to_owned();
+    liste.verein.name = "水泳".to_owned();
+    let datei = dsv::write(&liste, Version::Dsv8).unwrap();
+    assert_eq!(datei.name(), "2027-01-10-Ort-0123-Me.DSV8");
+    let found: Vec<_> = datei
+        .diagnostics()
+        .iter()
+        .map(|d| (d.code, d.path.as_deref().unwrap(), d.value.as_deref().unwrap()))
+        .collect();
+    let code = DiagnosticCode::ReplacedInFileName;
+    assert_eq!(found, [(code, "veranstaltung.ort", "東京"), (code, "verein.name", "水泳")]);
+    let text = datei.diagnostics()[1].message(Language::De);
+    assert!(text.contains("Aus „水泳“ lässt sich kein Dateiname bilden; dort steht „0123“."));
+}
+
+/// Zu viele Personen in einer Staffel verschwinden nicht, `write` lehnt sie ab.
+#[test]
+fn besetzung_schneidet_nicht_ab() {
+    let start = Staffelstart::new(2).besetzung(1..=300);
+    assert_eq!(start.besetzung.len(), 300);
+    let mut liste = meldung();
+    liste.staffeln[0].starts = vec![start];
+    assert!(dsv::write(&liste, Version::Dsv8).is_err());
+}
+
+/// `SPR` ist die Gruppe der Sprecher; beim Einsatzwunsch heißt es `SP`.
+#[test]
+fn spr_als_einsatzwunsch() {
+    let gelesen = read(&MELDUNG.replace("KARIABSCHNITT:4;2;SP;", "KARIABSCHNITT:4;2;SPR;"));
+    assert!(gelesen.is_complete());
+    let befund = gelesen.diagnostics.iter().find(|d| d.value.as_deref() == Some("SPR")).unwrap();
+    assert_eq!(
+        (befund.code, befund.severity, befund.expected.as_deref()),
+        (DiagnosticCode::UnknownCode, Severity::Warning, Some("SP"))
+    );
+    let datei = dsv::write(&gelesen.liste, gelesen.version).unwrap();
+    assert!(datei.text().contains("KARIABSCHNITT:4;2;SP;"));
 }
 
 /// SB10 gibt es nicht. Gelesen wird es, weil echte Dateien es enthalten.

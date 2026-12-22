@@ -2,6 +2,7 @@
 
 mod betrag;
 mod datum;
+mod kennzahl;
 mod klasse;
 mod uhrzeit;
 mod zeit;
@@ -10,6 +11,7 @@ use core::fmt;
 
 pub use betrag::Betrag;
 pub use datum::Datum;
+pub use kennzahl::Kennzahl;
 pub use klasse::{Altersklasse, Wertungsklasse};
 pub use uhrzeit::Uhrzeit;
 pub use zeit::Zeit;

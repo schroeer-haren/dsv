@@ -28,7 +28,7 @@ use crate::schema::ergebnisliste::{
     StaffelergebnisRow, StaffelpersonRow, StergebnisRow, StzwischenzeitRow, VeranstalterRow,
     VeranstaltungRow, VereinRow, WertungRow, WettkampfRow,
 };
-use crate::value::{Wertungsklasse, Zeit};
+use crate::value::{Kennzahl, Wertungsklasse, Zeit};
 
 /// Alle Zeilen, nach Element getrennt. Zeiten und Besetzung verweisen auf ein Ergebnis,
 /// Wertungen auf einen Wettkampf; die Datei darf sie davor nennen.
@@ -139,7 +139,7 @@ struct PersonKey<'a> {
     jahrgang: Option<u16>,
     altersklasse: Option<u16>,
     verein: &'a str,
-    kennzahl: Option<u16>,
+    kennzahl: Option<Kennzahl>,
     nationen: [Option<&'a str>; 3],
 }
 
@@ -151,7 +151,7 @@ impl<'a> PersonData<'a> {
         })
     }
 
-    fn key(&self, id: u32, verein: &'a str, kennzahl: Option<u16>) -> PersonKey<'a> {
+    fn key(&self, id: u32, verein: &'a str, kennzahl: Option<Kennzahl>) -> PersonKey<'a> {
         let mut nationen = self.nationen();
         PersonKey {
             id,
@@ -339,7 +339,7 @@ impl<K: Ord> Targets<K> {
 struct Lines {
     wettkaempfe: Targets<WettkampfKey>,
     wertungen: Targets<u32>,
-    vereine: Targets<u16>,
+    vereine: Targets<Kennzahl>,
     personen: Targets<u32>,
     staffeln: Targets<u32>,
 }

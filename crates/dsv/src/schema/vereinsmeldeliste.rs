@@ -11,10 +11,10 @@ use super::codes::{
 };
 pub(crate) use super::common::{AbschnittRow, ErzeugerRow, VeranstaltungRow};
 use super::{
-    Allowed, Cell, ElementDef, FieldDef, FieldType, JaNein, JgAk, Kennzahl, ListDef, Listenart,
-    Occurrence, ReadCells, Row, Text, WriteCells,
+    Allowed, Cell, ElementDef, FieldDef, FieldType, JaNein, JgAk, ListDef, Listenart, Occurrence,
+    ReadCells, Row, Text, WriteCells,
 };
-use crate::value::Zeit;
+use crate::value::{Kennzahl, Zeit};
 
 elements! {
     /// Ein Wettkampf, zu dem gemeldet wird; anders als sonst ohne Zuordnung zur Bestenliste.
@@ -102,7 +102,7 @@ elements! {
             Reservezeitnehmer, Schwimmrichter, Wenderichterobmann, Wenderichter, Auswerter,
             Sprecher, Protokollfuehrer, Startordner, AssistenzSchiedsrichter,
             Sicherheitsbeauftragter, Streckenaufsicht, Versorgungsstelle
-        ];
+        ], alias("SPR", "SP");
     }
     /// Eine Trainerin oder ein Trainer.
     "TRAINER" as TrainerRow, spec "S. 21" {
