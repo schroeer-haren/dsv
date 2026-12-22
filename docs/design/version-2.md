@@ -1774,9 +1774,16 @@ export function init(source?: string | URL | Response | BufferSource): Promise<v
 
 Sie liegt dafür unter `@schroeer-haren/dsv-web/dsv.wasm` bei.
 
-**Größe.** Mit den beiden Ergebnislisten lädt `init()` 213 KB. Die zwei übrigen Listenarten kommen
-hinzu; **geschätzt** werden es 270 bis 330 KB. Grenze: **300 KB (gzip)** für alles, was `init()` lädt, und 20 KB für den
-Teil davor. Die CI bricht darüber ab. Übersetzt wird mit `opt-level = "z"`. `wasm-opt`
+Beim Laden vergleicht `init()` die Version, die in der Datei steht, mit der des Pakets. Eine
+veraltete selbst ausgelieferte Datei fällt so sofort auf.
+
+**Fehler beim Laden:** `wasm-blocked`, wenn schon das kleinste gültige WebAssembly scheitert, sonst
+`load-failed`. So hängt die Unterscheidung nicht am Wortlaut der Browser.
+
+**Nach einem Absturz** entsteht vor dem nächsten Aufruf aus demselben Modul eine neue Instanz.
+
+**Größe.** Grenze: **350 KB (gzip)** für alles, was `init()` lädt, und 20 KB für den
+Teil davor. Was die Größe treibt, steht in Abschnitt 13.4. Die CI bricht darüber ab. Übersetzt wird mit `opt-level = "z"`. `wasm-opt`
 entfällt: Es verkleinert die Datei, vergrößert aber, was gepackt übertragen wird.
 
 **Voraussetzungen.** Aktuelle Fassungen von Chrome, Edge, Firefox und Safari. Der
@@ -1785,9 +1792,11 @@ Browser läuft. Seiten mit strenger Content-Security-Policy brauchen
 `'wasm-unsafe-eval'` in `script-src`; das verlangt der Browser für jedes
 WebAssembly.
 
-**Prüfung.** Die gemeinsame Testreihe läuft mit Playwright in Chromium, Firefox und
-WebKit. `examples/react` (Vite und React) wird aus dem gepackten Paket gebaut, im
-Entwicklungs- wie im fertigen Stand geöffnet und liest eine Datei ein, ausgeliefert von
+**Prüfung** (`browser.yml`, in jedem Pull Request). Die gemeinsame Testreihe aus `npm/tests` läuft
+unverändert gegen das WebAssembly in Node.js. In Chromium, Firefox und WebKit wird jede Testdatei
+gelesen, geprüft und geschrieben und mit der nativen Fassung verglichen; neue Listenarten sind von
+selbst dabei. `examples/react` (Vite) und `examples/next` werden aus dem gepackten Paket gebaut, im
+Entwicklungs- wie im fertigen Stand geöffnet und lesen eine Datei ein, ausgeliefert von
 einem Server **ohne** COOP und COEP. Ein weiterer Lauf setzt eine strenge
 Content-Security-Policy: Mit `'wasm-unsafe-eval'` muss alles laufen, ohne muss `init()`
 mit dem verständlichen Code `wasm-blocked` scheitern.

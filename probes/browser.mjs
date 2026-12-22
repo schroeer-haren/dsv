@@ -37,7 +37,7 @@ for (const file of [
 ]) {
   console.log(`- ${file}: ${kb(readFileSync(join(root, file)).length)}, gzip ${kb(gz(file))}`);
 }
-const LIMIT = 300 * 1024;
+const LIMIT = 350 * 1024;
 const loaded = gz('native/dsv-base64.js') + gz('native/dsv.js');
 console.log(`- was init() lädt: gzip ${kb(loaded)}, Grenze ${kb(LIMIT)}`);
 

@@ -14,3 +14,4 @@ npm/*/native/*.js
 npm/*/native/generated.d.ts
 .next/
 probes/next/dsv.tgz
+examples/next/next-env.d.ts
