@@ -101,6 +101,7 @@ export interface VereinsergebnisWertung {
   readonly id: number;
   readonly wertungsklasseTyp: string;
   readonly mindestJgAk: string;
+  /** Ohne Angabe in der Datei der Wert von `mindestJgAk`; `0` heisst „und jünger“. */
   readonly maximalJgAk: string;
   readonly geschlecht: string;
   readonly name: string;
@@ -251,6 +252,7 @@ export interface VereinsergebnisStaffel {
   readonly nummerDerMannschaft: string;
   readonly wertungsklasseTyp: string;
   readonly mindestJgAk: string;
+  /** Ohne Angabe in der Datei der Wert von `mindestJgAk`; `0` heisst „und jünger“. */
   readonly maximalJgAk: string;
   /** Dieselben Objekte, die auch unter ihrem Wettkampf hängen. */
   readonly starts: readonly VereinsergebnisStaffelStart[];
@@ -342,6 +344,15 @@ function value(record: TypedRecord, name: string): string {
   // Spezifikation, sofern das Feld einen führt — siehe `createDefaultLookup`.
   const raw = record.values[name]?.trim() ?? '';
   return raw === '' ? unterlassungswert(record.element, name) : raw;
+}
+
+/**
+ * Die obere Grenze einer Wertungsklasse. Ihr Unterlassungswert ist der Wert von
+ * `mindestJgAk` (dsv8.md:1214) und steht deshalb nicht im Schema. Wer das leere
+ * Feld als „offen“ läse, zählte Jahrgänge mit, die nicht gemeint sind.
+ */
+function maximalJgAk(record: TypedRecord): string {
+  return value(record, 'maximalJgAk') || value(record, 'mindestJgAk');
 }
 
 /**
@@ -703,7 +714,7 @@ export function projectVereinsergebnisliste(
       id,
       wertungsklasseTyp: value(record, 'wertungsklasseTyp'),
       mindestJgAk: value(record, 'mindestJgAk'),
-      maximalJgAk: value(record, 'maximalJgAk'),
+      maximalJgAk: maximalJgAk(record),
       geschlecht: value(record, 'geschlecht'),
       name: value(record, 'wertungsname'),
       line: record.line,
@@ -962,7 +973,7 @@ export function projectVereinsergebnisliste(
       nummerDerMannschaft: value(record, 'nummerDerMannschaft'),
       wertungsklasseTyp: value(record, 'wertungsklasseTyp'),
       mindestJgAk: value(record, 'mindestJgAk'),
-      maximalJgAk: value(record, 'maximalJgAk'),
+      maximalJgAk: maximalJgAk(record),
       starts,
       besetzungen,
       line: record.line,

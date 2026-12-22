@@ -1,4 +1,5 @@
 import type { Diagnostic, DiagnosticCode } from '../diagnostics/types.js';
+import { checkCells } from './check-cells.js';
 import { DsvWriteError } from './write-error.js';
 import type { TypedRecord } from '../parse/parse-typed-list.js';
 import { parseTypedList } from '../parse/parse-typed-list.js';
@@ -87,9 +88,11 @@ export interface WriteResult {
  * und bleibt auf beiden Wegen verwehrt. Die Unterscheidung ist am Befund
  * ablesbar und muss nicht geraten werden.
  *
- * Die drei Graph-Codes sind hier ohnehin unerreichbar: Sie entstehen erst in
- * den Projektionen unter `src/document`, nicht in `parseTypedList`. `'never'`
- * ist für sie die sichere Vorbelegung.
+ * Die Codes für Bezüge zwischen Elementen (`dangling-reference`,
+ * `ambiguous-reference`, `duplicate-entry`, `start-type-mismatch`,
+ * `incomplete-relay`) entstehen nicht in `parseTypedList` und kommen in dieser
+ * Tabelle deshalb nie zum Zug; `'never'` ist für sie die sichere Vorbelegung.
+ * Über sie entscheidet die `RecordCheck` der Listenart, siehe `write`.
  *
  * Seit dem Durchreichen vorbestehender Mängel hat die Tabelle drei Stufen statt
  * zwei. Die dritte, `'preexisting-defect'`, ist die Antwort auf einen Fall, den
@@ -151,6 +154,7 @@ const WARNUNG_IN_EIGENER_AUSGABE_ERLAUBT: Record<DiagnosticCode, Schreiberlaubni
   'unterminated-field-list': 'never',
   'unexpected-field-count': 'never',
   'unknown-element': 'never',
+  'unknown-field': 'never',
   'missing-required-field': 'preexisting-defect',
   'invalid-value': 'always',
   'invalid-enum-value': 'preexisting-defect-when-tolerated',
@@ -162,8 +166,20 @@ const WARNUNG_IN_EIGENER_AUSGABE_ERLAUBT: Record<DiagnosticCode, Schreiberlaubni
   'dangling-reference': 'never',
   'ambiguous-reference': 'never',
   'incomplete-relay': 'never',
+  'duplicate-entry': 'never',
+  'start-type-mismatch': 'never',
   'empty-input': 'never',
 };
+
+/**
+ * Eine zusätzliche Prüfung der Listenart über die einzelnen Zeilen hinaus, etwa
+ * auf Verweise ohne Ziel.
+ *
+ * Jeder ihrer Befunde sperrt den Vorgabeweg. Der Weg über `…PreservingDefects`
+ * reicht sie alle durch und meldet sie: Eine Datei mit einem Verweis ins Leere
+ * bleibt zerlegbar, und eine eingelesene kann ihn mitbringen.
+ */
+type RecordCheck = (records: readonly TypedRecord[]) => readonly Diagnostic[];
 
 /**
  * Ob ein Befund der Rücklese die Ausgabe verhindert.
@@ -220,7 +236,10 @@ function resolveVersion(
   return isSupportedVersion(declared) ? declared : null;
 }
 
-/** Erzeugt den kanonischen Text, ohne zu prüfen. */
+/**
+ * Erzeugt den kanonischen Text, ohne zu prüfen. Vorausgesetzt ist, dass
+ * `checkCells` die Werte bereits angenommen hat.
+ */
 function serialize(
   records: readonly TypedRecord[],
   schema: ListSchema,
@@ -268,8 +287,12 @@ function serialize(
  * Kommentare, Leerzeilen und Abweichungen der Quelle gehen dabei verloren — wer
  * Byte-Identität braucht, nimmt `writeDsv` auf dem schema-freien Dokument.
  *
- * Geprüft wird streng, und zwar am erzeugten Text statt an den Records: Ein
- * Wert, den der eigene Leser nicht wieder als gültig annimmt, darf die
+ * Vor dem Zusammensetzen prüft `checkCells` jeden einzelnen Wert auf Zeichen,
+ * die den Aufbau der Datei verändern, und weist unbekannte Feldnamen zurück —
+ * am fertigen Text wäre beides nicht mehr zu erkennen.
+ *
+ * Geprüft wird im Übrigen streng, und zwar am erzeugten Text statt an den
+ * Records: Ein Wert, den der eigene Leser nicht wieder als gültig annimmt, darf die
  * Bibliothek nicht ausliefern. Diese Reihenfolge prüft beides in einem Durchgang
  * — den Inhalt der Records und die Serialisierung selbst — und kann nicht von
  * der Leseseite abweichen, weil sie dieselbe Prüfung benutzt.
@@ -299,8 +322,9 @@ export function writeTypedList(
   records: readonly TypedRecord[],
   schema: ListSchema,
   options: WriteOptions = {},
+  checkRecords?: RecordCheck,
 ): string {
-  return write(records, schema, options, false).text;
+  return write(records, schema, options, false, checkRecords).text;
 }
 
 /**
@@ -319,8 +343,9 @@ export function writeTypedList(
  * nicht `strict: false` — wer diesen Weg wählt, erklärt, dass er eine Datei mit
  * einem Mangel ausliefern will.
  *
- * Durchgereicht wird nur, was die Datei mitbringt und lesbar lässt: heute allein
- * `missing-required-field`. Ein unzulässiger Aufzählungswert, eine falsche
+ * Durchgereicht wird nur, was die Datei mitbringt und lesbar lässt:
+ * `missing-required-field`, ein tolerierter Aufzählungswert, ein Steuerzeichen
+ * ohne Einfluss auf den Aufbau und die Befunde der `RecordCheck`. Ein unzulässiger Aufzählungswert, eine falsche
  * Feldzahl oder eine kaputte Elementreihenfolge bleiben verwehrt — dort erzeugte
  * der Aufrufer eine Datei, die niemand mehr auswerten kann. Die Zuordnung steht
  * in `WARNUNG_IN_EIGENER_AUSGABE_ERLAUBT`.
@@ -336,8 +361,9 @@ export function writeTypedListPreservingDefects(
   records: readonly TypedRecord[],
   schema: ListSchema,
   options: WriteOptions = {},
+  checkRecords?: RecordCheck,
 ): WriteResult {
-  return write(records, schema, options, true);
+  return write(records, schema, options, true, checkRecords);
 }
 
 function write(
@@ -345,6 +371,7 @@ function write(
   schema: ListSchema,
   options: WriteOptions,
   preserve: boolean,
+  checkRecords: RecordCheck = () => [],
 ): WriteResult {
   const version = resolveVersion(records, options);
 
@@ -358,6 +385,11 @@ function write(
       },
     ]);
   }
+
+  const cells = checkCells(records, schema);
+  const cellDefects = cells.filter((c) => preserve && !c.structural).map((c) => c.diagnostic);
+  const cellErrors = cells.filter((c) => !preserve || c.structural).map((c) => c.diagnostic);
+  if (cellErrors.length > 0) throw new DsvWriteError(cellErrors);
 
   const { text, unknown } = serialize(records, schema, version, options.eol ?? '\r\n');
 
@@ -376,10 +408,13 @@ function write(
   const check = parseTypedList(text, schema);
   const problems = check.diagnostics.filter(istSchreibfehler);
 
-  const preservedDefects = preserve ? problems.filter(istVorbestehenderMangel) : [];
-  const blocking = problems.filter((d) => !preservedDefects.includes(d));
+  // An den zurückgelesenen Records, damit die Zeilen zur Ausgabe passen.
+  const recordProblems = checkRecords(check.document.records);
+
+  const passed = preserve ? [...problems.filter(istVorbestehenderMangel), ...recordProblems] : [];
+  const blocking = [...problems, ...recordProblems].filter((d) => !passed.includes(d));
 
   if (blocking.length > 0) throw new DsvWriteError(blocking);
 
-  return { text, preservedDefects };
+  return { text, preservedDefects: [...cellDefects, ...passed] };
 }

@@ -6,7 +6,7 @@ import { defineConfig } from 'tsdown';
 // (egoist/tsup#1405). Ausgabe wie bisher: dist/index.js (ESM), index.cjs,
 // index.d.ts und index.d.cts, jeweils mit Sourcemap.
 export default defineConfig({
-  entry: ['src/index.ts'],
+  entry: { index: 'src/index.ts', zip: 'src/zip/index.ts' },
   format: ['esm', 'cjs'],
   dts: true,
   clean: true,
@@ -14,6 +14,8 @@ export default defineConfig({
   treeshake: true,
   target: 'es2022',
   platform: 'neutral',
+  // Nur `src/zip` braucht ein Node-Modul; `neutral` kennt keine.
+  deps: { neverBundle: ['node:zlib'] },
   // `.js` für ESM wie bisher (package.json hat "type": "module"), nicht `.mjs`.
   fixedExtension: false,
 });

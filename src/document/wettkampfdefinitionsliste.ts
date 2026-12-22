@@ -38,6 +38,92 @@ export interface DefinitionVeranstaltung {
   readonly zeitmessung: string;
 }
 
+/** Die Schwimmhalle, in der die Veranstaltung stattfindet. */
+export interface DefinitionVeranstaltungsort {
+  readonly nameSchwimmhalle: string;
+  readonly strasse: string;
+  readonly plz: string;
+  readonly ort: string;
+  readonly land: string;
+  readonly telefon: string;
+  readonly fax: string;
+  readonly email: string;
+  readonly line: number;
+}
+
+/** Der durchführende Verein samt Ansprechperson. */
+export interface DefinitionAusrichter {
+  readonly nameDesAusrichters: string;
+  /** Name der Ansprechperson. */
+  readonly name: string;
+  readonly strasse: string;
+  readonly plz: string;
+  readonly ort: string;
+  readonly land: string;
+  readonly telefon: string;
+  readonly fax: string;
+  readonly email: string;
+  readonly line: number;
+}
+
+/** Wohin die Meldungen gehen. */
+export interface DefinitionMeldeadresse {
+  readonly name: string;
+  readonly strasse: string;
+  readonly plz: string;
+  readonly ort: string;
+  readonly land: string;
+  readonly telefon: string;
+  readonly fax: string;
+  readonly email: string;
+  readonly line: number;
+}
+
+/** Das Ende der Meldefrist. */
+export interface DefinitionMeldeschluss {
+  readonly datum: Datum | null;
+  /** Minuten seit Mitternacht, `null` ohne oder bei ungültiger Angabe. */
+  readonly uhrzeit: number | null;
+  readonly line: number;
+}
+
+/** Das Konto für die Meldegelder. */
+export interface DefinitionBankverbindung {
+  readonly nameDerBank: string;
+  readonly iban: string;
+  readonly bic: string;
+  /** Erst ab DSV8; in einer DSV7-Datei leer. */
+  readonly kontoinhaber: string;
+  readonly line: number;
+}
+
+/** Der Zeitraum, in dem Pflichtzeiten erzielt sein müssen. */
+export interface DefinitionNachweis {
+  readonly von: Datum | null;
+  /** `null` ohne oder bei ungültiger Angabe. */
+  readonly bis: Datum | null;
+  /** `25`, `50`, `FW` oder `AL` für alle Bahnlängen. */
+  readonly bahnlaenge: string;
+  readonly line: number;
+}
+
+/**
+ * Ein Meldegeldposten.
+ *
+ * `Meldegeldpauschale` gilt in DSV7 je Meldung, ab DSV8 je Verein — wer Beträge
+ * zusammenzählt, braucht die Formatversion der Datei.
+ */
+export interface DefinitionMeldegeld {
+  readonly typ: string;
+  /** Der Betrag, wie er in der Datei steht, etwa `10,00`. */
+  readonly betrag: string;
+  /** Der Betrag in Cent, `null` bei ungültiger Angabe. */
+  readonly betragInCent: number | null;
+  /** Nur beim Typ `Wkmeldegeld` vorgesehen, sonst `null`. */
+  readonly wettkampfnr: number | null;
+  readonly line: number;
+}
+
 /** Ein Veranstaltungsabschnitt samt der Wettkämpfe, die in ihm stattfinden. */
 export interface DefinitionAbschnitt {
   readonly nummer: number;
@@ -61,6 +147,7 @@ export interface DefinitionWertung {
   readonly id: number;
   readonly wertungsklasseTyp: string;
   readonly mindestJgAk: string;
+  /** Ohne Angabe in der Datei der Wert von `mindestJgAk`; `0` heisst „und jünger“. */
   readonly maximalJgAk: string;
   readonly geschlecht: string;
   readonly name: string;
@@ -71,6 +158,7 @@ export interface DefinitionWertung {
 export interface DefinitionPflichtzeit {
   readonly wertungsklasseTyp: string;
   readonly mindestJgAk: string;
+  /** Ohne Angabe in der Datei der Wert von `mindestJgAk`; `0` heisst „und jünger“. */
   readonly maximalJgAk: string;
   /** Hundertstelsekunden, `null` bei ungültiger Angabe. */
   readonly zeit: number | null;
@@ -104,6 +192,25 @@ export interface DefinitionWettkampf {
 
 export interface Wettkampfdefinition {
   readonly veranstaltung: DefinitionVeranstaltung;
+  /** `null`, wenn die Datei das Element nicht führt; ebenso bei den folgenden. */
+  readonly veranstaltungsort: DefinitionVeranstaltungsort | null;
+  /** Internetadresse der Ausschreibung, `''` ohne Angabe. */
+  readonly ausschreibungImNetz: string;
+  /** Name des Veranstalters, `''` ohne Angabe. */
+  readonly veranstalter: string;
+  readonly ausrichter: DefinitionAusrichter | null;
+  readonly meldeadresse: DefinitionMeldeadresse | null;
+  readonly meldeschluss: DefinitionMeldeschluss | null;
+  readonly bankverbindung: DefinitionBankverbindung | null;
+  /**
+   * `J`, wenn die Meldegelder ausschliesslich eingezogen werden, sonst `N`;
+   * `''`, wenn die Datei das Element nicht führt.
+   */
+  readonly lastschrift: string;
+  /** Besondere Anmerkungen zur Veranstaltung, `''` ohne Angabe. */
+  readonly besonderes: string;
+  readonly nachweis: DefinitionNachweis | null;
+  readonly meldegelder: readonly DefinitionMeldegeld[];
   readonly abschnitte: readonly DefinitionAbschnitt[];
   /** Wettkämpfe, deren `abschnittsnr` auf keinen Abschnitt zeigt. */
   readonly wettkaempfeOhneAbschnitt: readonly DefinitionWettkampf[];
@@ -133,6 +240,15 @@ function value(record: TypedRecord, name: string): string {
   // Spezifikation, sofern das Feld einen führt — siehe `createDefaultLookup`.
   const raw = record.values[name]?.trim() ?? '';
   return raw === '' ? unterlassungswert(record.element, name) : raw;
+}
+
+/**
+ * Die obere Grenze einer Wertungsklasse. Ihr Unterlassungswert ist der Wert von
+ * `mindestJgAk` (dsv8.md:1214) und steht deshalb nicht im Schema. Wer das leere
+ * Feld als „offen“ läse, zählte Jahrgänge mit, die nicht gemeint sind.
+ */
+function maximalJgAk(record: TypedRecord): string {
+  return value(record, 'maximalJgAk') || value(record, 'mindestJgAk');
 }
 
 /**
@@ -319,7 +435,7 @@ export function projectWettkampfdefinitionsliste(
       id,
       wertungsklasseTyp: value(record, 'wertungsklasseTyp'),
       mindestJgAk: value(record, 'mindestJgAk'),
-      maximalJgAk: value(record, 'maximalJgAk'),
+      maximalJgAk: maximalJgAk(record),
       geschlecht: value(record, 'geschlecht'),
       name: value(record, 'wertungsname'),
       line: record.line,
@@ -364,7 +480,7 @@ export function projectWettkampfdefinitionsliste(
     const pflichtzeit: DefinitionPflichtzeit = {
       wertungsklasseTyp: value(record, 'wertungsklasseTyp'),
       mindestJgAk: value(record, 'mindestJgAk'),
-      maximalJgAk: value(record, 'maximalJgAk'),
+      maximalJgAk: maximalJgAk(record),
       zeit: decodeZeit(value(record, 'pflichtzeit')),
       geschlecht: value(record, 'geschlecht'),
       line: record.line,
@@ -395,6 +511,7 @@ export function projectWettkampfdefinitionsliste(
   return {
     graph: {
       veranstaltung,
+      ...projectAngaben(liste.records),
       abschnitte,
       wettkaempfeOhneAbschnitt,
       wettkampfByKey,
@@ -415,5 +532,93 @@ function projectVeranstaltung(records: readonly TypedRecord[]): DefinitionVerans
     ort: value(record, 'veranstaltungsort'),
     bahnlaenge: value(record, 'bahnlaenge'),
     zeitmessung: value(record, 'zeitmessung'),
+  };
+}
+
+/** Ein Geldbetrag wie `10,00` in Cent; `null`, wenn er so nicht geschrieben ist. */
+function decodeBetrag(raw: string): number | null {
+  return /^\d+,\d{2}$/.test(raw) ? Number(raw.replace(',', '')) : null;
+}
+
+/** Die Angaben rund um Meldung und Bezahlung, an denen keine Bezüge hängen. */
+function projectAngaben(
+  records: readonly TypedRecord[],
+): Pick<
+  Wettkampfdefinition,
+  | 'veranstaltungsort'
+  | 'ausschreibungImNetz'
+  | 'veranstalter'
+  | 'ausrichter'
+  | 'meldeadresse'
+  | 'meldeschluss'
+  | 'bankverbindung'
+  | 'lastschrift'
+  | 'besonderes'
+  | 'nachweis'
+  | 'meldegelder'
+> {
+  /** Projiziert das erste Element dieses Namens; ohne eines `null`. */
+  function first<T>(element: string, project: (record: TypedRecord) => T): T | null {
+    const record = records.find((r) => r.element === element);
+    return record === undefined ? null : project(record);
+  }
+
+  const anschrift = (record: TypedRecord) => ({
+    strasse: value(record, 'strasse'),
+    plz: value(record, 'plz'),
+    ort: value(record, 'ort'),
+    land: value(record, 'land'),
+    telefon: value(record, 'telefon'),
+    fax: value(record, 'fax'),
+    email: value(record, 'email'),
+    line: record.line,
+  });
+
+  return {
+    veranstaltungsort: first('VERANSTALTUNGSORT', (r) => ({
+      nameSchwimmhalle: value(r, 'nameSchwimmhalle'),
+      ...anschrift(r),
+    })),
+    ausschreibungImNetz: first('AUSSCHREIBUNGIMNETZ', (r) => value(r, 'internetadresse')) ?? '',
+    veranstalter: first('VERANSTALTER', (r) => value(r, 'nameDesVeranstalters')) ?? '',
+    ausrichter: first('AUSRICHTER', (r) => ({
+      nameDesAusrichters: value(r, 'nameDesAusrichters'),
+      name: value(r, 'name'),
+      ...anschrift(r),
+    })),
+    meldeadresse: first('MELDEADRESSE', (r) => ({ name: value(r, 'name'), ...anschrift(r) })),
+    meldeschluss: first('MELDESCHLUSS', (r) => ({
+      datum: decodeDatum(value(r, 'datum')),
+      uhrzeit: decodeUhrzeit(value(r, 'uhrzeit')),
+      line: r.line,
+    })),
+    bankverbindung: first('BANKVERBINDUNG', (r) => ({
+      nameDerBank: value(r, 'nameDerBank'),
+      iban: value(r, 'iban'),
+      bic: value(r, 'bic'),
+      kontoinhaber: value(r, 'kontoinhaber'),
+      line: r.line,
+    })),
+    lastschrift: first('LASTSCHRIFT', (r) => value(r, 'hinweis')) ?? '',
+    besonderes: first('BESONDERES', (r) => value(r, 'anmerkungen')) ?? '',
+    nachweis: first('NACHWEIS', (r) => ({
+      von: decodeDatum(value(r, 'nachweisVon')),
+      bis: decodeDatum(value(r, 'nachweisBis')),
+      bahnlaenge: value(r, 'bahnlaenge'),
+      line: r.line,
+    })),
+    meldegelder: records
+      .filter((r) => r.element === 'MELDEGELD')
+      .map((r) => {
+        const nummer = number(r, 'wettkampfnr');
+        const betrag = value(r, 'betrag');
+        return {
+          typ: value(r, 'meldegeldTyp'),
+          betrag,
+          betragInCent: decodeBetrag(betrag),
+          wettkampfnr: Number.isFinite(nummer) ? nummer : null,
+          line: r.line,
+        };
+      }),
   };
 }

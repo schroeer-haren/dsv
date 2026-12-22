@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 // wird das Projekt selbst weiter mit TS 7 (`npm run typecheck`).
 import ts from '@typescript/typescript6';
 import { describe, expect, it } from 'vitest';
-import { collectSurface, renderSurface } from '../scripts/api-surface.js';
+import { collectSurface, renderSurface, zipEntryPoint } from '../scripts/api-surface.js';
 
 /**
  * Friert die öffentliche Oberfläche ein. `docs/public-api.md` ist die
@@ -31,8 +31,8 @@ interface ApiEntry {
 }
 
 /** Liest die tatsächlichen Exporte des Einstiegspunkts aus dem Typsystem. */
-function actualExports(): ApiEntry[] {
-  const program = ts.createProgram([entryPoint], {
+function actualExports(entry: string): ApiEntry[] {
+  const program = ts.createProgram([entry], {
     module: ts.ModuleKind.ESNext,
     moduleResolution: ts.ModuleResolutionKind.Bundler,
     target: ts.ScriptTarget.ES2022,
@@ -40,8 +40,8 @@ function actualExports(): ApiEntry[] {
     noEmit: true,
   });
   const checker = program.getTypeChecker();
-  const source = program.getSourceFile(entryPoint);
-  if (source === undefined) throw new Error(`Einstiegspunkt nicht gefunden: ${entryPoint}`);
+  const source = program.getSourceFile(entry);
+  if (source === undefined) throw new Error(`Einstiegspunkt nicht gefunden: ${entry}`);
 
   const moduleSymbol = checker.getSymbolAtLocation(source);
   if (moduleSymbol === undefined) throw new Error('Einstiegspunkt ist kein Modul.');
@@ -61,14 +61,22 @@ function kindOf(flags: ts.SymbolFlags, name: string): ExportKind {
   throw new Error(`Unbekannte Art des Exports ${name} (Flags ${flags}).`);
 }
 
-/** Liest die verbindliche Liste aus der Dokumentation. */
-function documentedExports(): (ApiEntry & { readonly description: string })[] {
+/** Ab dieser Überschrift beschreibt die Datei den zweiten Einstiegspunkt. */
+const ZIP_HEADING = '## Einstiegspunkt `@schroeer-haren/dsv/zip`';
+
+/** Liest die verbindliche Liste eines Einstiegspunkts aus der Dokumentation. */
+function documentedExports(which: 'main' | 'zip'): (ApiEntry & { readonly description: string })[] {
   // Prettier richtet die Tabellenspalten mit Leerzeichen aus; die Auffüllung
   // gehört deshalb zum erwarteten Format und nicht zum Zellinhalt.
   const row = /^\|\s*`(\w+)`\s*\|\s*(class|constant|function|type)\s*\|\s*(.+?)\s*\|$/;
   const entries: (ApiEntry & { readonly description: string })[] = [];
 
-  for (const line of readFileSync(apiDoc, 'utf8').split('\n')) {
+  const [main, zip, ...rest] = readFileSync(apiDoc, 'utf8').split(ZIP_HEADING);
+  if (main === undefined || zip === undefined || rest.length > 0) {
+    throw new Error(`Überschrift fehlt oder steht mehrfach da: ${ZIP_HEADING}`);
+  }
+
+  for (const line of (which === 'main' ? main : zip).split('\n')) {
     const match = row.exec(line.trim());
     if (match === null) continue;
     const [, name, kind, description] = match;
@@ -83,9 +91,12 @@ function format(entries: readonly ApiEntry[]): string[] {
   return entries.map((e) => `${e.kind} ${e.name}`).sort();
 }
 
-describe('öffentliche API', () => {
-  const documented = documentedExports();
-  const actual = actualExports();
+describe.each([
+  ['main', entryPoint],
+  ['zip', zipEntryPoint],
+] as const)('öffentliche API (%s)', (which, entry) => {
+  const documented = documentedExports(which);
+  const actual = actualExports(entry);
 
   it('ist in docs/public-api.md vollständig dokumentiert', () => {
     expect(format(actual)).toEqual(format(documented));
@@ -145,15 +156,15 @@ const ERLAUBT_INTERN: readonly string[] = [];
  * strukturell über `Elterntyp['feld'][number]`.
  */
 describe('erreichbare Typen', () => {
-  it('sind alle exportiert', () => {
-    const internal = collectSurface()
+  it.each([entryPoint, zipEntryPoint])('sind alle exportiert: %s', (entry) => {
+    const internal = collectSurface(entry)
       .types.filter((type) => type.internal)
       .map((type) => type.name)
       .filter((name) => !ERLAUBT_INTERN.includes(name));
 
     expect(
       internal,
-      'Diese Typen sind über ein Feld der Oberfläche erreichbar, aber nicht aus src/index.ts exportiert — ' +
+      'Diese Typen sind über ein Feld der Oberfläche erreichbar, aber nicht aus dem Einstiegspunkt exportiert — ' +
         'entweder exportieren oder mit Begründung in ERLAUBT_INTERN aufnehmen.',
     ).toEqual([]);
   });

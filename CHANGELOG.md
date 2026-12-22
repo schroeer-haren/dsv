@@ -1,5 +1,62 @@
 # Changelog
 
+## Unveröffentlicht
+
+Der Schreibweg der Vereinsmeldeliste ist jetzt streng genug, um Dateien ohne
+eigene Nachprüfung zu verschicken. Die Oberfläche wächst nur; entfernt oder
+umbenannt wurde nichts.
+
+### Neu
+
+- `buildVereinsmeldeliste` schreibt eine Vereinsmeldeliste aus Objekten
+  (`VereinsmeldungInput`) statt aus Records und nennt zu jedem Fehler die Stelle
+  in der Eingabe (`data.path`). Felder, die es nicht gibt, werden abgewiesen, auch
+  wo TypeScript sie nicht bemerkt.
+- `buildDsvFileName` bildet den Dateinamen nach der Vorgabe der Spezifikation.
+  Der Verein wird auf 16 Zeichen gekürzt, wie es ihr Text verlangt; ihr Beispiel
+  kürzt auf 8.
+- `checkVereinsmeldeliste` prüft Bezüge, Doppelungen, Startart und Plausibilität
+  — auch für gelesene Dateien.
+- Einstiegspunkt `@schroeer-haren/dsv/zip` mit `packDsv8z` und `unpackDsv8z` für
+  die gepackte Variante `.DSV8z`. Braucht Node, aber keine Abhängigkeit. Die
+  Beigaben, die macOS beim Komprimieren hinzufügt, werden übergangen.
+- Der Objektgraph der Wettkampfdefinitionsliste führt `meldeschluss`,
+  `meldeadresse`, `meldegelder`, `bankverbindung`, `lastschrift`, `nachweis`,
+  `veranstaltungsort`, `veranstalter`, `ausrichter`, `ausschreibungImNetz` und
+  `besonderes`. Bisher fehlten sie ohne Hinweis.
+
+### Behoben
+
+- `writeVereinsmeldeliste` schrieb Starts auf unbekannte Wettkämpfe, Personen
+  oder Trainer, doppelte Kennungen, doppelte Starts, Einzelstarts auf Staffeln und
+  doppelte Plätze in einer Staffel. Solche Meldungen werden jetzt abgewiesen,
+  ebenso unplausible Jahrgänge, DSV-IDs, Vereinskennzahlen, Landesverbände und
+  Nationenkürzel — letztere auch im Feld `land` des Ansprechpartners, wo bisher
+  jeder Text durchging, etwa `D` oder `Deutschland`. Bei Staffeln werden zudem
+  Plätze ausserhalb der Mannschaft sowie vertauschte oder zum Typ unpassende
+  Wertungsklassen abgewiesen. `writeVereinsmeldelistePreservingDefects` reicht sie weiter
+  durch und nennt sie in `preservedDefects`.
+- Feldwerte wurden vor dem Schreiben nicht geprüft. Ein Wert mit Semikolon und
+  Zeilenumbruch konnte eine zusätzliche, gültige Zeile erzeugen; ein einzelnes CR
+  und NUL gingen durch. Das gilt für alle vier Listenarten **und auch für die
+  `…PreservingDefects`-Funktionen**: Trägt eine eingelesene Datei ein solches
+  Zeichen in einem Feld, lässt sie sich nur noch über `writeDsv` unverändert
+  ausschreiben. Andere Steuerzeichen, etwa ein Tabulator, reichen sie durch und
+  melden sie.
+- Unbekannte Feldnamen in typisierten Records gingen still verloren und ergeben
+  jetzt `unknown-field`; ein Wert, der keine Zeichenkette ist, ergibt einen
+  `DsvWriteError` statt eines `TypeError`.
+- Eine leere obere Grenze einer Wertungsklasse kam im Objektgraph als `''` an. Sie
+  bedeutet „wie die untere" und trägt jetzt deren Wert, in allen vier Listenarten.
+
+### Zu beachten
+
+- `DiagnosticCode` hat die Varianten `unknown-field`, `duplicate-entry` und
+  `start-type-mismatch` bekommen. Wer über den Typ erschöpfend unterscheidet, muss
+  sie ergänzen.
+- Wer `maximalJgAk` auf `''` geprüft hat, um die fehlende Angabe zu erkennen,
+  findet sie weiter in den Records.
+
 ## 1.0.0
 
 Die erste stabile Fassung. Alle vier Listenarten werden in DSV7 und DSV8

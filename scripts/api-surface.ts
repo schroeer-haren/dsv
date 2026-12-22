@@ -43,6 +43,8 @@ import { fileURLToPath } from 'node:url';
 import ts from '@typescript/typescript6';
 
 const entryPoint = fileURLToPath(new URL('../src/index.ts', import.meta.url));
+/** Zweiter Einstiegspunkt `@schroeer-haren/dsv/zip`. */
+export const zipEntryPoint = fileURLToPath(new URL('../src/zip/index.ts', import.meta.url));
 const surfaceDoc = fileURLToPath(new URL('../docs/public-api-surface.md', import.meta.url));
 
 const TYPE_FORMAT =
@@ -66,8 +68,8 @@ interface SurfaceType {
   readonly members: readonly string[];
 }
 
-function createProgram(): ts.Program {
-  return ts.createProgram([entryPoint], {
+function createProgram(entry: string): ts.Program {
+  return ts.createProgram([entry], {
     module: ts.ModuleKind.ESNext,
     moduleResolution: ts.ModuleResolutionKind.Bundler,
     target: ts.ScriptTarget.ES2022,
@@ -80,11 +82,14 @@ function createProgram(): ts.Program {
  * Sammelt die Oberfläche: alle exportierten Werte und Typen und, transitiv,
  * jeden benannten Typ, der von dort aus über ein Feld erreichbar ist.
  */
-export function collectSurface(): { values: string[]; types: SurfaceType[] } {
-  const program = createProgram();
+export function collectSurface(entry: string = entryPoint): {
+  values: string[];
+  types: SurfaceType[];
+} {
+  const program = createProgram(entry);
   const checker = program.getTypeChecker();
-  const source = program.getSourceFile(entryPoint);
-  if (source === undefined) throw new Error(`Einstiegspunkt nicht gefunden: ${entryPoint}`);
+  const source = program.getSourceFile(entry);
+  if (source === undefined) throw new Error(`Einstiegspunkt nicht gefunden: ${entry}`);
 
   const moduleSymbol = checker.getSymbolAtLocation(source);
   if (moduleSymbol === undefined) throw new Error('Einstiegspunkt ist kein Modul.');
@@ -250,6 +255,15 @@ function collectReferenced(
   enqueue(symbol.getName(), checker.getDeclaredTypeOfSymbol(symbol), !exported.has(symbol));
 }
 
+/** Hängt je Typ eine Überschrift und seine Member an. */
+function pushTypes(lines: string[], types: readonly SurfaceType[]): void {
+  for (const type of types) {
+    lines.push(`### ${type.name}${type.internal ? ' (intern)' : ''}`, '', '```ts');
+    lines.push(...type.members);
+    lines.push('```', '');
+  }
+}
+
 /** Erzeugt den Inhalt von `docs/public-api-surface.md`. */
 export function renderSurface(): string {
   const { values, types } = collectSurface();
@@ -287,11 +301,11 @@ export function renderSurface(): string {
     '',
   ];
 
-  for (const type of types) {
-    lines.push(`### ${type.name}${type.internal ? ' (intern)' : ''}`, '', '```ts');
-    lines.push(...type.members);
-    lines.push('```', '');
-  }
+  pushTypes(lines, types);
+
+  const zip = collectSurface(zipEntryPoint);
+  lines.push('## Einstiegspunkt `@schroeer-haren/dsv/zip`', '', '```ts', ...zip.values, '```', '');
+  pushTypes(lines, zip.types);
 
   return `${lines.join('\n').trimEnd()}\n`;
 }

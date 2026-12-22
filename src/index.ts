@@ -19,6 +19,7 @@ export { projectWettkampfdefinitionsliste } from './document/wettkampfdefinition
 export { projectWettkampfergebnisliste } from './document/wettkampfergebnisliste.js';
 export { projectVereinsergebnisliste } from './document/vereinsergebnisliste.js';
 export { projectVereinsmeldeliste } from './document/vereinsmeldeliste.js';
+export { checkVereinsmeldeliste } from './validate/check-vereinsmeldeliste.js';
 export { writeDsv } from './write/write-dsv.js';
 export {
   writeWettkampfdefinitionsliste,
@@ -59,9 +60,16 @@ export type { FormatVersion } from './validate/format-version.js';
  */
 export type {
   DefinitionAbschnitt,
+  DefinitionAusrichter,
+  DefinitionBankverbindung,
+  DefinitionMeldeadresse,
+  DefinitionMeldegeld,
+  DefinitionMeldeschluss,
+  DefinitionNachweis,
   DefinitionPflichtzeit,
   DefinitionProjectionResult,
   DefinitionVeranstaltung,
+  DefinitionVeranstaltungsort,
   DefinitionWertung,
   DefinitionWettkampf,
   Wettkampfdefinition,
@@ -149,6 +157,8 @@ export type {
  * auch für Zeiten unter einer Stunde. Nachgebaut wird sie erfahrungsgemäss
  * knapp daneben, deshalb sind die Codecs Teil der Oberfläche.
  */
+export { buildDsvFileName } from './values/file-name.js';
+export type { DsvFileNameOptions } from './values/file-name.js';
 export type { Datum } from './values/datum.js';
 export { decodeDatum, encodeDatum } from './values/datum.js';
 export { decodeZeit, encodeZeit, isZeroZeit } from './values/zeit.js';
@@ -179,3 +189,24 @@ export type { Diagnostic, DiagnosticCode, Severity } from './diagnostics/types.j
  * gegen `docs/public-api.md` ab.
  */
 export type * from './schema/generated.js';
+
+/**
+ * Der Schreibweg für eine selbst erzeugte Vereinsmeldeliste: Objekte statt
+ * Records. Die Eingabetypen tragen das Suffix `Input` und sind von denen des
+ * Objektgraphen verschieden — jener löst Bezüge auf, diese benennen sie.
+ */
+export { buildVereinsmeldeliste } from './write/build-vereinsmeldeliste.js';
+export type {
+  BuildOptions,
+  MeldungAbschnittInput,
+  MeldungAnsprechpartnerInput,
+  MeldungKampfrichterInput,
+  MeldungPersonInput,
+  MeldungStaffelInput,
+  MeldungStaffelStartInput,
+  MeldungStartInput,
+  MeldungTrainerInput,
+  MeldungVereinInput,
+  MeldungWettkampfInput,
+  VereinsmeldungInput,
+} from './write/build-vereinsmeldeliste.js';

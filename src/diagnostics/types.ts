@@ -14,6 +14,7 @@ export type DiagnosticCode =
   | 'unterminated-field-list'
   | 'unexpected-field-count'
   | 'unknown-element'
+  | 'unknown-field'
   | 'missing-required-field'
   | 'invalid-value'
   | 'invalid-enum-value'
@@ -25,6 +26,8 @@ export type DiagnosticCode =
   | 'dangling-reference'
   | 'ambiguous-reference'
   | 'incomplete-relay'
+  | 'duplicate-entry'
+  | 'start-type-mismatch'
   | 'empty-input';
 
 export interface Diagnostic {

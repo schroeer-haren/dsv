@@ -175,6 +175,13 @@ import { writeWettkampfdefinitionsliste } from '@schroeer-haren/dsv';
 writeWettkampfdefinitionsliste(liste.records) === definition; // → true
 ```
 
+Meldeschluss, Meldeadresse, Meldegelder, Bankverbindung oder Lastschrift und der
+Nachweiszeitraum stehen ebenfalls im Graph: `graph.meldeschluss`,
+`graph.meldeadresse`, `graph.meldegelder`, `graph.bankverbindung`,
+`graph.lastschrift` und `graph.nachweis`. Ist die obere Grenze einer
+Wertungsklasse in der Datei leer, trägt `maximalJgAk` den Wert von
+`mindestJgAk` – so schreibt es die Spezifikation vor; „und jünger" ist `0`.
+
 ## Wettkampfergebnisliste
 
 Das Protokoll der ganzen Veranstaltung: alle Starts aller Vereine.
@@ -355,6 +362,97 @@ staffel.personen.map((p) => p.veranstaltungsId); // → [1, 2]
 
 writeVereinsmeldeliste(liste.records) === meldung; // → true
 ```
+
+### Eine Meldung aus Objekten schreiben
+
+Wer eine Meldung neu erzeugt, braucht keine Records von Hand zu bauen:
+`buildVereinsmeldeliste` nimmt Objekte, in denen Starts bei ihrer Person und
+Aufstellungen bei ihrem Staffelstart stehen. Zeiten, Uhrzeiten und Daten haben
+dieselbe Form wie im Objektgraph.
+
+```typescript
+import { buildDsvFileName, buildVereinsmeldeliste } from '@schroeer-haren/dsv';
+import type { VereinsmeldungInput } from '@schroeer-haren/dsv';
+
+const eingabe: VereinsmeldungInput = {
+  erzeuger: { software: 'Beispiel', version: '1.0', kontakt: 'info@example.org' },
+  veranstaltung: {
+    bezeichnung: 'Neujahrspokal',
+    ort: 'Musterstadt',
+    bahnlaenge: '25',
+    zeitmessung: 'HANDZEIT',
+  },
+  abschnitte: [{ nummer: 1, datum: { day: 10, month: 1, year: 2027 }, anfangszeit: 540 }],
+  wettkaempfe: [
+    {
+      nummer: 1,
+      art: 'E',
+      abschnittsnr: 1,
+      anzahlStarter: 1,
+      einzelstrecke: 50,
+      technik: 'F',
+      ausuebung: 'GL',
+      geschlecht: 'W',
+    },
+  ],
+  verein: {
+    bezeichnung: 'SV Musterstadt',
+    kennzahl: 1234,
+    landesschwimmverband: 10,
+    nationenkuerzel: 'GER',
+  },
+  ansprechpartner: { name: 'Meier, Anna', email: 'anna@example.org' },
+  personen: [
+    {
+      veranstaltungsId: 1,
+      name: 'Schmidt, Lea',
+      dsvId: 100001, // unbekannt? weglassen, dann steht die vorgeschriebene 0 da
+      geschlecht: 'W',
+      jahrgang: 2010,
+      starts: [{ wettkampfnr: 1, meldezeit: 2910 }],
+    },
+  ],
+};
+
+const datei = buildVereinsmeldeliste(eingabe, { version: 8 });
+datei.includes('STARTPN:1;1;00:00:29,10;'); // → true
+
+buildDsvFileName({
+  listenart: 'Vereinsmeldeliste',
+  version: 8,
+  letzterAbschnitt: { day: 10, month: 1, year: 2027 }, // der letzte, nicht der erste
+  ort: 'Musterstadt',
+  verein: 'SV Musterstadt',
+}); // → '2027-01-10-Musterst-SVMusterstadt-Me.DSV8'
+```
+
+Entspricht die Meldung nicht der Spezifikation, wirft die Funktion einen
+`DsvWriteError`. Jeder Befund nennt in `data.path` die Stelle in der Eingabe,
+etwa `personen[3].starts[0]`. Ein vertipptes Feld wie `meldzeit` wird abgewiesen,
+auch wenn TypeScript es nicht bemerkt.
+
+### Was vor dem Schreiben geprüft wird
+
+`writeVereinsmeldeliste` und `buildVereinsmeldeliste` verweigern eine Meldung,
+die zwar Zeile für Zeile gültig ist, beim Veranstalter aber verloren ginge oder
+falsch zugeordnet würde:
+
+- Verweise ohne Ziel: Starts auf unbekannte Wettkämpfe, Personen oder Staffeln,
+  unbekannte Trainer, Kampfrichter und Abschnitte, Aufstellungen ohne
+  Staffelstart
+- Verweise, die vor ihrem Ziel stehen
+- doppelt vergebene Kennungen, doppelte Starts, doppelte Plätze in einer Staffel
+- Einzelstarts auf Staffelwettkämpfe und umgekehrt, soweit `anzahlStarter`
+  angegeben ist; beides zugleich auf denselben Wettkampf immer
+- Staffelplätze unter 1 oder über `anzahlStarter`
+- Wertungsklassen einer Staffel, deren Grenzen vertauscht sind oder nicht zum Typ
+  passen; bei Masters müssen beide gleich sein (`100+`)
+- unplausible Jahrgänge, DSV-IDs, Vereinskennzahlen, Landesverbände und
+  Nationenkürzel
+
+Beim Lesen läuft diese Prüfung nicht mit. Wer eine fremde Meldedatei beurteilen
+will, ruft `checkVereinsmeldeliste(liste.records)` auf und bekommt dieselben
+Befunde als Liste.
 
 ## Vereinsergebnisliste
 
@@ -571,6 +669,12 @@ try {
 meldungText; // → 'invalid-enum-value: VERANSTALTUNG.bahnlaenge: "99" is not an allowed value in DSV7'
 ```
 
+Geprüft wird jeder Wert, **bevor** er in die Datei kommt: Semikolon,
+Zeilenumbrüche aller Art, NUL und andere Steuerzeichen werden abgewiesen, ebenso
+Feldnamen, die das Element nicht kennt (`unknown-field`). Der Befund nennt in
+`data` das Element, das Feld und die Stelle des Records (`recordIndex`). Freitext
+aus einem Formular kann damit keine zusätzliche Zeile in die Datei schreiben.
+
 ### Echte Dateien sind oft nicht spec-konform
 
 Darauf solltest du vorbereitet sein, bevor es dich überrascht: **28 der 142
@@ -707,6 +811,26 @@ Nimm diese Ebene, wenn du
 Die typisierte Ebene setzt auf `parseDsv` auf – du verlierst also nichts, wenn du
 schema-frei anfängst und später auf die typisierte Ebene wechselst.
 
+## Gepackte Dateien (`.DSV8z`)
+
+DSV8 erlaubt, eine Datei mit ZIP zu packen, damit kein Editor ihre
+Zeichenkodierung beschädigt. Dafür gibt es einen eigenen Einstiegspunkt. Er
+braucht Node (`node:zlib`), aber keine weitere Abhängigkeit; der Haupteinstieg
+läuft weiter im Browser.
+
+```typescript
+import { packDsv8z, unpackDsv8z } from '@schroeer-haren/dsv/zip';
+
+const bytes = packDsv8z({ name: '2027-01-10-Musterst-SVMusterstadt-Me.DSV8', text: datei });
+const { name, text } = unpackDsv8z(bytes, { maxBytes: 5_000_000 });
+```
+
+Beim Entpacken ist der Inhalt auf `maxBytes` begrenzt (Vorgabe 16 MiB), und zwar
+nach der tatsächlichen Menge. Archive mit mehr als einer Datei, mit Pfaden im
+Namen, mit falscher Prüfsumme oder einem Inhalt, der kein UTF-8 ist, ergeben
+einen `DsvZipError` mit dem Grund in `code`. Der Ordner `__MACOSX/`, den macOS
+beim Komprimieren hinzufügt, wird übergangen.
+
 ## Generierte Elementtypen
 
 Für jedes Element der Spezifikation gibt es einen Typ je Formatversion, benannt
@@ -740,15 +864,11 @@ Was die Bibliothek **nicht** tut:
   `unsupported-format-version` (`fatal`) ab – nur DSV7 und DSV8 gelten als
   unterstützt. `parseDsv` zerlegt die Datei trotzdem in Zeilen, damit du sehen
   kannst, was drinsteht; `parseDsvOrThrow` wirft.
-- **Die ZIP-Variante** des Standards wird nicht unterstützt. Die Bibliothek
-  verarbeitet Text, keine Archive – entpacke sie vorher selbst.
 - **Meldegelder werden nicht berechnet.** Die `MELDEGELD`-Zeilen werden gelesen,
   geschrieben und validiert, aber nicht zu einer Rechnung summiert.
 - **Zwischen DSV7 und DSV8 wird nicht konvertiert.** Beide Formatversionen
   werden gelesen und geschrieben, jede in sich; eine DSV7-Datei nach DSV8 zu
   überführen ist Sache der aufrufenden Anwendung.
-- **Dateinamen** nach der Namenskonvention der Spezifikation werden nicht
-  abgeleitet.
 - **Zeichenkodierung** ist nicht Aufgabe der Bibliothek: Sie arbeitet auf
   Strings. Der Standard schreibt UTF-8 ohne BOM vor, und alle 142 gesammelten
   echten Dateien halten sich daran – dekodiere sie beim Einlesen trotzdem
