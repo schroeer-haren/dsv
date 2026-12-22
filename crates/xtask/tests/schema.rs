@@ -1,7 +1,8 @@
 //! Prüft das Schema als Ganzes: gegen 1.2.0 und auf Felder, deren Null nicht entschieden ist.
 
-// Der Index in ein JSON-Objekt liefert bei einem fehlenden Schlüssel `null`.
-#![allow(clippy::indexing_slicing)]
+// Clippy erkennt nur Funktionen mit `#[test]` als Test, nicht ihre Helfer. Der Index in ein
+// JSON-Objekt liefert bei einem fehlenden Schlüssel `null`.
+#![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 
 use std::collections::{BTreeMap, BTreeSet};
 
