@@ -6,6 +6,9 @@ describe('öffentliche API', () => {
     expect(Object.keys(api).sort()).toEqual([
       'DsvParseError',
       'DsvWriteError',
+      'buildDsvFileName',
+      'buildVereinsmeldeliste',
+      'checkVereinsmeldeliste',
       'decodeDatum',
       'decodeUhrzeit',
       'decodeZeit',

@@ -38,6 +38,22 @@ function isLoneSurrogate(codePoint: number): boolean {
   return codePoint >= 0xd800 && codePoint <= 0xdfff;
 }
 
+/**
+ * Ob ein Wert überhaupt ein Zeichen enthält, das näher zu prüfen ist. Fast jeder
+ * besteht nur aus druckbarem ASCII und den Buchstaben ab U+00A0; der schnelle
+ * Durchlauf erspart ihm die Zerlegung in Codepunkte.
+ */
+function isSuspicious(value: string): boolean {
+  for (let i = 0; i < value.length; i++) {
+    const unit = value.charCodeAt(i);
+    if (unit > 0x3b && unit < 0x7f) continue;
+    if (unit < 0x20 || unit === 0x3b) return true;
+    if (unit >= 0x7f && unit <= 0x9f) return true;
+    if (unit === 0x2028 || unit === 0x2029 || (unit >= 0xd800 && unit <= 0xdfff)) return true;
+  }
+  return false;
+}
+
 /** Das erste unzulässige Zeichen; strukturverändernde haben Vorrang. */
 function findForbidden(value: string): { codePoint: number; structural: boolean } | null {
   let control: number | null = null;
@@ -68,24 +84,29 @@ function findForbidden(value: string): { codePoint: number; structural: boolean 
  */
 export function checkCells(records: readonly TypedRecord[], schema: ListSchema): CellFinding[] {
   const findings: CellFinding[] = [];
+  const knownFields = new Map(
+    schema.elements.map(({ def }) => [def, new Set(def.fields.map((f) => f.name))]),
+  );
 
   for (const [recordIndex, record] of records.entries()) {
     const def = schema.find(record.element)?.def;
     if (def === undefined) continue;
 
-    const known = new Set(def.fields.map((f) => f.name));
+    const known = knownFields.get(def);
     // Die Ausgabe führt je Record genau eine Zeile.
     const line = recordIndex + 1;
 
-    // Über `unknown`: Aufrufer ohne TypeScript reichen auch Zahlen durch.
-    const entries: [string, unknown][] = Object.entries(record.values);
-
-    for (const [field, value] of entries) {
+    for (const field of Object.keys(record.values)) {
+      // Über `unknown`: Aufrufer ohne TypeScript reichen auch Zahlen durch.
+      const value: unknown = record.values[field];
       if (value === undefined || value === null) continue;
+
+      const isKnown = known?.has(field) === true;
+      if (isKnown && typeof value === 'string' && !isSuspicious(value)) continue;
 
       const data = { element: def.name, field, recordIndex, value };
 
-      if (!known.has(field)) {
+      if (!isKnown) {
         findings.push({
           structural: true,
           diagnostic: createDiagnostic(

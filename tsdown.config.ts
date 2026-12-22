@@ -14,6 +14,8 @@ export default defineConfig({
   treeshake: true,
   target: 'es2022',
   platform: 'neutral',
+  // Nur `src/zip` braucht ein Node-Modul; `neutral` kennt keine.
+  deps: { neverBundle: ['node:zlib'] },
   // `.js` für ESM wie bisher (package.json hat "type": "module"), nicht `.mjs`.
   fixedExtension: false,
 });
