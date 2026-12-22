@@ -1,15 +1,19 @@
 use alloc::{
+    borrow::ToOwned,
     collections::{BTreeMap, BTreeSet},
     format,
     string::{String, ToString},
 };
 
 use crate::diagnostic::{DiagnosticCode, Finding, Place, Report, Severity};
-use crate::model::ergebnisliste::{Ergebnisart, Platzierung, Vereinsbezug, Wettkampf};
+use crate::model::ergebnisliste::{
+    Disqualifiziert, Ergebnisart, Platzierung, Staffelstart, Vereinsbezug, Wettkampf,
+};
 use crate::model::{Ergebnisliste, WettkampfKey};
 use crate::schema::codes::{
     Ausuebung, Bestenliste, Geschlecht, Nichtwertung, Technik, Wettkampfart,
 };
+use crate::value::Zeit;
 
 /// Prüft eine Ergebnisliste auf Bezüge und Bedingungen.
 pub(crate) fn check(liste: &Ergebnisliste, report: &mut Report) {
@@ -97,12 +101,14 @@ fn check_wettkampf(wettkampf: &Wettkampf, place: Place, known: &Known<'_>, repor
 
     if first.is_some_and(|first| !core::ptr::eq(*first, wettkampf)) {
         report.push(
-            finding(DiagnosticCode::AmbiguousReference, "wettkampfnr").value(describe(&wettkampf.key())),
+            finding(DiagnosticCode::AmbiguousReference, "wettkampfnr")
+                .value(describe(&wettkampf.key())),
         );
     }
     if !known.abschnitte.contains(&wettkampf.abschnitt) {
         report.push(
-            finding(DiagnosticCode::DanglingReference, "abschnittsnr").value(wettkampf.abschnitt.to_string()),
+            finding(DiagnosticCode::DanglingReference, "abschnittsnr")
+                .value(wettkampf.abschnitt.to_string()),
         );
     }
 
@@ -134,7 +140,13 @@ fn check_wettkampf(wettkampf: &Wettkampf, place: Place, known: &Known<'_>, repor
                 Some(art) => known
                     .wettkaempfe
                     .contains_key(&WettkampfKey::new(qualifikation.nummer, art.clone())),
-                None => known.wettkaempfe.keys().any(|key| key.nummer == qualifikation.nummer),
+                // Der Vorlauf ist die kleinste Art; der nächste Schlüssel hat dieselbe Nummer oder
+                // keiner hat sie.
+                None => known
+                    .wettkaempfe
+                    .range(WettkampfKey::new(qualifikation.nummer, Wettkampfart::Vorlauf)..)
+                    .next()
+                    .is_some_and(|(key, _)| key.nummer == qualifikation.nummer),
             };
             if !exists {
                 report.push(
@@ -144,7 +156,10 @@ fn check_wettkampf(wettkampf: &Wettkampf, place: Place, known: &Known<'_>, repor
             }
         }
         None if matches!(wettkampf.art, Wettkampfart::Zwischenlauf | Wettkampfart::Finale) => {
-            report.push(finding(DiagnosticCode::ConditionalFieldRequired, "qualifikationswettkampfnr"));
+            report.push(finding(
+                DiagnosticCode::ConditionalFieldRequired,
+                "qualifikationswettkampfnr",
+            ));
         }
         None => {}
     }
@@ -203,23 +218,37 @@ impl ResultPlace {
     }
 }
 
-/// Was für Einzel- und Staffelstarts gleich ist.
+/// Was Einzel- und Staffelstart gemeinsam haben.
+struct Ergebnis<'a> {
+    key: &'a WettkampfKey,
+    platzierungen: &'a [Platzierung],
+    endzeit: Option<Zeit>,
+    nichtwertung: Option<&'a Nichtwertung>,
+}
+
+/// Regeln, die für Einzel- und Staffelstarts gleich sind.
 fn check_result(
-    key: &WettkampfKey,
-    platzierungen: &[Platzierung],
-    nichtwertung: Option<&Nichtwertung>,
+    ergebnis: &Ergebnis<'_>,
     place: ResultPlace,
     known: &Known<'_>,
     report: &mut Report,
 ) {
+    let Ergebnis { key, platzierungen, endzeit, nichtwertung } = *ergebnis;
     if !known.wettkaempfe.contains_key(key) {
-        report.push(place.finding(DiagnosticCode::DanglingReference, "wettkampfnr").value(describe(key)));
+        report.push(
+            place.finding(DiagnosticCode::DanglingReference, "wettkampfnr").value(describe(key)),
+        );
     }
     if platzierungen.is_empty() && !report.is_reading() {
         report.push(
-            Finding::new(DiagnosticCode::StartWithoutWertung).place(place.start).element(place.element),
+            Finding::new(DiagnosticCode::StartWithoutWertung)
+                .place(place.start)
+                .element(place.element),
         );
     }
+    // Eine 0 schreibt die Norm für „keine Angabe“; im Modell sagt sie dasselbe wie `None`.
+    let has_time = endzeit.is_some_and(|zeit| zeit.hundredths() > 0);
+    let mut time_missing = false;
     let mut seen = BTreeSet::new();
     for (index, platzierung) in platzierungen.iter().enumerate() {
         // Eine Wertung gehört zu genau einem Wettkampf.
@@ -237,14 +266,98 @@ fn check_result(
                     .value(platzierung.wertung.to_string()),
             );
         }
-        if let (Some(platz), Some(_)) = (platzierung.platz, nichtwertung) {
-            report.push(
+        match (platzierung.platz.filter(|&platz| platz > 0), nichtwertung) {
+            (Some(platz), Some(_)) => report.push(
                 place
                     .row(DiagnosticCode::InvalidValue, "platz", index)
                     .value(platz.to_string())
                     .expected("0"),
-            );
+            ),
+            (Some(_), None) => time_missing |= !has_time,
+            // Kommt in echten Dateien vor.
+            (None, None) => {
+                report.push(place.row(DiagnosticCode::ConditionalFieldRequired, "platz", index));
+            }
+            (None, Some(_)) => {}
         }
+    }
+    // Geschrieben ergäbe das `00:00:00,00` neben einem Platz: eine gültige Zeile, die nicht
+    // stimmt.
+    if time_missing {
+        let severity = if report.is_reading() { Severity::Warning } else { Severity::Error };
+        report.push(
+            place.finding(DiagnosticCode::ConditionalFieldRequired, "endzeit").severity(severity),
+        );
+    }
+}
+
+/// Meldet Einträge, die die Datei nicht auseinanderhalten kann. Der Leser verwürfe den
+/// zweiten als Widerspruch.
+fn check_duplicates<K: Ord + Copy>(
+    keys: impl Iterator<Item = K>,
+    finding: impl Fn(usize, K) -> Finding,
+    report: &mut Report,
+) {
+    let mut seen = BTreeSet::new();
+    for (index, key) in keys.enumerate() {
+        if !seen.insert(key) {
+            report.push(finding(index, key));
+        }
+    }
+}
+
+/// Die Stellen in einer Staffel: ab 1, höchstens so viele wie Teilnehmende.
+fn check_position(position: u8, starter: Option<u16>, finding: Finding, report: &mut Report) {
+    // Eine 0 bei der Zahl der Teilnehmenden sagt nichts.
+    let last = starter.filter(|&starter| starter > 0).unwrap_or(u16::MAX);
+    if position == 0 || u16::from(position) > last {
+        let expected = if last == u16::MAX { "1..".to_owned() } else { format!("1..{last}") };
+        report.push(finding.value(position.to_string()).expected(expected));
+    }
+}
+
+/// Besetzung, Zeiten und Disqualifikation einer Staffel.
+fn check_staffelstart(
+    start: &Staffelstart,
+    starter: Option<u16>,
+    result: ResultPlace,
+    report: &mut Report,
+) {
+    let row = |list, element, code, field| {
+        move |index| {
+            Finding::new(code).place(result.start.at(list, index)).element(element).field(field)
+        }
+    };
+    let (invalid, duplicate) = (DiagnosticCode::InvalidValue, DiagnosticCode::DuplicateEntry);
+
+    let besetzung = || start.besetzung.iter().map(|schwimmer| schwimmer.position);
+    let wrong = row("besetzung", "STAFFELPERSON", invalid, "startnummer");
+    let twice = row("besetzung", "STAFFELPERSON", duplicate, "startnummer");
+    for (index, position) in besetzung().enumerate() {
+        check_position(position, starter, wrong(index), report);
+    }
+    check_duplicates(besetzung(), |index, key| twice(index).value(key.to_string()), report);
+
+    let zeiten = || start.zwischenzeiten.iter().map(|zeit| (zeit.position, zeit.meter));
+    let wrong = row("zwischenzeiten", "STZWISCHENZEIT", invalid, "startnummer");
+    let twice = row("zwischenzeiten", "STZWISCHENZEIT", duplicate, "distanz");
+    for (index, (position, _)) in zeiten().enumerate() {
+        check_position(position, starter, wrong(index), report);
+    }
+    check_duplicates(zeiten(), |index, (_, meter)| twice(index).value(meter.to_string()), report);
+
+    let abloesen = || start.abloesen.iter().map(|abloese| abloese.position);
+    let wrong = row("abloesen", "STABLOESE", invalid, "startnummer");
+    let twice = row("abloesen", "STABLOESE", duplicate, "startnummer");
+    for (index, position) in abloesen().enumerate() {
+        check_position(position, starter, wrong(index), report);
+    }
+    check_duplicates(abloesen(), |index, key| twice(index).value(key.to_string()), report);
+
+    // Eine 0 schriebe die Datei als „ganze Staffel“; dafür gibt es einen eigenen Wert.
+    if let Some(Disqualifiziert::Position(position)) = start.disqualifiziert {
+        let finding = result.finding(invalid, "startnummerDisqualifiziert");
+        check_position(position, starter, finding, report);
     }
 }
 
@@ -256,17 +369,21 @@ fn check_verein(
     known: &Known<'_>,
     report: &mut Report,
 ) {
-    if known.verein(verein) {
-        return;
-    }
-    // In der Vereinsergebnisliste hat eine Person kein Feld für ihren Verein; ein fremder
-    // ginge beim Schreiben verloren.
+    // In der Vereinsergebnisliste hat eine Person kein Feld für ihren Verein. Weicht er vom
+    // Verein der Liste ab, auch nur im Namen, ginge die Angabe beim Schreiben verloren.
     if liste.listenart == Ergebnisart::Vereinsergebnisliste {
-        if !report.is_reading() {
+        let own = liste.vereine.first();
+        let same = own.is_some_and(|v| v.name == verein.name && v.kennzahl == verein.kennzahl);
+        if !same && !report.is_reading() {
             report.push(
-                Finding::new(DiagnosticCode::NotInListenart).place(place.field("verein")).element(element),
+                Finding::new(DiagnosticCode::NotInListenart)
+                    .place(place.field("verein"))
+                    .element(element),
             );
         }
+        return;
+    }
+    if known.verein(verein) {
         return;
     }
     // Hat der Start keine Zeile, meldet das schon eine andere Regel.
@@ -312,12 +429,22 @@ fn personen(liste: &Ergebnisliste, known: &Known<'_>, report: &mut Report) {
                         .value(describe(&start.wettkampf)),
                 );
             }
-            check_result(
-                &start.wettkampf,
-                &start.platzierungen,
-                start.nichtwertung.as_ref(),
-                place,
-                known,
+            let ergebnis = Ergebnis {
+                key: &start.wettkampf,
+                platzierungen: &start.platzierungen,
+                endzeit: start.endzeit,
+                nichtwertung: start.nichtwertung.as_ref(),
+            };
+            check_result(&ergebnis, place, known, report);
+            check_duplicates(
+                start.zwischenzeiten.iter().map(|zeit| zeit.meter),
+                |index, meter| {
+                    Finding::new(DiagnosticCode::DuplicateEntry)
+                        .place(place.start.at("zwischenzeiten", index))
+                        .element("PNZWISCHENZEIT")
+                        .field("distanz")
+                        .value(meter.to_string())
+                },
                 report,
             );
         }
@@ -349,20 +476,23 @@ fn staffeln(liste: &Ergebnisliste, known: &Known<'_>, report: &mut Report) {
             if !seen.insert((staffel.id, &start.wettkampf)) {
                 let field = if protokoll { "veranstaltungsId" } else { "veranstaltungsIdStaffel" };
                 report.push(
-                    place.finding(DiagnosticCode::AmbiguousReference, field).value(staffel.id.to_string()),
+                    place
+                        .finding(DiagnosticCode::AmbiguousReference, field)
+                        .value(staffel.id.to_string()),
                 );
             }
-            check_result(
-                &start.wettkampf,
-                &start.platzierungen,
-                start.nichtwertung.as_ref(),
-                place,
-                known,
-                report,
-            );
+            let ergebnis = Ergebnis {
+                key: &start.wettkampf,
+                platzierungen: &start.platzierungen,
+                endzeit: start.endzeit,
+                nichtwertung: start.nichtwertung.as_ref(),
+            };
+            check_result(&ergebnis, place, known, report);
+
+            let expected = known.wettkaempfe.get(&start.wettkampf).and_then(|w| w.strecke.starter);
+            check_staffelstart(start, expected, place, report);
 
             // Die Norm verlangt alle Mitglieder oder keins.
-            let expected = known.wettkaempfe.get(&start.wettkampf).and_then(|w| w.strecke.starter);
             let named = start.besetzung.len();
             if let Some(expected) = expected.filter(|&e| named > 0 && named < usize::from(e)) {
                 report.push(
