@@ -220,6 +220,18 @@ fn leeres_pflichtfeld_wird_kein_unterlassungswert() {
     assert!(gelesen.is_complete());
 }
 
+/// Eine Klasse, die in der Datei etwas anderes hieße, wird abgelehnt statt umgedeutet.
+#[test]
+fn klasse_mit_eigener_bedeutung_in_der_datei() {
+    let mut liste = read(VEREIN).liste;
+    liste.wettkaempfe[0].wertungen[0].klasse =
+        Wertungsklasse::Jahrgang { von: Some(0), bis: Some(2012) };
+    let fehler = dsv::write(&liste, Version::Dsv8).unwrap_err();
+    let befund = fehler.diagnostics().iter().find(|d| d.severity == Severity::Error).unwrap();
+    assert_eq!(befund.code, DiagnosticCode::InvalidValue);
+    assert_eq!(befund.path.as_deref(), Some("wettkaempfe[0].wertungen[0].klasse.von"));
+}
+
 #[test]
 fn widerspruechliche_zeilen() {
     let text = VEREIN.replace(
@@ -319,21 +331,26 @@ fn inhalt_im_rahmen_geht_nicht_verloren() {
     assert!(read(&VEREIN.replace("DATEIENDE", "DATEIENDE:")).is_complete());
 }
 
-/// Eine Datei, deren Zeilen nur mit CR enden, ist für den Leser eine einzige Zeile.
+/// Zeilenenden vom alten Mac ergeben dasselbe Modell, mit einem einzigen Befund.
 #[test]
-fn reine_cr_zeilenenden_fallen_auf() {
-    let has_code = |gelesen: &Reading<Ergebnisliste>| {
-        gelesen.diagnostics.iter().any(|d| d.code == DiagnosticCode::UnexpectedLineEnding)
+fn liest_einzelne_cr_als_zeilenende() {
+    let endings = |gelesen: &Reading<Ergebnisliste>| {
+        let code = DiagnosticCode::UnexpectedLineEnding;
+        gelesen.diagnostics.iter().filter(|d| d.code == code).map(|d| d.line).collect::<Vec<_>>()
     };
+    let original = read(VEREIN);
     let gelesen = read(&VEREIN.replace("\r\n", "\r"));
-    assert!(has_code(&gelesen) && gelesen.has_errors() && !gelesen.is_complete());
+    assert_eq!(endings(&gelesen), [Some(1)]);
+    assert_eq!(gelesen.liste, original.liste);
 
     // Auch hinter einem Kommentar verschwindet nichts.
-    let gelesen =
-        read(&VEREIN.replace("DATEIENDE", "(* x *)\rPERSON:Neu, Pia;1;9;W;2012;;;;;\r\nDATEIENDE"));
-    assert!(has_code(&gelesen) && !gelesen.is_complete());
+    let person = "(* x *)\rPERSON:Neu, Pia;0;9;W;2012;;;;;\r\nDATEIENDE";
+    let gelesen = read(&VEREIN.replace("DATEIENDE", person));
+    assert_eq!(endings(&gelesen).len(), 1);
+    assert_eq!(gelesen.liste.personen.len(), original.liste.personen.len() + 1);
     // Ein überzähliges CR am Zeilenende schadet nicht.
-    assert!(!has_code(&read(&VEREIN.replace("\r\n", "\r\r\n"))));
+    let gelesen = read(&VEREIN.replace("\r\n", "\r\r\n"));
+    assert_eq!(gelesen, original);
 }
 
 /// Die Fehler, die `write` meldet, als Code und Pfad.
@@ -508,9 +525,10 @@ fn laufzeit_waechst_mit_der_groesse_nicht_mit_ihrem_quadrat() {
 #[test]
 fn veraenderte_dateien_ueberstehen_die_rundreise() {
     // Ohne `0000` als Grenze einer Wertungsklasse: Das ist ein bekannter Fehler (P3).
-    const VALUES: [&str; 24] = [
+    const VALUES: [&str; 25] = [
         "",
         "0",
+        "0000",
         "1",
         "2",
         "3",

@@ -128,8 +128,8 @@ pub(super) fn diagnostic(d: &Diagnostic, language: Language) -> String {
         ),
         DiagnosticCode::UnexpectedLineEnding => text!(
             language,
-            "Mitten in der Zeile steht ein einzelnes CR; zulässig ist CRLF oder LF",
-            "there is a single CR within the line; lines must end with CRLF or LF"
+            "Die Zeile endet mit einem einzelnen CR; zulässig ist CRLF oder LF",
+            "the line ends with a single CR; lines must end with CRLF or LF"
         ),
         DiagnosticCode::UnterminatedFieldList => text!(
             language,
@@ -140,6 +140,16 @@ pub(super) fn diagnostic(d: &Diagnostic, language: Language) -> String {
             language,
             format!("{element} hat {value} Felder"),
             format!("{element} has {value} fields")
+        ),
+        DiagnosticCode::ElementAfterComment => text!(
+            language,
+            format!("{value} steht hinter einem Kommentar und wurde gelesen"),
+            format!("{value} follows a comment and was read")
+        ),
+        DiagnosticCode::MalformedComment => text!(
+            language,
+            "Der Kommentar ist nicht geschlossen, oder es folgt Text; die Zeile zählt nicht",
+            "the comment is not closed or is followed by text; the line was ignored"
         ),
         DiagnosticCode::UnexpectedBom => text!(
             language,

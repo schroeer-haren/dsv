@@ -41,6 +41,7 @@ export type DsvErrorCode =
   | 'no-element'
   | 'unknown-field'
   | 'forbidden-character'
+  | 'not-representable'
   | 'not-initialized'
   | 'internal';
 

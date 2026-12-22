@@ -485,6 +485,17 @@ Alle anderen Zeilen bleiben, wie sie waren. Der neue Wert darf keine Zeichen
 enthalten, die Feld oder Zeile beenden. `set_fields` nimmt viele Änderungen auf
 einmal und führt alle oder keine aus.
 
+Nach jeder Änderung wird die Zeile neu gelesen: Sie muss dasselbe Element mit denselben
+Kommentaren sein und genau die erwarteten Felder haben. Nur wo das sonst scheiterte, kommt
+mehr hinzu als der Wert: das Semikolon am Zeilenende, und leere Felder, wenn die Zeile vor
+dem gesuchten Feld endet. Das Element `FORMAT` hat in jeder Datei die Felder `listart` und
+`version`, auch in DSV6; alle übrigen Namen gibt es nur für DSV7 und DSV8.
+
+**Kommentare** gelten wie in 1.2.0: Ein Element hinter einem Kommentar in derselben Zeile
+wird gelesen (`element-after-comment`), sofern es eindeutig außerhalb steht. Sonst zählt die
+Zeile nicht (`malformed-comment`), denn eine gestrichene Zeile darf nie zum Element werden.
+**Ein einzelnes CR** ist ein Zeilenende (`unexpected-line-ending`).
+
 Das ersetzt die vier `…PreservingDefects`-Funktionen aus 1.x. Sie verloren
 Kommentare und Leerzeilen; `set_field` verliert nichts. Eine Schreiboption, die
 Mängel durchlässt, gibt es nicht mehr.
@@ -556,8 +567,11 @@ impl Wertungsklasse {
   Wertungen als „bitte prüfen“ und verschweigt sie nicht.
 - **Vertauschte Grenzen** kommen in echten Dateien vor (829 Wertungen). Die Werte
   bleiben, wie sie sind, `umfasst` kommt mit beiden Reihenfolgen zurecht.
-- **Schreibweise der offenen Klasse:** Gelesen wird jede untere Grenze `0` mit oberer
-  Grenze `9999`, `0` oder leer, bei beiden Typen. Geschrieben wird immer
+- **Ein Weg zu jedem Text:** `0` und `9999` heißen in der Datei „ohne Grenze“. Eine Klasse mit
+  solchen Werten, eine ohne jede Grenze und `Unbekannt` mit deutbarem Inhalt würden als etwas
+  anderes wieder gelesen; `write` lehnt sie mit `invalid-value` ab.
+- **Schreibweise der offenen Klasse:** Gelesen wird jede untere Grenze `0` (auch `0000`) mit
+  oberer Grenze `9999`, `0` oder leer, bei beiden Typen. Geschrieben wird immer
   `JG;0;9999;`, die Form aus den Beispielen der Norm. „Und jünger“ wird als `0`
   geschrieben, wie ihr Text es verlangt, „und älter“ als untere Grenze `0`.
 
@@ -852,9 +866,10 @@ pub struct Diagnostic {
 | `start-type-mismatch`, `implausible-value`                                            | warning  | error     |
 | `unknown-verein`, `incomplete-relay`                                                  | warning  | warning   |
 | `conditional-field-required`                                                          | warning¹ | warning¹  |
-| `unexpected-line-ending`                                                              | error    | –         |
 | `element-order-violation`, `unterminated-field-list`, `unexpected-field-count`        | warning  | –         |
 | `unexpected-bom`, `replacement-character`, `conflicting-rows`, `too-many-diagnostics` | warning  | –         |
+| `malformed-comment`, `unexpected-line-ending`                                         | warning  | –         |
+| `element-after-comment`                                                               | info     | –         |
 | `forbidden-character`, `invalid-input`, `unknown-field`                               | –        | error     |
 | `missing-dsv-id`                                                                      | –        | info      |
 
@@ -963,7 +978,9 @@ impl<'a> Element<'a> {
     pub fn name(&self) -> &'a str;
     pub fn fields(&self) -> impl Iterator<Item = &'a str>;
     pub fn field(&self, name: &str) -> Option<&'a str>;    // Name aus dem Schema
+    pub fn field_names(&self) -> impl Iterator<Item = &'static str>;   // leer, wenn unbekannt
     pub fn comment(&self) -> Option<&'a str>;
+    pub fn leading_comment(&self) -> Option<&'a str>;      // Kommentar vor dem Element
 }
 
 // Helfer
@@ -981,6 +998,7 @@ impl Betrag  { pub fn from_cents(value: u32) -> Betrag; pub fn cents(self) -> u3
 impl Datum   { pub fn new(jahr: u16, monat: u8, tag: u8) -> Option<Datum>; /* jahr(), monat(), tag() */ }
 impl Uhrzeit { pub fn new(stunde: u8, minute: u8) -> Option<Uhrzeit>; /* stunde(), minute() */ }
 // Alle vier: Copy, Ord, FromStr, Display. Datum zeigt sich als 2027-01-10, Zeit kurz als 1:02,45.
+// Strecke und Wertungsklasse: Display, etwa „4×50 m“ und „Jahrgang 2012 und jünger“.
 
 // Jeder Code-Typ. Die Version zählt, weil derselbe Code Verschiedenes heißen kann (Abschnitt 6.7).
 impl Technik {
@@ -1277,7 +1295,7 @@ export class DsvDocument {
   readonly listenart: string | undefined;
   readonly version: string | undefined;
   lines(): Line[];
-  elements(): DsvElement[]; // { line, name, fields, comment?, field(name) }
+  elements(): DsvElement[]; // { line, name, fields, comment?, leadingComment?, fieldNames, field(name) }
   setField(line: number, field: string, value: string): void;
   /** Alle Änderungen oder keine. */
   setFields(edits: Iterable<FieldEdit>): void;
@@ -1321,6 +1339,11 @@ export const Betrag: {
   fromCents(value: number): Betrag;
   format(betrag: Betrag): string;
 };
+export const Datum: { parse(text: string): Datum }; // prüft den Kalender
+export const Uhrzeit: { parse(text: string): Uhrzeit };
+export const Strecke: { format(strecke: Strecke): string };
+export const Wertungsklasse: { format(klasse: Wertungsklasse): string };
+// Ungültige Werte ergeben überall einen DsvError mit dem Code `invalid-input`.
 
 // Jeder Code-Typ, hier Technik
 export type Technik =
@@ -1923,7 +1946,7 @@ P6. P2 und P3 berühren verschiedene Dateien:
 | Paket | Ändert                                                                                                                 | Benutzt, ohne es zu ändern               |
 | ----- | ---------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
 | P2    | `schema/codes.rs`, neue Dateien in `schema/`, `list_def` in `schema/list.rs`, `tooling.rs`, `crates/xtask/src/main.rs` | `FieldType`, alle Werttypen aus `value/` |
-| P3    | `document/`, `value/`, `fuzz/`, `npm/shared/src/values.ts` und `DsvDocument` in `api.ts` und `dsv-bridge`              | `FieldType`, `list_def`                  |
+| P3    | `document/`, `value/`, `fuzz/`, `npm/shared/src/values.ts`, `DsvDocument` in `api.ts` und in der Brücke                | `FieldType`, `list_def`                  |
 
 `schema/field.rs`, `schema/macros.rs` und die Signaturen in `value/` sind die Naht. Wer dort
 etwas ändern muss, stimmt es ab. Einen neuen Datentyp legt P3 in `value/` an. P7 kann beginnen, sobald P5 oder P6 ein Modell liefert. Der Umfang ist relativ zu
@@ -2027,6 +2050,24 @@ Zwei Folgerungen für die nächsten Pakete:
   der DSV-Zeilen. Neue Abhängigkeiten in Kern und Brücke misst `messen.yml`, bevor sie bleiben.
 - **`none` im Schema trägt die Verlustregel.** Ein Feld, für dessen leeren Wert die Norm eine
   eigene Schreibweise hat, braucht `none(…)`. Fehlt es, wird aus einer Lücke still eine Aussage.
+
+### 13.2 Was Paket 3 ergeben hat
+
+**Vergleich mit 1.2.0 aus npm** (`npm/tests/vergleich.ts`, in jedem Lauf): 172 Dateien mit
+259.525 Zeilen, 300.000 zufällige Zeilen aus Klammern, Trennzeichen und Leerraum und gut 66.000
+Zeiten, Tage und Uhrzeiten, echte und verfälschte. Beträge deckt die gemeinsame Tabelle ab,
+dazu sind alle 1.204 echten lesbar. Drei Abweichungen sind gewollt, jede andere ist ein Fehler:
+
+1. Ein einzelnes CR beendet die Zeile, `\r\r\n` ebenso. In 1.2.0 gehört das CR zum Inhalt.
+2. Leerraum hinter dem letzten Semikolon ergibt kein zusätzliches leeres Feld.
+3. Steht vor dem ersten Semikolon U+2028 oder U+2029, wird ein Element hinter einem Kommentar
+   trotzdem gelesen.
+
+**Gleiches Verhalten in beiden Sprachen** sichert eine Tabelle,
+`crates/dsv/tests/werte.json`, die Rust, TypeScript und der Vergleich mit 1.2.0 lesen.
+
+**Speicher:** `DsvDocument` schickt den Text nicht mehr zurück und zählt Zeilen ohne Element
+nicht auf. 10 MB Leerzeilen brauchen 31 MB; vorher scheiterten sie.
 
 ## 14. Risiken
 

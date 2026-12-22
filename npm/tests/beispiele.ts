@@ -78,7 +78,7 @@ await test('9.7 Einen Mangel in einer fremden Datei beheben', async () => {
   document.setFields(
     document
       .elements()
-      .filter((e) => e.name === 'KAMPFGERICHT' && e.fields[3] === '')
+      .filter((e) => e.name === 'KAMPFGERICHT' && e.field('vereinDesKampfrichters') === '')
       .map(({ line }) => ({ line, field: 'vereinDesKampfrichters', value: 'SV Musterstadt' })),
   );
   assert.equal(document.text, original);

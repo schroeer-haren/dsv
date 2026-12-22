@@ -99,7 +99,7 @@ export interface Line {
   number: number;
   /** Inhalt ohne Zeilenende. */
   text: string;
-  /** `\r\n`, `\n` oder leer am Ende der Datei. */
+  /** `\r\n`, `\n`, in mangelhaften Dateien `\r` oder `\r\r\n`; leer am Ende der Datei. */
   ending: string;
   /** Was in der Zeile steht. */
   kind: 'element' | 'comment' | 'blank';
@@ -113,8 +113,25 @@ export interface DsvElement {
   name: string;
   /** Felder ohne umgebende Leerzeichen. */
   fields: string[];
-  /** Ein Kommentar hinter dem letzten Feld. */
+  /** Ein Kommentar hinter dem letzten Feld, mit seinen Klammern. */
   comment?: string;
+  /** Kommentare vor dem Element in derselben Zeile, mit ihren Klammern. */
+  leadingComment?: string;
+  /**
+   * Die Namen der Felder nach der Norm, in der Reihenfolge von `fields`.
+   *
+   * Leer, wenn die Bibliothek das Element nicht kennt oder die Datei zu einer anderen
+   * Listenart oder Version gehört, etwa zu DSV6. Eine mangelhafte Zeile kann mehr oder
+   * weniger Felder haben als Namen.
+   */
+  fieldNames: readonly string[];
+  /**
+   * Ein Feld nach seinem Namen in der Norm, etwa `vereinDesKampfrichters`.
+   *
+   * `undefined`, wenn das Element kein solches Feld hat, die Zeile davor endet oder die
+   * Namen unbekannt sind.
+   */
+  field(name: string): string | undefined;
 }
 
 /** Eine Änderung an einem Feld. */
@@ -128,28 +145,39 @@ export interface FieldEdit {
 }
 
 interface DocumentData {
-  text: string;
   listenart?: string;
   version?: string;
-  lines: (Line & { element?: Omit<DsvElement, 'line'> })[];
+  fieldNames: Record<string, string[]>;
+  elements: Omit<DsvElement, 'fieldNames' | 'field'>[];
+  /** Nummern der Kommentarzeilen. */
+  comments: number[];
 }
 
-/** Eine DSV-Datei, wie sie dasteht: Unverändert zurückgeschrieben ergibt sich derselbe Text. */
+/**
+ * Eine DSV-Datei, wie sie dasteht: Unverändert zurückgeschrieben ergibt sich derselbe Text.
+ *
+ * Anders als `read` nimmt die Klasse jede Version und jede Listenart an, auch DSV6, und jede
+ * noch so kaputte Zeile. Befunde gibt es hier nicht.
+ */
 export class DsvDocument {
+  #text: string;
   #data: DocumentData;
 
-  private constructor(data: DocumentData) {
+  private constructor(text: string, data: DocumentData) {
+    this.#text = text;
     this.#data = data;
   }
 
-  /** Nimmt eine Datei an, jede Version und jede Listenart. */
+  /** Nimmt eine Datei an. Wirft einen `DsvError`, wenn sie leer oder nicht in UTF-8 ist. */
   static parse(data: Uint8Array | string): DsvDocument {
-    return new DsvDocument(call((bridge) => bridge.document(toBytes(data))));
+    const bytes = toBytes(data);
+    const document = call<DocumentData>((bridge) => bridge.document(bytes));
+    return new DsvDocument(decoder.decode(bytes), document);
   }
 
   /** Der ganze Text. */
   get text(): string {
-    return this.#data.text;
+    return this.#text;
   }
 
   /** Die Listenart, wie sie im Element `FORMAT` steht. */
@@ -164,31 +192,62 @@ export class DsvDocument {
 
   /** Alle Zeilen; zusammen ergeben sie den Text. */
   lines(): Line[] {
-    return this.#data.lines.map(({ number, text, ending, kind }) => ({
-      number,
-      text,
-      ending,
-      kind,
-    }));
+    const elements = new Set(this.#data.elements.map(({ line }) => line));
+    const comments = new Set(this.#data.comments);
+    const lines: Line[] = [];
+    for (const [, text = '', ending = ''] of this.#text.matchAll(LINE)) {
+      if (text === '' && ending === '') break;
+      const number = lines.length + 1;
+      const kind = elements.has(number) ? 'element' : comments.has(number) ? 'comment' : 'blank';
+      lines.push({ number, text, ending, kind });
+    }
+    return lines;
   }
 
   /** Alle Elemente in ihrer Reihenfolge. */
   elements(): DsvElement[] {
-    return this.#data.lines.flatMap(({ number, element }) =>
-      element === undefined ? [] : [{ line: number, ...element }],
-    );
+    // Als `Map`, weil ein Element auch `constructor` heißen könnte.
+    const names = new Map(Object.entries(this.#data.fieldNames));
+    return this.#data.elements.map((element) => {
+      const fields = [...element.fields];
+      const fieldNames = names.get(element.name) ?? [];
+      const field = (name: string): string | undefined => {
+        const position = fieldNames.indexOf(name);
+        return position === -1 ? undefined : fields[position];
+      };
+      return { ...element, fields, fieldNames, field };
+    });
   }
 
-  /** Ändert ein Feld. Alle anderen Zeichen bleiben, wie sie sind. */
+  /**
+   * Ändert ein Feld. Alle anderen Zeichen bleiben, wie sie sind.
+   *
+   * Wer viele Felder ändert, nimmt `setFields`: Jeder Aufruf geht durch die ganze Datei.
+   */
   setField(line: number, field: string, value: string): void {
     this.setFields([{ line, field, value }]);
   }
 
-  /** Ändert mehrere Felder: alle oder, bei einem Fehler, keins. */
+  /**
+   * Ändert mehrere Felder: alle oder, bei einem Fehler, keins.
+   *
+   * Der neue Inhalt ersetzt das Feld mit seinen Leerzeichen. Endet die Zeile vor dem Feld,
+   * entstehen dazwischen leere Felder. Fehlt ihr das Semikolon am Ende, kommt es hinzu, wenn
+   * das Feld sonst nicht zu erkennen wäre. Wird ein Feld mehrmals genannt, gilt die letzte
+   * Änderung.
+   */
   setFields(edits: Iterable<FieldEdit>): void {
     const changes = stringify([...edits]);
-    this.#data = call((bridge) => bridge.documentSetFields(toBytes(this.text), changes));
+    const { text, ...data } = call<DocumentData & { text: string }>((bridge) =>
+      bridge.documentSetFields(toBytes(this.#text), changes),
+    );
+    this.#text = text;
+    this.#data = data;
   }
 }
+
+/** Eine Zeile und ihr Ende. Am Schluss der Datei passt der Ausdruck auch auf nichts. */
+const LINE = /([^\r\n]*)(\r?\r\n|\n|\r|$)/g;
+const decoder = new TextDecoder('utf-8', { ignoreBOM: true });
 
 export { DsvError };

@@ -78,6 +78,7 @@ impl fmt::Display for Datum {
     }
 }
 
+/// Liest dieselbe Form, nicht die der Datei: `2027-01-10`.
 impl FromStr for Datum {
     type Err = ParseValueError;
 
@@ -125,7 +126,27 @@ impl<'de> serde::Deserialize<'de> for Datum {
 
 #[cfg(test)]
 mod tests {
+    use proptest::prelude::*;
+
     use super::*;
+
+    proptest! {
+        /// Beide Schreibweisen ergeben wieder denselben Tag, und Tage sortieren wie ihr Text.
+        #[test]
+        fn hin_und_zurueck(a in tag(), b in tag()) {
+            let mut out = String::new();
+            Datum::encode(&a, &mut out);
+            prop_assert_eq!(<Datum as FieldType>::decode(&out, Version::Dsv7), Some(a));
+            let (text_a, text_b) = (std::format!("{a}"), std::format!("{b}"));
+            prop_assert_eq!(text_a.parse(), Ok(a));
+            prop_assert_eq!(a.cmp(&b), text_a.cmp(&text_b));
+        }
+    }
+
+    fn tag() -> impl Strategy<Value = Datum> {
+        (0..=9999_u16, 1..=12_u8, 1..=31_u8)
+            .prop_filter_map("kein Tag des Kalenders", |(j, m, t)| Datum::new(j, m, t))
+    }
 
     #[test]
     fn kennt_den_kalender() {

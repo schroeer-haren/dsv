@@ -8,6 +8,8 @@
 
 mod json_path;
 
+use std::collections::BTreeMap;
+
 use dsv::{
     Diagnostic, Document, EditError, Ergebnisliste, FieldEdit, Language, LineKind, Model,
     ReadError, Reading, Version, WriteError, WriteOptions,
@@ -58,16 +60,18 @@ pub fn write(liste: &str, options: &str) -> String {
     })
 }
 
-/// Zerlegt eine Datei in Zeilen, ohne sie zu deuten.
+/// Zerlegt eine Datei, ohne sie zu deuten. Den Text selbst schickt die Antwort nicht zurück,
+/// und Zeilen ohne Element zählt sie nicht auf: Beides hat die andere Seite schon.
 #[must_use]
 pub fn document(data: &[u8]) -> String {
     respond(|| {
         let document = Document::parse(data).map_err(|e| Failure::read(&e, Language::En))?;
-        Ok(ok(&DocumentOutput::new(&document)))
+        Ok(ok(&DocumentOutput::new(&document, None)))
     })
 }
 
-/// Ändert Felder einer Datei. `edits`: `[{ line, field, value }]`.
+/// Ändert Felder einer Datei. `edits`: `[{ line, field, value }]`. Die Antwort enthält auch
+/// den neuen Text.
 #[must_use]
 pub fn document_set_fields(data: &[u8], edits: &str) -> String {
     respond(|| {
@@ -76,7 +80,7 @@ pub fn document_set_fields(data: &[u8], edits: &str) -> String {
         document
             .set_fields(edits.into_iter().map(|e| FieldEdit::new(e.line, e.field, e.value)))
             .map_err(|error| Failure::edit(&error))?;
-        Ok(ok(&DocumentOutput::new(&document)))
+        Ok(ok(&DocumentOutput::new(&document, Some(document.as_str()))))
     })
 }
 
@@ -191,56 +195,64 @@ impl Entry {
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct DocumentOutput<'a> {
-    text: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    text: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     listenart: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     version: Option<&'a str>,
-    lines: Vec<LineOutput<'a>>,
+    /// Zu jedem Elementnamen der Datei die Namen seiner Felder, soweit bekannt.
+    field_names: BTreeMap<&'a str, Vec<&'static str>>,
+    elements: Vec<ElementOutput<'a>>,
+    /// Nummern der Kommentarzeilen.
+    comments: Vec<u32>,
 }
 
 #[derive(Serialize)]
-struct LineOutput<'a> {
-    number: u32,
-    text: &'a str,
-    ending: &'a str,
-    kind: &'static str,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    element: Option<ElementOutput<'a>>,
-}
-
-#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct ElementOutput<'a> {
+    line: u32,
     name: &'a str,
     fields: Vec<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     comment: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    leading_comment: Option<&'a str>,
 }
 
 impl<'a> DocumentOutput<'a> {
-    fn new(document: &'a Document) -> Self {
-        let lines = document.lines().map(|line| {
-            let (kind, element) = match line.kind {
-                LineKind::Element(element) => (
-                    "element",
-                    Some(ElementOutput {
+    fn new(document: &'a Document, text: Option<&'a str>) -> Self {
+        let mut output = Self {
+            text,
+            listenart: document.listenart(),
+            version: document.version(),
+            field_names: BTreeMap::new(),
+            elements: Vec::new(),
+            comments: Vec::new(),
+        };
+        for line in document.lines() {
+            match line.kind {
+                LineKind::Element(element) => {
+                    output
+                        .field_names
+                        .entry(element.name())
+                        .or_insert_with(|| element.field_names().collect());
+                    output.elements.push(ElementOutput {
+                        line: line.number,
                         name: element.name(),
                         fields: element.fields().collect(),
                         comment: element.comment(),
-                    }),
-                ),
-                LineKind::Comment => ("comment", None),
-                LineKind::Blank => ("blank", None),
-            };
-            LineOutput { number: line.number, text: line.text, ending: line.ending, kind, element }
-        });
-        Self {
-            text: document.as_str(),
-            listenart: document.listenart(),
-            version: document.version(),
-            lines: lines.collect(),
+                        leading_comment: element.leading_comment(),
+                    });
+                }
+                LineKind::Comment => output.comments.push(line.number),
+                LineKind::Blank => {}
+            }
         }
+        output.field_names.retain(|_, names| !names.is_empty());
+        output
     }
 }
 
@@ -382,7 +394,12 @@ mod tests {
     fn dokument_aendern() {
         let edits = r#"[{"line":2,"field":"software","value":"x"}]"#;
         let antwort = json(&document_set_fields(DATEI, edits));
-        assert_eq!(antwort["ok"]["lines"][1]["element"]["fields"][0], "x");
+        assert_eq!(antwort["ok"]["elements"][1]["fields"][0], "x");
         assert_eq!(antwort["ok"]["listenart"], "Vereinsergebnisliste");
+        assert_eq!(antwort["ok"]["fieldNames"]["ERZEUGER"][0], "software");
+        assert!(antwort["ok"]["text"].as_str().unwrap().contains("ERZEUGER:x;"));
+
+        let antwort = json(&document("\n\n(* x *)\n".as_bytes()));
+        assert_eq!(antwort["ok"], json(r#"{"fieldNames":{},"elements":[],"comments":[3]}"#));
     }
 }

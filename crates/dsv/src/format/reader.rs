@@ -85,22 +85,27 @@ impl<'a> RowSource<'a> {
         let mut counts = vec![0_u32; self.list.elements.len()];
         let mut frame = Frame::default();
 
+        let mut bare_cr = false;
         for line in lexer::lines(self.text) {
+            if line.ending == "\r" && !bare_cr {
+                bare_cr = true;
+                report.push(Finding::new(DiagnosticCode::UnexpectedLineEnding).line(line.number));
+            }
             if line.text.contains(char::REPLACEMENT_CHARACTER) {
                 report.push(Finding::new(DiagnosticCode::ReplacementCharacter).line(line.number));
             }
-            let lexed = lexer::lex(line.text);
-            if line.text.trim_end_matches('\r').contains('\r') {
-                report.push(Finding::new(DiagnosticCode::UnexpectedLineEnding).line(line.number));
-                // In einer Elementzeile fallen die übrigen Zeilen als überzählige Felder auf,
-                // in einer Kommentarzeile fielen sie sonst unter den Tisch.
-                if matches!(lexed, Lexed::Comment) {
-                    report.lose(line.number, "", None, line.text.trim());
+            let raw = match lexer::lex(line.text) {
+                Lexed::Element(raw) => raw,
+                Lexed::Comment { malformed: true } => {
+                    report.push(Finding::new(DiagnosticCode::MalformedComment).line(line.number));
+                    continue;
                 }
-            }
-            let Lexed::Element(raw) = lexed else {
-                continue;
+                Lexed::Comment { malformed: false } | Lexed::Blank => continue,
             };
+            if raw.leading_comment.is_some() {
+                let finding = Finding::new(DiagnosticCode::ElementAfterComment).line(line.number);
+                report.push(finding.value(raw.name));
+            }
             if frame.element(raw, line.number, report) {
                 continue;
             }

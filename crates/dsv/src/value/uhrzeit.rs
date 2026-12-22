@@ -6,6 +6,15 @@ use super::{ParseValueError, two_digits};
 use crate::schema::{FieldType, Version};
 
 /// Uhrzeit auf die Minute genau.
+///
+/// ```
+/// use dsv::Uhrzeit;
+///
+/// let beginn: Uhrzeit = "09:00".parse()?;
+/// assert_eq!((beginn.stunde(), beginn.minute()), (9, 0));
+/// assert_eq!(Uhrzeit::new(24, 0), None);
+/// # Ok::<(), dsv::ParseValueError>(())
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(feature = "tooling", derive(ts_rs::TS))]
 #[cfg_attr(feature = "tooling", ts(type = "`${number}:${number}`"))]
@@ -40,6 +49,7 @@ impl fmt::Display for Uhrzeit {
     }
 }
 
+/// Liest die Schreibweise der Norm: Stunde und Minute mit je zwei Ziffern.
 impl FromStr for Uhrzeit {
     type Err = ParseValueError;
 

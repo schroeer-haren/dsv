@@ -1,0 +1,69 @@
+# Fuzzing des Kerns, siehe fuzz/README.md. Läuft nicht im Pull Request.
+name: Fuzzing
+
+on:
+  schedule:
+    - cron: '17 3 * * 0'
+  workflow_dispatch:
+    inputs:
+      minuten:
+        description: Dauer je Ziel in Minuten
+        default: '60'
+  push:
+    branches: ['fuzz/**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fuzz-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: never
+  RUSTUP_TOOLCHAIN: nightly # geht rust-toolchain.toml vor
+  MINUTEN: ${{ inputs.minuten || '60' }}
+
+jobs:
+  fuzz:
+    name: ${{ matrix.ziel }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        ziel: [document, read, write, werte]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: fuzz
+      - run: cargo install cargo-fuzz --version 0.13.2 --locked
+      # Was frühere Läufe gefunden haben, spart dem nächsten den Weg dorthin.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: fuzz/corpus/${{ matrix.ziel }}
+          key: fuzz-${{ matrix.ziel }}-${{ github.run_id }}
+          restore-keys: fuzz-${{ matrix.ziel }}-
+      - name: Startbestand
+        run: |
+          mkdir -p fuzz/corpus/${{ matrix.ziel }}
+          if [ ${{ matrix.ziel }} != werte ]; then
+            cp test/fixtures/real/* test/fixtures/synth/*.dsv* fuzz/corpus/${{ matrix.ziel }}/
+          else
+            printf '1:02,45' > fuzz/corpus/werte/zeit
+            printf '2027-01-10' > fuzz/corpus/werte/datum
+          fi
+      # Ohne Sanitizer, denn der Kern verbietet `unsafe`; dafür mehr Durchläufe. 10 Sekunden für
+      # 64 KB verfehlt nur, was quadratisch arbeitet. Im Fork-Modus übergeht libFuzzer Zeit- und
+      # Speicherfunde, wenn man es nicht abschaltet.
+      - run: >
+          cargo fuzz run -s none --jobs 4 ${{ matrix.ziel }} --
+          -max_total_time=$((MINUTEN * 60)) -max_len=65536 -timeout=10 -rss_limit_mb=1024
+          -ignore_timeouts=0 -ignore_ooms=0 -dict=fuzz/dsv.dict -print_final_stats=1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: fund-${{ matrix.ziel }}
+          path: fuzz/artifacts

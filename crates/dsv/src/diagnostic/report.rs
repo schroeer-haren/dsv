@@ -331,10 +331,8 @@ impl Report {
             Some(field) => in_line.any(|loss| loss.field.as_ref() == Some(field)),
             // Überzählige Felder haben keinen Namen; nur ihr eigener Befund meint sie.
             None => {
-                matches!(
-                    diagnostic.code,
-                    DiagnosticCode::UnexpectedFieldCount | DiagnosticCode::UnexpectedLineEnding
-                ) && in_line.any(|loss| loss.field.is_none())
+                diagnostic.code == DiagnosticCode::UnexpectedFieldCount
+                    && in_line.any(|loss| loss.field.is_none())
             }
         }
     }

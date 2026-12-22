@@ -29,6 +29,13 @@ impl fmt::Display for ParseValueError {
 impl core::error::Error for ParseValueError {}
 
 /// Länge eines Wettkampfs, bei Staffeln mit der Zahl der Teilnehmenden.
+///
+/// ```
+/// use dsv::Strecke;
+///
+/// assert_eq!(Strecke::einzel(100).to_string(), "100 m");
+/// assert_eq!(Strecke::staffel(4, 50).to_string(), "4×50 m");
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "camelCase", deny_unknown_fields))]
@@ -68,4 +75,138 @@ impl fmt::Display for Strecke {
 /// Zwei Ziffern als Zahl.
 fn two_digits(tens: u8, ones: u8) -> Option<u8> {
     (tens.is_ascii_digit() && ones.is_ascii_digit()).then(|| (tens - b'0') * 10 + (ones - b'0'))
+}
+
+/// Dieselbe Tabelle prüft die TypeScript-Seite (`npm/tests/werte.ts`) und die Fassung 1.2.0
+/// aus npm (`npm/tests/vergleich.ts`).
+#[cfg(all(test, feature = "serde"))]
+// Clippy erkennt nur Funktionen mit `#[test]` als Test, nicht ihre Helfer.
+#[allow(clippy::unwrap_used, clippy::indexing_slicing)]
+mod tests {
+    use std::fmt::{Debug, Display};
+    use std::str::FromStr;
+    use std::string::{String, ToString};
+    use std::vec::Vec;
+
+    use serde::de::DeserializeOwned;
+    use serde_json::Value;
+
+    use super::*;
+    use crate::schema::codes::Klassentyp;
+    use crate::schema::{FieldType, Version};
+
+    fn table(path: &str) -> Vec<Vec<Value>> {
+        let all: Value = serde_json::from_str(include_str!("../../tests/werte.json")).unwrap();
+        let rows = serde_json::from_value(all.pointer(path).unwrap().clone()).unwrap();
+        assert!(!Vec::is_empty(&rows), "{path}");
+        rows
+    }
+
+    fn value<T: DeserializeOwned>(json: &Value) -> T {
+        serde_json::from_value(json.clone()).unwrap()
+    }
+
+    /// Die Schreibweise der Datei. Was sich lesen lässt, wird auch wieder so geschrieben.
+    fn norm<T>(name: &str)
+    where
+        T: for<'a> FieldType<Value<'a> = T> + DeserializeOwned + Debug + PartialEq,
+    {
+        for row in table(&std::format!("/norm/{name}")) {
+            let text = row[0].as_str().unwrap();
+            let expected: Option<T> = value(&row[1]);
+            assert_eq!(T::decode(text, Version::Dsv8), expected, "{name} {text:?}");
+            if let Some(expected) = expected {
+                let mut out = String::new();
+                T::encode(&expected, &mut out);
+                // Ein Betrag darf führende Nullen haben.
+                assert_eq!(T::decode(&out, Version::Dsv8), Some(expected), "{name} {text:?}");
+                assert!(text.ends_with(&out), "{name} {text:?} {out:?}");
+            }
+        }
+    }
+
+    fn input<T: FromStr + DeserializeOwned + Debug + PartialEq>(name: &str) {
+        for row in table(&std::format!("/eingabe/{name}")) {
+            let text = row[0].as_str().unwrap();
+            assert_eq!(text.parse().ok(), value::<Option<T>>(&row[1]), "{name} {text:?}");
+        }
+    }
+
+    fn display<T: Display + DeserializeOwned>(name: &str) {
+        for row in table(&std::format!("/anzeige/{name}")) {
+            assert_eq!(value::<T>(&row[0]).to_string(), row[1].as_str().unwrap(), "{name}");
+        }
+    }
+
+    #[test]
+    fn werte_aus_der_tabelle() {
+        norm::<Zeit>("zeit");
+        norm::<Datum>("datum");
+        norm::<Uhrzeit>("uhrzeit");
+        norm::<Betrag>("betrag");
+
+        input::<Zeit>("zeit");
+        input::<Datum>("datum");
+        input::<Uhrzeit>("uhrzeit");
+        input::<Betrag>("betrag");
+
+        display::<Zeit>("zeit");
+        display::<Betrag>("betrag");
+        display::<Strecke>("strecke");
+        display::<Wertungsklasse>("wertungsklasse");
+    }
+
+    #[test]
+    fn klassen_aus_der_tabelle() {
+        for row in table("/klassen") {
+            let text = |index: usize| row[index].as_str().unwrap();
+            let typ = Klassentyp::from_code(text(0), Version::Dsv8);
+            let klasse = Wertungsklasse::from_fields(Some(typ), text(1), text(2));
+            assert_eq!(klasse, value(&row[3]), "{row:?}");
+
+            // Geschrieben und wieder gelesen bleibt die Bedeutung.
+            let (typ, von, bis) = klasse.to_fields();
+            assert_eq!(Wertungsklasse::from_fields(Some(typ), &von, &bis), klasse, "{row:?}");
+        }
+        for row in table("/umfasst") {
+            let klasse: Wertungsklasse = value(&row[0]);
+            assert_eq!(klasse.umfasst(value(&row[1])), value(&row[2]), "{row:?}");
+        }
+    }
+
+    /// Im echten Bestand ist jeder Betrag und jede Klasse deutbar. 829 Wertungen nennen
+    /// ihre Jahrgänge vertauscht; sie bleiben so und umfassen trotzdem beide.
+    #[test]
+    fn echte_betraege_und_klassen() {
+        let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../../test/fixtures/real");
+        let (mut amounts, mut classes, mut swapped) = (0, 0, 0);
+        for entry in std::fs::read_dir(folder).unwrap() {
+            let bytes = std::fs::read(entry.unwrap().path()).unwrap();
+            let document = crate::Document::parse(&bytes).unwrap();
+            for element in document.elements() {
+                let fields: Vec<&str> = element.fields().collect();
+                match element.name() {
+                    "MELDEGELD" => {
+                        assert!(Betrag::decode(fields[1], Version::Dsv7).is_some(), "{fields:?}");
+                        amounts += 1;
+                    }
+                    "WERTUNG" => {
+                        let typ = Klassentyp::from_code(fields[3], Version::Dsv7);
+                        let klasse = Wertungsklasse::from_fields(Some(typ), fields[4], fields[5]);
+                        assert!(!matches!(klasse, Wertungsklasse::Unbekannt { .. }), "{fields:?}");
+                        if let Wertungsklasse::Jahrgang { von: Some(von), bis: Some(bis) } = klasse
+                            && von > bis
+                        {
+                            assert_eq!(klasse.umfasst(von), Some(true));
+                            assert_eq!(klasse.umfasst(bis), Some(true));
+                            swapped += 1;
+                        }
+                        classes += 1;
+                    }
+                    _ => {}
+                }
+            }
+        }
+        assert_eq!((amounts, classes, swapped), (1204, 35548, 829));
+    }
 }
