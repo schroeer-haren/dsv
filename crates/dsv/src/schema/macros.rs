@@ -93,7 +93,8 @@ macro_rules! rows {
 
 /// Beschreibt die Codes der Norm: Code, Name, Name in JSON, Klartext.
 ///
-/// `tolerated` nennt eine abweichende Schreibweise aus echten Dateien. Sie wird
+/// Heißt ein Code ab einer Version etwas anderes, steht er zweimal da: zuerst mit `since`,
+/// danach ohne. `tolerated` nennt eine abweichende Schreibweise aus echten Dateien; sie wird
 /// gelesen, aber nie geschrieben.
 macro_rules! codes {
     ($(
@@ -133,11 +134,19 @@ macro_rules! codes {
 
             /// Deutet einen Code. Die Version zählt, weil derselbe Code Verschiedenes
             /// heißen kann.
-            pub fn from_code(code: &str, _version: Version) -> Self {
+            pub fn from_code(code: &str, version: Version) -> Self {
+                let _ = version;
                 match code {
-                    $($code => Self::$variant,)+
+                    $($code $(if version >= $since)? => Self::$variant,)+
                     $($alias => Self::$target,)*
-                    _ => Self::Unbekannt(code.to_owned()),
+                    _ => {
+                        // Ein Code aus einer späteren Version behält seinen Namen; dass er hier
+                        // nicht gilt, meldet die Feldprüfung.
+                        $($(if code == $code && version < $since {
+                            return Self::$variant;
+                        })?)+
+                        Self::Unbekannt(code.to_owned())
+                    }
                 }
             }
 
@@ -161,6 +170,11 @@ macro_rules! codes {
 
             fn encode(value: &Self, out: &mut String) {
                 out.push_str(value.code());
+            }
+
+            fn means_same(value: &Self, version: Version) -> bool {
+                matches!(value, Self::Unbekannt(_))
+                    || Self::from_code(value.code(), version) == *value
             }
         }
 
@@ -209,8 +223,11 @@ macro_rules! codes {
 
         #[cfg(feature = "tooling")]
         impl crate::tooling::CodeTable for $name {
-            const ROWS: &'static [(&'static str, &'static str, &'static str)] =
-                &[$(($code, $json, $label)),+];
+            const ROWS: &'static [crate::tooling::CodeRow] = &[$({
+                let row = crate::tooling::CodeRow::new($code, $json, $label);
+                $(let row = row.since($since);)?
+                row
+            }),+];
             const ALIASES: &'static [(&'static str, &'static str)] =
                 &[$(($alias, Self::code(&Self::$target))),*];
         }

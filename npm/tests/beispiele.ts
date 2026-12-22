@@ -11,6 +11,7 @@ import {
   gueltigeZeit,
   index,
   isDsvError,
+  Meldegeldtyp,
   read,
   Technik,
   write,
@@ -98,6 +99,10 @@ await test('Codes, Zeiten und falsche Eingaben', async () => {
   assert.equal(Technik.label('ruecken'), 'Rücken');
   assert.equal(Technik.fromCode('Q', 8), 'unbekannt:Q');
   assert.equal(Technik.code('unbekannt:Q'), 'Q');
+  // Derselbe Code heißt je Version etwas anderes, ein Code aus DSV8 behält seinen Namen.
+  assert.equal(Meldegeldtyp.fromCode('Meldegeldpauschale', 7), 'pauschale-je-meldung');
+  assert.equal(Meldegeldtyp.fromCode('Meldegeldpauschale', 8), 'pauschale-je-verein');
+  assert.equal(Meldegeldtyp.fromCode('Teilnehmermeldegeld', 7), 'teilnehmermeldegeld');
   assert.equal(Zeit.format(Zeit.parse('00:01:02,45')), '1:02,45');
 
   const { liste } = read(await readFile(datei));

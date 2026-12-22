@@ -11,7 +11,7 @@ use std::fmt::Write as _;
 use std::path::Path;
 
 use dsv::ergebnisliste as erg;
-use dsv::tooling::{Codes, code_types};
+use dsv::tooling::{CodeRow, Codes, code_types};
 use ts_rs::{Config, TS};
 
 const HEADER: &str = "\
@@ -38,10 +38,7 @@ fn generate() -> Result<(), Box<dyn Error>> {
 
 /// Modelltypen. Gemeinsame Bausteine liegen oben, die Typen einer Liste in ihrem Namensraum.
 fn types() -> String {
-    let mut out = String::from(HEADER);
-    let union: Vec<_> = code_types().into_iter().map(|c| c.name).collect();
-    let _ = writeln!(out, "import type {{ {} }} from './codes.js';\n", union.join(", "));
-
+    let mut out = String::new();
     declare::<dsv::Datum>(&mut out);
     declare::<dsv::Uhrzeit>(&mut out);
     declare::<dsv::Zeit>(&mut out);
@@ -81,7 +78,13 @@ fn types() -> String {
     declare::<erg::Abloese>(&mut out);
     declare::<erg::Disqualifiziert>(&mut out);
     out.push_str("}\n");
-    tidy_docs(&out)
+
+    // Eingebunden wird nur, was ein Modell benutzt.
+    let words: Vec<_> = out.split(|c: char| !c.is_alphanumeric()).collect();
+    let mut used: Vec<_> = code_types().into_iter().map(|c| c.name).collect();
+    used.retain(|name| words.contains(&name.as_str()));
+    let import = format!("import type {{ {} }} from './codes.js';\n\n", used.join(", "));
+    format!("{HEADER}{import}{}", tidy_docs(&out))
 }
 
 /// Schreibt einen Typ mit seinem Doku-Kommentar. Strukturen werden zum `interface`, weil
@@ -108,8 +111,9 @@ fn codes() -> String {
     for Codes { name, docs, union, rows, aliases } in code_types() {
         let _ = writeln!(out, "{docs}export type {name} = {union};");
         let _ = writeln!(out, "{docs}export const {name}: CodeTable<{name}> = codeTable([");
-        for (code, json, label) in rows {
-            let _ = writeln!(out, "  ['{code}', '{json}', '{label}'],");
+        for CodeRow { code, json, label, since } in rows {
+            let since = since.map(|v| format!(", {}", v.number())).unwrap_or_default();
+            let _ = writeln!(out, "  ['{code}', '{json}', '{label}'{since}],");
         }
         out.push(']');
         if !aliases.is_empty() {

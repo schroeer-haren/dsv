@@ -52,6 +52,12 @@ pub(crate) trait FieldType {
     /// Liest den Wert ohne umgebende Leerzeichen; `None`, wenn er nicht lesbar ist.
     fn decode(raw: &str, version: Version) -> Option<Self::Value<'_>>;
     fn encode(value: &Self::Value<'_>, out: &mut String);
+
+    /// Ob die Schreibweise des Werts in dieser Version auch diesen Wert meint. Bei manchen
+    /// Codes hängt die Bedeutung an der Version; am Text allein sieht man das nicht.
+    fn means_same(_value: &Self::Value<'_>, _version: Version) -> bool {
+        true
+    }
 }
 
 /// Besonderheit eines Codes.

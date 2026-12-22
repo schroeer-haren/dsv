@@ -116,9 +116,60 @@ codes! {
         tolerated "SPR" => Sprecher;
     }
 
+    /// Wofür ein Meldegeld erhoben wird.
+    Meldegeldtyp {
+        "Meldegeldpauschale" => PauschaleJeVerein, "pauschale-je-verein", "Pauschale je Verein",
+            since Dsv8;
+        "Meldegeldpauschale" => PauschaleJeMeldung, "pauschale-je-meldung", "Pauschale je Meldung";
+        "Einzelmeldegeld" => Einzelmeldegeld, "einzelmeldegeld", "je Einzelstart";
+        "Staffelmeldegeld" => Staffelmeldegeld, "staffelmeldegeld", "je Staffelstart";
+        "Wkmeldegeld" => Wettkampfmeldegeld, "wettkampfmeldegeld",
+            "für einen bestimmten Wettkampf, geht den anderen vor";
+        "Mannschaftmeldegeld" => Mannschaftsmeldegeld, "mannschaftsmeldegeld",
+            "für Mannschaftswettkämpfe";
+        "Teilnehmermeldegeld" => Teilnehmermeldegeld, "teilnehmermeldegeld",
+            "je Person mit mindestens einer Einzelmeldung", since Dsv8;
+        "Abschnittspauschale" => Abschnittspauschale, "abschnittspauschale",
+            "je Verein und gemeldetem Abschnitt", since Dsv8;
+    }
+
     /// Art der Grenzen einer Wertungsklasse; im Modell steht sie in `Wertungsklasse`.
     Klassentyp {
         "JG" => Jahrgang, "jahrgang", "Jahrgang";
         "AK" => Altersklasse, "altersklasse", "Altersklasse";
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Meldegeldtyp::{
+        PauschaleJeMeldung, PauschaleJeVerein, Teilnehmermeldegeld, Unbekannt,
+    };
+    use super::Version::Dsv7;
+    use super::*;
+
+    #[test]
+    fn meldegeldpauschale_haengt_an_der_version() {
+        let read = Meldegeldtyp::from_code;
+        assert_eq!(read("Meldegeldpauschale", Dsv7), PauschaleJeMeldung);
+        assert_eq!(read("Meldegeldpauschale", Dsv8), PauschaleJeVerein);
+        // Ein Code aus DSV8 behält auch in einer DSV7-Datei seinen Namen.
+        assert_eq!(read("Teilnehmermeldegeld", Dsv7), Teilnehmermeldegeld);
+        assert_eq!(read("Startgeld", Dsv8), Unbekannt("Startgeld".to_owned()));
+    }
+
+    /// Beide Pauschalen schreiben sich gleich; nur eine meint in der Version dasselbe.
+    #[test]
+    fn schreiben_prueft_die_bedeutung_und_nicht_den_text() {
+        assert_eq!(PauschaleJeMeldung.code(), PauschaleJeVerein.code());
+        for (value, dsv7, dsv8) in [
+            (PauschaleJeMeldung, true, false),
+            (PauschaleJeVerein, false, true),
+            (Teilnehmermeldegeld, true, true),
+            (Unbekannt("Startgeld".to_owned()), true, true),
+        ] {
+            assert_eq!(Meldegeldtyp::means_same(&value, Dsv7), dsv7, "{value:?}");
+            assert_eq!(Meldegeldtyp::means_same(&value, Dsv8), dsv8, "{value:?}");
+        }
     }
 }

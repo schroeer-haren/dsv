@@ -5,11 +5,35 @@ use std::vec::Vec;
 
 use crate::schema::{Listenart, Version, codes, list_def};
 
-/// Tabelle eines Code-Typs: Code, Name in JSON, Klartext; dazu abweichende Schreibweisen
-/// mit der Variante, für die sie stehen.
+/// Eine Zeile einer Code-Tabelle.
+#[derive(Debug, Clone, Copy)]
+pub struct CodeRow {
+    /// Der Code, wie er in der Datei steht.
+    pub code: &'static str,
+    /// Name in JSON und TypeScript.
+    pub json: &'static str,
+    /// Klartext.
+    pub label: &'static str,
+    /// Gilt erst ab dieser Version.
+    pub since: Option<Version>,
+}
+
+impl CodeRow {
+    pub(crate) const fn new(code: &'static str, json: &'static str, label: &'static str) -> Self {
+        Self { code, json, label, since: None }
+    }
+
+    pub(crate) const fn since(self, version: Version) -> Self {
+        Self { since: Some(version), ..self }
+    }
+}
+
+
+/// Tabelle eines Code-Typs, dazu abweichende Schreibweisen mit der Variante, für die sie
+/// stehen.
 pub trait CodeTable: ts_rs::TS {
-    /// Code, Name in JSON, Klartext.
-    const ROWS: &'static [(&'static str, &'static str, &'static str)];
+    /// Die Codes in der Reihenfolge der Norm.
+    const ROWS: &'static [CodeRow];
     /// Abweichende Schreibweise und ihr üblicher Code.
     const ALIASES: &'static [(&'static str, &'static str)];
 }
@@ -23,8 +47,8 @@ pub struct Codes {
     pub docs: String,
     /// Der Typ als Union.
     pub union: String,
-    /// Code, Name in JSON, Klartext.
-    pub rows: &'static [(&'static str, &'static str, &'static str)],
+    /// Die Codes in der Reihenfolge der Norm.
+    pub rows: &'static [CodeRow],
     /// Abweichende Schreibweise und ihr üblicher Code.
     pub aliases: &'static [(&'static str, &'static str)],
 }
@@ -54,6 +78,7 @@ pub fn code_types() -> Vec<Codes> {
         table::<codes::Nichtwertung>(),
         table::<codes::Enm>(),
         table::<codes::Kampfrichterposition>(),
+        table::<codes::Meldegeldtyp>(),
     ]
 }
 

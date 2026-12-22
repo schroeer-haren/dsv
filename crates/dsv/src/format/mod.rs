@@ -40,12 +40,14 @@ fn check_cell(
     }
     let mut matching = def.codes.iter().filter(|allowed| allowed.code == raw).peekable();
     if matching.peek().is_none() {
-        let known: Vec<_> = def
+        let mut known: Vec<_> = def
             .codes
             .iter()
             .filter(|a| a.note == Note::Regular && a.applies(version, listenart))
             .map(|a| a.code)
             .collect();
+        // Ein Code mit zwei Bedeutungen je nach Version steht zweimal in der Tabelle.
+        known.dedup();
         return problem(Code::UnknownCode, None, known.join(", "));
     }
     match matching.find(|allowed| allowed.applies(version, listenart)) {

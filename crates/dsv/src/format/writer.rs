@@ -118,6 +118,9 @@ impl WriteCells for CellWriter<'_> {
             let code_point = format!("U+{:04X}", u32::from(character));
             let finding = self.finding(Code::ForbiddenCharacter, def.name).value(code_point);
             self.report.push(finding);
+        } else if matches!(cell, Cell::Value(content) if !T::means_same(content, version)) {
+            let finding = self.finding(Code::NotInVersion, def.name).value(value.as_str());
+            self.report.push(finding);
         } else if !def.is_none(&value) {
             self.check::<T>(def, &value);
         }
