@@ -27,21 +27,6 @@ export {
 } from './write/write-wettkampfdefinitionsliste.js';
 export { writeWettkampfergebnisliste } from './write/write-wettkampfergebnisliste.js';
 export { writeVereinsmeldeliste } from './write/write-vereinsmeldeliste.js';
-export { buildVereinsmeldeliste } from './write/build-vereinsmeldeliste.js';
-export type {
-  BuildOptions,
-  MeldungAbschnittInput,
-  MeldungAnsprechpartnerInput,
-  MeldungKampfrichterInput,
-  MeldungPersonInput,
-  MeldungStaffelInput,
-  MeldungStaffelStartInput,
-  MeldungStartInput,
-  MeldungTrainerInput,
-  MeldungVereinInput,
-  MeldungWettkampfInput,
-  VereinsmeldungInput,
-} from './write/build-vereinsmeldeliste.js';
 export { writeVereinsergebnisliste } from './write/write-vereinsergebnisliste.js';
 
 /**
@@ -204,3 +189,24 @@ export type { Diagnostic, DiagnosticCode, Severity } from './diagnostics/types.j
  * gegen `docs/public-api.md` ab.
  */
 export type * from './schema/generated.js';
+
+/**
+ * Der Schreibweg für eine selbst erzeugte Vereinsmeldeliste: Objekte statt
+ * Records. Die Eingabetypen tragen das Suffix `Input` und sind von denen des
+ * Objektgraphen verschieden — jener löst Bezüge auf, diese benennen sie.
+ */
+export { buildVereinsmeldeliste } from './write/build-vereinsmeldeliste.js';
+export type {
+  BuildOptions,
+  MeldungAbschnittInput,
+  MeldungAnsprechpartnerInput,
+  MeldungKampfrichterInput,
+  MeldungPersonInput,
+  MeldungStaffelInput,
+  MeldungStaffelStartInput,
+  MeldungStartInput,
+  MeldungTrainerInput,
+  MeldungVereinInput,
+  MeldungWettkampfInput,
+  VereinsmeldungInput,
+} from './write/build-vereinsmeldeliste.js';

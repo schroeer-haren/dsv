@@ -6,7 +6,7 @@ import type { DsvZipErrorCode } from '../../src/zip/index.js';
 import { DsvZipError, packDsv8z, unpackDsv8z } from '../../src/zip/index.js';
 
 const text = readFileSync('test/fixtures/synth/vereinsmeldung.dsv8', 'utf8');
-const NAME = '2026-03-15-Mustersta-SVMusterstadt-Me.DSV8';
+const NAME = '2026-03-15-Musterst-SVMusterstadt-Me.DSV8';
 
 function codeOf(action: () => unknown): DsvZipErrorCode {
   try {

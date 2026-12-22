@@ -202,6 +202,7 @@ Text → source → lexer → parse (+ schema, values, validate) → document
 
 ```
 diagnostics   → (nichts)
+zip           → parse
 source        → (nichts)
 lexer         → (nichts)
 schema        → (nichts)
@@ -279,8 +280,12 @@ dort aus den Ergebniszeilen **aggregiert** und sammelt alle Starts einer Person.
 Diese Entität steht so in keiner Datei — sie ist eine Ableitung, und das ist
 dokumentiert, statt sie als Dateiinhalt auszugeben.
 
-**Der Objektgraph ist read-only.** Es gibt keinen High-Level-Schreibpfad; die
-`write…`-Funktionen nehmen typisierte Records. Ein zweites Mutationsmodell auf
+**Der Objektgraph ist read-only.** Die `write…`-Funktionen nehmen typisierte
+Records. Für die eine Listenart, die ein Verein selbst erzeugt, gibt es
+`buildVereinsmeldeliste`: Die Funktion nimmt eigene Eingabetypen
+(`VereinsmeldungInput`), baut daraus Records und schreibt sie über
+`writeVereinsmeldeliste` — kein zweiter Schreibweg, sondern eine Schicht davor.
+Den Graphen selbst nimmt sie nicht an; ein zweites Mutationsmodell auf
 dem Graphen wäre die eigentliche Verdopplung des Wartungsaufwands, und der
 Nutzen gegenüber „Records bauen und `write…` aufrufen" ist gering.
 
@@ -508,13 +513,36 @@ verursacht noch angefasst hat. Dass der Weg einen eigenen Namen trägt und einen
 anderen Rückgabetyp hat, statt einer Option am Vorgabeweg, ist Absicht: Eine
 Nachlässigkeit soll man wollen müssen und danach sehen.
 
+### Zwei Prüfungen, die der Rücklese entgehen
+
+Die Rücklese urteilt über den fertigen Text und sieht zweierlei nicht:
+
+- **Was beim Zusammensetzen verschwindet oder gültig wird.** Ein Staffelname mit
+  Semikolon und Zeilenumbruch ergibt zwei einwandfreie Zeilen, ein vertippter
+  Feldname gar nichts. `src/write/check-cells.ts` prüft deshalb jeden Wert, bevor
+  daraus Text wird. Zeichen, die für irgendein Programm ein Feld, eine Zeile oder
+  den Text beenden, bleiben auch auf dem Weg über `…PreservingDefects` verwehrt;
+  andere Steuerzeichen reicht er durch und meldet sie.
+- **Was erst zwischen den Zeilen falsch ist.** Bezüge, Doppelungen, Startart und
+  Plausibilität prüft `src/validate/check-vereinsmeldeliste.ts`, heute nur für
+  die Vereinsmeldeliste — die einzige Listenart, die ein Verein selbst erzeugt.
+  Solche Befunde lassen die Datei lesbar und können aus einer eingelesenen Datei
+  stammen; `…PreservingDefects` reicht sie deshalb alle durch. Beim Lesen laufen
+  sie nicht mit, damit sich an den Diagnostics der `parse…`-Funktionen nichts
+  ändert. Alle 34 echten Vereinsmeldelisten bestehen die Prüfung.
+
+Ein leeres `anzahlStarter` ergibt keinen Befund zur Startart: Der
+Unterlassungswert ist „1 für Einzeldisziplin, ansonsten Anzahl der
+Staffelteilnehmer" und sagt damit nicht, was von beidem vorliegt.
+
 ## Validierungsregeln jenseits der Attributtypen
 
 Umgesetzt in `src/validate/`:
 
 - `FORMAT` muss erstes, `DATEIENDE` letztes **Element** sein (dsv8.md:331) —
   Kommentarzeilen davor sind zulässig
-- referenzierende Elemente müssen nach den referenzierten stehen
+- referenzierende Elemente müssen nach den referenzierten stehen — geprüft nur in
+  der Vereinsmeldeliste, siehe oben
 - Kardinalitäten pro (Listenart, Element), als `min`/`max` an der
   Listen-Schema-Tabelle
 - `BANKVERBINDUNG` und `LASTSCHRIFT` schließen einander aus (dsv8.md:828)
@@ -569,8 +597,13 @@ Der Kern ist strikt Node-frei (kein `Buffer`, kein `node:*`) und läuft in
 Browser, Deno, Workers und Edge. Ausgeliefert wird über `tsdown` als ESM + CJS +
 `.d.ts`, geprüft mit `publint` und `@arethetypeswrong/cli` im `check`-Skript.
 
-**Es gibt genau einen Einstiegspunkt.** `package.json` exportiert `"."` und
-`"./package.json"`, sonst nichts. Frühere Fassungen dieses Dokuments kündigten
+**Es gibt zwei Einstiegspunkte.** `"."` ist der Kern, `"./zip"` packt und
+entpackt die Variante `.DSV8z`. Er steht für sich, weil er `node:zlib` braucht:
+`CompressionStream` kennt das ZIP-Verfahren (`deflate-raw`) in Node 18 noch nicht
+und wäre asynchron. Der Rahmen des Archivs — genau eine Datei, keine ZIP64-Felder
+— ist klein genug, um ohne Abhängigkeit auszukommen. `typesVersions` nennt
+denselben Einstiegspunkt Werkzeugen, die `exports` nicht auswerten. Dass der
+Kern Node-frei bleibt, hält `test/package.test.ts` fest. Frühere Fassungen dieses Dokuments kündigten
 eine injizierbare Registry (`createDsvParser([…])`) und Subpath-Exports
 (`@schroeer-haren/dsv/node`) als Tree-Shaking-Maßnahme an; beides existiert
 nicht. `parseDsv` dispatcht auch nicht über eine Registry — es liest `FORMAT`
@@ -584,8 +617,6 @@ Bundle-Wirkung ist damit geringer als angekündigt.
 
 Bewusste Auslassungen, jede mit ihrem Grund:
 
-- **`.DSV8z` (ZIP)** — bräuchte eine Dependency. Die Bibliothek verarbeitet
-  Text, keine Archive.
 - **Streaming.** Selbst große Ergebnislisten sind einstellige MB. Der Weg
   dorthin bleibt offen: `collectItems` nimmt bereits ein
   `Iterable<SourceLine>` entgegen, und die Records sind azyklisch. Der
@@ -599,13 +630,7 @@ Bewusste Auslassungen, jede mit ihrem Grund:
 - **DSV7↔DSV8-Konvertierung** — gewollt und wegen der rein additiven Änderungen
   günstig zu bauen, aber nach 1.0: Sie vergrößert die einzufrierende
   Oberfläche, ohne den Weg zu 1.0 zu verkürzen.
-- **Dateinamen-Helfer.** Die Spec definiert `JJJJ-MM-TT-Ort-Zusatz.DSV8` samt
-  Kürzung, Umlaut-Transliteration und Kollisionsnummerierung
-  (dsv8.md:140–189) — eine ableitbare, testbare Funktion, die sonst niemand
-  anbietet. Sie ist **nicht implementiert**; frühere Fassungen dieses Dokuments
-  führten sie widersprüchlich zugleich als Alleinstellungsmerkmal und als
-  Auslassung. Für 1.0 gilt: nicht enthalten.
-- **High-Level-Schreibpfad** — siehe „Zwei API-Ebenen".
+- **Schreiben aus dem Objektgraph** — siehe „Zwei API-Ebenen".
 
 ## Testkonzept
 
