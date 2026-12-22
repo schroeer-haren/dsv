@@ -85,6 +85,11 @@ impl<'a> RawElement<'a> {
         Fields(self.list.map(|list| list.split(';')))
     }
 
+    /// Die Feldliste am Stück, ohne das letzte Semikolon.
+    pub(crate) const fn list(self) -> Option<&'a str> {
+        self.list
+    }
+
     /// Felder mit ihren Leerzeichen; Teile des Textes der Zeile.
     pub(crate) fn raw_fields(self) -> impl Iterator<Item = &'a str> {
         self.list.into_iter().flat_map(|list| list.split(';'))
@@ -106,13 +111,6 @@ impl<'a> RawElement<'a> {
 #[derive(Debug, Clone)]
 pub(crate) struct Fields<'a>(Option<core::str::Split<'a, char>>);
 
-impl<'a> Fields<'a> {
-    /// Eine Feldliste ohne ihr letztes Semikolon.
-    pub(crate) fn new(list: &'a str) -> Self {
-        Self(Some(list.split(';')))
-    }
-}
-
 impl<'a> Iterator for Fields<'a> {
     type Item = &'a str;
 
@@ -130,7 +128,11 @@ fn is_space(c: char) -> bool {
 
 /// Entfernt Leerraum an beiden Enden.
 pub(crate) fn trim(text: &str) -> &str {
-    text.trim_matches(is_space)
+    // Fast jedes Feld beginnt und endet mit einem sichtbaren ASCII-Zeichen.
+    match text.as_bytes() {
+        [] | [b'!'..=b'~'] | [b'!'..=b'~', .., b'!'..=b'~'] => text,
+        _ => text.trim_matches(is_space),
+    }
 }
 
 fn trim_start(text: &str) -> &str {
