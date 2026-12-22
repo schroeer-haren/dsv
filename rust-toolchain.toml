@@ -1,0 +1,7 @@
+# Feste Fassung, damit eine neue Clippy-Regel die CI nicht ohne Codeänderung rot macht.
+# Angehoben wird sie bewusst, mit den Korrekturen im selben Commit. Die Mindestversion steht
+# in Cargo.toml und wird in v2.yml eigens geprüft.
+[toolchain]
+channel = "1.100.1"
+profile = "minimal"
+components = ["clippy", "rustfmt"]
