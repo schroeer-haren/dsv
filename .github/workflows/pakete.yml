@@ -1,5 +1,5 @@
-# Baut beide npm-Pakete so, wie sie veröffentlicht werden, und prüft genau diese Dateien: das
-# Node-Paket auf jedem der acht Systeme. Den Release führt `release.yml` und ruft dies hier auf.
+# Baut das npm-Paket so, wie es veröffentlicht wird, und prüft genau diese Datei auf jedem der acht
+# Systeme. Den Release führt `release.yml` und ruft dies hier auf.
 name: Pakete
 
 on:
@@ -21,6 +21,7 @@ on:
       - 'npm/scripts/**'
       - 'probes/laden/**'
       - 'probes/next/**'
+      - 'probes/umgebungen/**'
 
 permissions:
   contents: read
@@ -97,7 +98,7 @@ jobs:
           if-no-files-found: error
 
   packen:
-    name: Beide Pakete packen
+    name: Paket packen
     needs: nativ
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -131,11 +132,9 @@ jobs:
       - name: Packen
         run: |
           mkdir pakete
-          for name in dsv dsv-web; do
-            (cd npm/$name && npm pack --pack-destination ../../pakete)
-          done
+          (cd npm/dsv && npm pack --pack-destination ../../pakete)
           (cd pakete && sha256sum *.tgz | tee SHA256SUMS)
-      # Sofort nach dem Packen: Was danach läuft, kann die Pakete nicht mehr verändern.
+      # Sofort nach dem Packen: Was danach läuft, kann das Paket nicht mehr verändern.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: pakete
@@ -143,14 +142,14 @@ jobs:
           if-no-files-found: error
       - name: Größe höchstens 8 MB gepackt und 16 MB entpackt
         run: |
-          file=$(ls pakete/schroeer-haren-dsv-2*.tgz)
+          file=$(ls pakete/schroeer-haren-dsv-*.tgz)
           packed=$(stat -c %s "$file") unpacked=$(tar xzOf "$file" | wc -c)
-          echo "Node-Paket: $packed Bytes gepackt, $unpacked entpackt" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "Paket: $packed Bytes gepackt, $unpacked entpackt" | tee -a "$GITHUB_STEP_SUMMARY"
           test "$packed" -le 8388608 && test "$unpacked" -le 16777216
       - name: Was die anderen Systeme zum Prüfen brauchen
         run: |
           mkdir pruefung && cp -r test/fixtures pruefung/fixtures
-          cp pakete/schroeer-haren-dsv-2*.tgz pruefung/dsv.tgz
+          cp pakete/schroeer-haren-dsv-*.tgz pruefung/dsv.tgz
           cp probes/laden/pruefe.mjs probes/web/ergebnis.mjs pruefung/
           cd pruefung
           echo '{ "private": true }' > package.json # sonst gölte die des Repositorys
@@ -163,7 +162,7 @@ jobs:
           path: pruefung
 
   form:
-    name: Form der Pakete
+    name: Form des Pakets
     needs: packen
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -176,17 +175,19 @@ jobs:
         with:
           name: pakete
           path: pakete
-      - name: Beide enthalten die Lizenztexte
+      - name: Alles liegt bei
         run: |
-          for file in pakete/*.tgz; do
-            tar xzOf "$file" package/THIRD-PARTY-LICENSES > lizenzen
-            grep -q 'The Rust Standard Library' lizenzen
-            tar xzOf "$file" package/LICENSE > /dev/null
-          done
-      - run: for file in pakete/*.tgz; do npx --yes publint@0.3.25 --strict "$file"; done
+          tar xzf pakete/*.tgz
+          grep -q 'The Rust Standard Library' package/THIRD-PARTY-LICENSES
+          grep -q 'wasm-bindgen v' package/THIRD-PARTY-LICENSES
+          test -s package/LICENSE && test -s package/web/dsv.wasm
+          test -s package/web/glue.mjs && test -s package/web/base64.mjs
+          test "$(ls package/native/*.node | wc -l)" = 8
+      - run: npx --yes publint@0.3.25 --strict pakete/*.tgz
+      # `/web` gibt es nur als ES-Modul; `require` lädt es ab Node.js 22.12. `dsv.wasm` hat keine Typen.
       - run: |
-          npx --yes @arethetypeswrong/cli@0.18.6 pakete/schroeer-haren-dsv-2*.tgz
-          npx --yes @arethetypeswrong/cli@0.18.6 pakete/schroeer-haren-dsv-web-*.tgz --profile esm-only --exclude-entrypoints ./dsv.wasm
+          npx --yes @arethetypeswrong/cli@0.18.6 pakete/*.tgz --exclude-entrypoints ./web ./dsv.wasm
+          npx --yes @arethetypeswrong/cli@0.18.6 pakete/*.tgz --profile esm-only --entrypoints ./web
 
   laden:
     name: Laden ${{ matrix.target }}
@@ -293,7 +294,7 @@ jobs:
       - name: Bauen und aufrufen
         working-directory: probes/next
         run: |
-          cp ../../pakete/schroeer-haren-dsv-2*.tgz dsv.tgz
+          cp ../../pakete/schroeer-haren-dsv-*.tgz dsv.tgz
           cp ../../test/fixtures/real/gh-dsvparser-sdm26.dsv7 test.dsv7
           docker build --quiet -t probe .
           docker run -d --name probe -p 3000:3000 probe
@@ -302,21 +303,48 @@ jobs:
           docker logs probe
           grep -q '"personen":1118,.*"fehler":"empty"' antwort.json
           grep -q '1118.*Personen' seite.html
+          # Der Server rechnet nativ, auch für Komponenten des Browsers, und nimmt kein WebAssembly mit.
+          curl -fs localhost:3000/auswahl | grep -q 'type="file"'
+          docker exec probe find .next/standalone -path '*dsv/native*' -name '*linux-x64-gnu.node' | grep -q .
+          if docker exec probe find .next/standalone -path '*@schroeer-haren/dsv/web*' | grep .; then exit 1; fi
+          # Der Browser bekommt das WebAssembly und nichts Natives.
+          docker exec probe grep -rl 'not-initialized' .next/static | grep -q .
+          if docker exec probe grep -rl 'linux-x64-gnu' .next/static; then exit 1; fi
           echo "Next.js: $(cat antwort.json)" >> "$GITHUB_STEP_SUMMARY"
+
+  umgebungen:
+    name: Jest, Vitest, Electron, Cloudflare Workers
+    needs: packen
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pakete
+          path: pakete
+      - working-directory: probes/umgebungen
+        run: |
+          npm install --no-audit --no-fund --no-save ../../pakete/*.tgz
+          node node_modules/electron/install.js
+          xvfb-run -a node --test alle.probe.mjs
 
   bestanden:
     name: Alle acht Systeme geprüft
-    needs: [packen, form, laden, alpine, mac-1, mac-2, mac-3, next]
+    needs: [packen, form, laden, alpine, mac-1, mac-2, mac-3, next, umgebungen]
     if: always()
     runs-on: ubuntu-24.04
     steps:
       - name: Urteil
         env:
-          PFLICHT: ${{ needs.packen.result }} ${{ needs.form.result }} ${{ needs.laden.result }} ${{ needs.alpine.result }} ${{ needs.next.result }}
+          PFLICHT: ${{ needs.packen.result }} ${{ needs.form.result }} ${{ needs.laden.result }} ${{ needs.alpine.result }} ${{ needs.next.result }} ${{ needs.umgebungen.result }}
           MAC: ${{ needs.mac-1.outputs.bestanden }}${{ needs.mac-2.outputs.bestanden }}${{ needs.mac-3.outputs.bestanden }}
         run: |
-          echo "packen, form, laden, alpine, next: $PFLICHT; macOS mit ARM: ${MAC:-nicht geprüft}"
-          test "$PFLICHT" = 'success success success success success'
+          echo "packen, form, laden, alpine, next, umgebungen: $PFLICHT; macOS mit ARM: ${MAC:-nicht geprüft}"
+          test "$PFLICHT" = 'success success success success success success'
           test "$MAC" = ja
       # Der Nachweis nennt die Prüfsummen und gilt damit nur für genau diese Pakete.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2

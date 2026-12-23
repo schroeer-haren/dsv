@@ -49,10 +49,10 @@ jobs:
     uses: ./.github/workflows/pakete.yml
 
   # Entscheidet, ob es weitergeht: Den Nachweis `geprueft` gibt es nur, wenn alle acht Systeme
-  # genau diese Pakete geladen haben. Das Ergebnis von `pakete` selbst taugt dafür nicht: Es ist
+  # genau dieses Paket geladen haben. Das Ergebnis von `pakete` selbst taugt dafür nicht: Es ist
   # auch dann `cancelled`, wenn nur ein früherer Versuch auf macOS keinen Runner bekam.
   freigabe:
-    name: Pakete sind geprüft
+    name: Paket ist geprüft
     needs: pakete
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
@@ -67,7 +67,7 @@ jobs:
           path: pakete
       - run: |
           cd pakete
-          test "$(wc -l < ../geprueft/SHA256SUMS)" = 2
+          test "$(wc -l < ../geprueft/SHA256SUMS)" = 1
           sha256sum --check --strict ../geprueft/SHA256SUMS
 
   browser:
@@ -79,7 +79,7 @@ jobs:
       fertig: true
 
   # Rechte lassen sich nicht je Ereignis vergeben. Deshalb hat der Probelauf einen eigenen Job, und
-  # nur die beiden darunter, die es allein beim Release gibt, dürfen sich bei npm anmelden.
+  # nur der darunter, den es allein beim Release gibt, darf sich bei npm anmelden.
   probe:
     name: Veröffentlichen nur durchspielen
     needs: [kern, freigabe, browser]
@@ -104,8 +104,7 @@ jobs:
       # Genau diese Fassung, weil sie mit dem Recht zum Veröffentlichen läuft.
       - &npm
         run: npm install -g npm@11.21.3 && test "$(npm --version)" = 11.21.3
-      - run: node npm/scripts/veroeffentlichen.mjs dsv
-      - run: node npm/scripts/veroeffentlichen.mjs dsv-web
+      - run: node npm/scripts/veroeffentlichen.mjs
 
   dsv:
     name: '@schroeer-haren/dsv veröffentlichen'
@@ -122,23 +121,4 @@ jobs:
       - *node
       - *pakete
       - *npm
-      - run: node npm/scripts/veroeffentlichen.mjs dsv --echt
-
-  # Abgeschaltet, bis der Inhaber das Paket bei npm angelegt und mit dieser Datei verknüpft hat.
-  # Danach unter Settings → Secrets and variables → Actions → Variables `DSV_WEB` auf `ja` setzen.
-  dsv-web:
-    name: '@schroeer-haren/dsv-web veröffentlichen'
-    needs: dsv
-    if: >-
-      ${{ !cancelled() && github.event_name == 'release' && needs.dsv.result == 'success'
-      && vars.DSV_WEB == 'ja' }}
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-      id-token: write
-    steps:
-      - *checkout
-      - *node
-      - *pakete
-      - *npm
-      - run: node npm/scripts/veroeffentlichen.mjs dsv-web --echt
+      - run: node npm/scripts/veroeffentlichen.mjs --echt

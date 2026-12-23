@@ -1,5 +1,5 @@
 // `use(init())` unter <Suspense> mit einer Error Boundary, auf Wunsch im Strict Mode.
-import { init, read } from '@schroeer-haren/dsv-web';
+import { init, read } from '@schroeer-haren/dsv';
 import { Component, createElement as h, StrictMode, Suspense, use } from 'react';
 import { createRoot } from 'react-dom/client';
 

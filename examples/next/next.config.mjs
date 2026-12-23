@@ -1,9 +1,12 @@
-// Für das Paket selbst ist hier nichts nötig. Nur wer eine Content-Security-Policy setzt,
-// ergänzt `'wasm-unsafe-eval'`. Next.js schreibt eigene Skripte in die Seite; strenger als
+// Auf dem Server rechnet das Paket mit einer nativen Datei, die Next.js nicht einbündeln kann.
+// Wer es nur im Browser braucht, importiert `@schroeer-haren/dsv/web` und lässt die Zeile weg.
+//
+// Eine Content-Security-Policy braucht `'wasm-unsafe-eval'`. Next.js schreibt eigene Skripte in die Seite; strenger als
 // `'unsafe-inline'` geht es mit einem Nonce, siehe dessen Dokumentation.
 const policy = "default-src 'self'; style-src 'self' 'unsafe-inline'; ";
 
 export default {
+  serverExternalPackages: ['@schroeer-haren/dsv'],
   headers: async () =>
     process.env.NODE_ENV === 'production'
       ? [

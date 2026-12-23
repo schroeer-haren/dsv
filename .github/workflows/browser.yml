@@ -1,4 +1,4 @@
-# Prüft das Browser-Paket, wie es veröffentlicht würde: gleiches Verhalten wie nativ, Laden,
+# Prüft das Paket im Browser, wie es veröffentlicht würde: gleiches Verhalten wie nativ, Laden,
 # Content-Security-Policy, Worker, Vite und Next.js, in drei Browsern.
 name: Browser
 
@@ -9,7 +9,7 @@ on:
   workflow_call:
     inputs:
       fertig:
-        description: Die Pakete liegen schon als Artefakt `pakete` am Lauf
+        description: Das Paket liegt schon als Artefakt `pakete` am Lauf
         type: boolean
         default: false
   schedule:
@@ -35,7 +35,7 @@ defaults:
 
 jobs:
   pakete:
-    name: Pakete bauen, gemeinsame Tests
+    name: Paket bauen, gemeinsame Tests
     if: ${{ !inputs.fertig }}
     runs-on: ubuntu-24.04
     steps:
@@ -62,21 +62,15 @@ jobs:
       - run: npm --prefix npm run test:web
       - run: npm --prefix npm run native
         if: '!cancelled()'
-      - run: npx --yes publint@0.3.25 npm/dsv-web
-        if: '!cancelled()'
       - run: |
           mkdir -p pakete
           (cd npm/dsv && npm pack --pack-destination ../../pakete)
-          (cd npm/dsv-web && npm pack --pack-destination ../../pakete)
-      # `./dsv.wasm` hat keine Typen; `cjs-resolves-to-esm` ist bei einem reinen ESM-Paket gewollt.
-      - run: npx --yes @arethetypeswrong/cli@0.18.6 pakete/schroeer-haren-dsv-web-*.tgz --profile esm-only --exclude-entrypoints ./dsv.wasm
-        if: '!cancelled()'
       - name: Größe höchstens 350 KB für init(), 20 KB davor
         if: '!cancelled()'
         run: |
-          cd npm/dsv-web
+          cd npm/dsv/web
           size() { cat "$@" | gzip -9 | wc -c; }
-          before=$(size dist/index.js) loaded=$(( $(size native/dsv-base64.js) + $(size native/dsv.js) ))
+          before=$(size index.mjs) loaded=$(( $(size base64.mjs) + $(size glue.mjs) ))
           echo "Vor init(): $before Bytes, init(): $loaded Bytes (gzip)" | tee -a "$GITHUB_STEP_SUMMARY"
           test "$before" -le 20480 && test "$loaded" -le 358400
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -116,10 +110,17 @@ jobs:
         run: |
           for name in react next; do
             cd "$GITHUB_WORKSPACE/examples/$name"
-            npm pkg set "dependencies.@schroeer-haren/dsv-web=file:$(ls "$GITHUB_WORKSPACE"/pakete/schroeer-haren-dsv-web-*.tgz)"
+            npm pkg set "dependencies.@schroeer-haren/dsv=file:$(ls "$GITHUB_WORKSPACE"/pakete/*.tgz)"
             npm install --no-audit --no-fund
             npm run build
           done
+      - name: Next.js ohne Einstellung, mit dem Einstieg `/web`
+        if: '!cancelled()'
+        run: |
+          cp -r examples/next examples/next-web && cd examples/next-web && rm -rf .next
+          sed -i "s#'@schroeer-haren/dsv'#'@schroeer-haren/dsv/web'#" app/Ergebnisse.tsx
+          sed -i '/serverExternalPackages/d' next.config.mjs
+          npm run build
       - run: node --test web/beispiele.probe.mjs
         if: '!cancelled()'
         working-directory: probes

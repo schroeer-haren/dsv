@@ -9,7 +9,7 @@ import * as playwright from 'playwright';
 
 const root = new URL('..', import.meta.url).pathname;
 export const fixtures = new URL('../../test/fixtures/', import.meta.url).pathname;
-export const paket = join(root, 'node_modules/@schroeer-haren/dsv-web/');
+export const paket = join(root, 'node_modules/@schroeer-haren/dsv/');
 export const browserName = process.env.BROWSER ?? 'chromium';
 export const launch = () => playwright[browserName].launch();
 

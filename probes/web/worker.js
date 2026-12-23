@@ -1,4 +1,4 @@
-import { init, read } from '/paket/dist/index.js';
+import { init, read } from '/paket/web/index.mjs';
 
 self.onmessage = async ({ data }) => {
   try {

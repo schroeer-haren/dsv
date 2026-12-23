@@ -22,7 +22,7 @@ await test(`Alle Testdateien ergeben in ${browserName} dasselbe wie nativ`, asyn
     const page = await browser.newPage();
     await page.goto(server.url);
     const web = await page.evaluate(async (names) => {
-      const dsv = await import('/paket/dist/index.js');
+      const dsv = await import('/paket/web/index.mjs');
       const { ergebnis, summe } = await import('/ergebnis.mjs');
       await dsv.init();
       const sums = {};

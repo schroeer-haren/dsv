@@ -1,4 +1,4 @@
-import { init, read, type Ergebnisliste } from '@schroeer-haren/dsv-web';
+import { init, read, type Ergebnisliste } from '@schroeer-haren/dsv';
 
 /** Liest ein Protokoll oder eine Vereinsergebnisliste. */
 export async function lies(datei: File): Promise<Ergebnisliste> {

@@ -1,6 +1,6 @@
 // Lädt das Paket und liest eine Datei, unmittelbar und in einem Worker. Das Ergebnis steht im
 // Dokument, weil eine strenge Content-Security-Policy fremde Skripte in der Seite verbietet.
-import { init, read } from '/paket/dist/index.js';
+import { init, read } from '/paket/web/index.mjs';
 
 const zeige = (id, text) => {
   document.getElementById(id).textContent = text;

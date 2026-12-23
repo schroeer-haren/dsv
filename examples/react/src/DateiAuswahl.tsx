@@ -1,4 +1,4 @@
-import { isDsvError, Zeit, type Ergebnisliste } from '@schroeer-haren/dsv-web';
+import { isDsvError, Zeit, type Ergebnisliste } from '@schroeer-haren/dsv';
 import { useState } from 'react';
 
 interface Props {

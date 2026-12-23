@@ -1,4 +1,4 @@
-import { DsvError, type DsvErrorCode, type Ergebnisliste } from '@schroeer-haren/dsv-web';
+import { DsvError, type DsvErrorCode, type Ergebnisliste } from '@schroeer-haren/dsv';
 
 export type Antwort =
   { id: number; liste: Ergebnisliste } | { id: number; fehler: { code: string; message: string } };

@@ -1,6 +1,7 @@
 // Baut die Beispiele aus dem gepackten Paket und öffnet sie, im Entwicklungsmodus und fertig.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { readdirSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -91,5 +92,22 @@ await test(`Next.js, Entwicklungsmodus (${browserName})`, () =>
 
 await test(`Next.js, fertig gebaut, mit Content-Security-Policy (${browserName})`, () =>
   mitServer('next', ['next', 'start', '--port'], (url) => pruefe(url, ['Ergebnisdatei'])));
+
+await test(`Next.js mit dem Einstieg /web, ohne Einstellung (${browserName})`, () =>
+  mitServer('next-web', ['next', 'start', '--port'], (url) => pruefe(url, ['Ergebnisdatei'])));
+
+await test('Der Browser bekommt nur das WebAssembly', () => {
+  for (const folder of ['react/dist', 'next/.next/static', 'next-web/.next/static']) {
+    const root = join(examples, folder);
+    const files = readdirSync(root, { recursive: true, withFileTypes: true })
+      .filter((entry) => entry.isFile())
+      .map((entry) => join(entry.parentPath, entry.name));
+    assert.ok(files.length > 0, folder);
+    const native = files.filter(
+      (file) => file.endsWith('.node') || readFileSync(file, 'utf8').includes('linux-x64-gnu'),
+    );
+    assert.deepEqual(native, [], folder);
+  }
+});
 
 await browser.close();

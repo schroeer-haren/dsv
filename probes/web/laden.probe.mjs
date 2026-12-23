@@ -1,4 +1,4 @@
-// Laden des Browser-Pakets: Wege, Fehler, strenge Content-Security-Policy, Worker, Absturz.
+// Laden im Browser: Wege, Fehler, strenge Content-Security-Policy, Worker, Absturz.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -6,7 +6,7 @@ import { test } from 'node:test';
 
 import { BLOCKED, browserName, fixtures, html, launch, paket, serve, STRICT } from './hilfe.mjs';
 
-const wasm = readFileSync(join(paket, 'native/dsv_bg.wasm'));
+const wasm = readFileSync(join(paket, 'web/dsv.wasm'));
 const text = (name) => readFileSync(new URL(name, import.meta.url));
 const seite = html(
   '<p id="direkt"></p><p id="worker"></p><script type="module" src="/seite.js"></script>',
@@ -87,7 +87,7 @@ async function frisch(run, prepare = async () => {}) {
 await test('Vor init() lädt nur der kleine Teil, danach genügt ein Aufruf', async () => {
   server.requests.length = 0;
   const result = await frisch(async () => {
-    const dsv = await import('/paket/dist/index.js');
+    const dsv = await import('/paket/web/index.mjs');
     let before;
     try {
       dsv.read('x');
@@ -113,7 +113,7 @@ await test('Vor init() lädt nur der kleine Teil, danach genügt ein Aufruf', as
   console.log(`${browserName}: init() ${result.ms.toFixed(0)} ms`);
   assert.equal(result.before, 'not-initialized');
   assert.equal(result.zeit, '1:02,45');
-  assert.ok(!result.loaded.some((name) => name.includes('native')), result.loaded.join());
+  assert.ok(!result.loaded.some((name) => /glue|base64/.test(name)), result.loaded.join());
   assert.equal(result.same, true);
   assert.equal(result.empty, 'empty');
   assert.ok(!server.requests.some((path) => path.endsWith('.wasm')));
@@ -123,7 +123,7 @@ await test('Eigene Datei: Adresse, URL, Antwort und Bytes, auch mit falschem Dat
   for (const art of ['text', 'url', 'typ', 'antwort', 'bytes', 'puffer']) {
     const found = await frisch(
       `(async () => {
-        const dsv = await import('/paket/dist/index.js');
+        const dsv = await import('/paket/web/index.mjs');
         const antwort = () => fetch('/eigene.wasm');
         const wege = {
           text: () => '/eigene.wasm',
@@ -145,7 +145,7 @@ await test('Eigene Datei: Adresse, URL, Antwort und Bytes, auch mit falschem Dat
 
 await test('Fehler beim Laden nennen den Grund, und der nächste Versuch gelingt', async () => {
   const found = await frisch(async () => {
-    const dsv = await import('/paket/dist/index.js');
+    const dsv = await import('/paket/web/index.mjs');
     const errors = {};
     for (const path of ['/fehlt/x.wasm', '/kaputt.wasm', '/seite.wasm', '/veraltet.wasm']) {
       errors[path] = await dsv.init(path, { retry: true }).then(
@@ -185,7 +185,7 @@ await test('Fehler beim Laden nennen den Grund, und der nächste Versuch gelingt
 
 await test('Eine andere Quelle fällt auf, während des Ladens und danach', async () => {
   const found = await frisch(async () => {
-    const dsv = await import('/paket/dist/index.js');
+    const dsv = await import('/paket/web/index.mjs');
     const grund = (promise) =>
       promise.then(
         () => 'geladen',
@@ -212,12 +212,35 @@ await test('Eine andere Quelle fällt auf, während des Ladens und danach', asyn
   assert.deepEqual(found.same, [true, true, true]);
 });
 
-await test('Auf dem Server lädt init() nichts von selbst', async () => {
-  const dsv = await import('@schroeer-haren/dsv-web');
-  const promise = dsv.init();
-  await assert.rejects(promise, { code: 'load-failed', message: /on the server/ });
-  assert.equal(dsv.init(), promise);
-  await dsv.init(wasm);
+await test('Ein fertiges Modul, auch wo WebAssembly nicht übersetzt werden darf', async () => {
+  const found = await frisch(async () => {
+    const dsv = await import('/paket/web/index.mjs');
+    const module = await WebAssembly.compileStreaming(fetch('/eigene.wasm'));
+    // So verhalten sich Edge-Umgebungen.
+    WebAssembly.compile = () => Promise.reject(new Error('disallowed by embedder'));
+    const ohne = await dsv.init().catch(({ code, message }) => [code, message]);
+    await dsv.init(module, { retry: true });
+    let code;
+    try {
+      dsv.read('');
+    } catch (error) {
+      code = error.code;
+    }
+    return { ohne, code };
+  });
+  assert.equal(found.ohne[0], 'wasm-blocked');
+  assert.match(found.ohne[1], /edge runtime, import '@schroeer-haren\/dsv\/dsv\.wasm'/);
+  assert.equal(found.code, 'empty');
+});
+
+await test('Eine Quelle, die keine ist, nennt die richtige Form', async () => {
+  const dsv = await import('@schroeer-haren/dsv/web');
+  await assert.rejects(dsv.init({ retry: true }), {
+    code: 'load-failed',
+    message: /must be an address/,
+  });
+  // `/web` läuft auch in Node.js, mit der mitgelieferten Fassung und ohne Angabe.
+  await dsv.init(undefined, { retry: true });
   assert.throws(() => dsv.read(''), { code: 'empty' });
 });
 
@@ -233,7 +256,7 @@ await test('React: use(init()) meldet einen Fehler genau einmal und lädt auf Wu
       const page = await context.newPage();
       let blocked = true;
       let versuche = 0;
-      await page.route('**/dsv-base64*', (route) => {
+      await page.route('**/base64*', (route) => {
         versuche++;
         return blocked ? route.abort() : route.continue();
       });
@@ -262,7 +285,7 @@ await test('Ausfall der mitgelieferten Fassung: Der Fehler bleibt, bis man es ne
   let blocked = true;
   const found = await frisch(
     async () => {
-      const dsv = await import('/paket/dist/index.js');
+      const dsv = await import('/paket/web/index.mjs');
       const versuch = (promise) =>
         promise.then(
           () => 'geladen',
@@ -276,7 +299,7 @@ await test('Ausfall der mitgelieferten Fassung: Der Fehler bleibt, bis man es ne
       return { first, same, second, stays: dsv.init() === dsv.init(undefined, { retry: true }) };
     },
     async (page) => {
-      await page.route('**/dsv-base64.js', (route) => (blocked ? route.abort() : route.continue()));
+      await page.route('**/base64.mjs', (route) => (blocked ? route.abort() : route.continue()));
       await page.route('**/wieder-da', (route) => {
         blocked = false;
         return route.fulfill({ body: '' });
@@ -288,7 +311,7 @@ await test('Ausfall der mitgelieferten Fassung: Der Fehler bleibt, bis man es ne
 
 await test('Nach einem Absturz geht es mit einer neuen Instanz weiter', async () => {
   const found = await frisch(async () => {
-    const dsv = await import('/paket/dist/index.js');
+    const dsv = await import('/paket/web/index.mjs');
     await dsv.init('/knapp.wasm');
     const lade = async (name) => (await fetch(`/daten/${name}`)).arrayBuffer();
     const [klein, gross] = await Promise.all([
