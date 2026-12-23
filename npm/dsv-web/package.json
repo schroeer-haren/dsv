@@ -28,7 +28,8 @@
   },
   "files": [
     "dist",
-    "native"
+    "native",
+    "THIRD-PARTY-LICENSES"
   ],
   "publishConfig": {
     "access": "public",

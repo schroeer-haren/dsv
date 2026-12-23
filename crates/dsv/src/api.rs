@@ -494,7 +494,8 @@ impl WriteOptions {
         Self { version, sequence_number: None }
     }
 
-    /// Unterscheidet im Dateinamen mehrere Dateien vom selben Tag und Ort: `Haren2`.
+    /// Unterscheidet im Dateinamen mehrere Dateien vom selben Tag und Ort: `Haren2`. Gezählt wird
+    /// ab 1; eine 0 lehnt `write` ab.
     #[must_use]
     pub const fn sequence_number(mut self, number: u32) -> Self {
         self.sequence_number = Some(number);
@@ -517,6 +518,16 @@ impl WriteOptions {
         let mut writer = RowWriter::new(list_def(listenart), &mut report);
         liste.write(&mut writer);
         let text = writer.finish();
+        // Gezählt wird ab 1; `Haren0` gibt es nach der Norm nicht.
+        if self.sequence_number == Some(0) {
+            report.push(
+                Finding::new(DiagnosticCode::InvalidValue)
+                    .place(Place::ROOT.field("sequence_number"))
+                    .element("Dateiname")
+                    .value("0")
+                    .expected("1.."),
+            );
+        }
         let name =
             FileName { sequence_number: self.sequence_number, ..liste.file_name(self.version) };
         let built = name.build();

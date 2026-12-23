@@ -184,7 +184,8 @@ export const Wertungsklasse = {
   },
   /**
    * Die Klasse, wie sie in der Datei steht: Art, `mindestJgAk` und `maximalJgAk`. „Ohne Grenze“
-   * heißt dort `0`, bei der offenen Klasse oben `9999`.
+   * heißt dort `0`, bei der offenen Klasse oben `9999`. Vertauschte Jahrgänge kommen geordnet
+   * heraus.
    */
   toFields(klasse: Wertungsklasse): [typ: string, von: string, bis: string] {
     if (klasse.typ === 'unbekannt') return [klasse.code, klasse.von, klasse.bis];
@@ -192,7 +193,12 @@ export const Wertungsklasse = {
     if (klasse.typ === 'offen' || (klasse.von === undefined && klasse.bis === undefined)) {
       return [code, '0', '9999'];
     }
-    return [code, String(klasse.von ?? 0), String(klasse.bis ?? 0)];
+    let { von, bis } = klasse;
+    // Wie beim Schreiben. Eine 9999 bleibt stehen, denn als Obergrenze hieße sie „und jünger“.
+    if (typeof von === 'number' && typeof bis === 'number' && bis !== 0 && von !== 9999) {
+      [von, bis] = [Math.min(von, bis), Math.max(von, bis)];
+    }
+    return [code, String(von ?? 0), String(bis ?? 0)];
   },
   /** Der Wortlaut darf sich jederzeit ändern: `offen`, `Jahrgang 2012–2013`, `Jahrgang 2012 und jünger` oder `AK 25`. */
   format(klasse: Wertungsklasse): string {

@@ -168,7 +168,8 @@ mod tests {
 
             // Geschrieben und wieder gelesen bleibt die Bedeutung.
             let (typ, von, bis) = klasse.to_cells();
-            assert_eq!(Wertungsklasse::from_cells(Some(typ), &von, &bis), klasse, "{row:?}");
+            let again = Wertungsklasse::from_cells(Some(typ), &von, &bis);
+            assert_eq!(again, klasse.ordered(), "{row:?}");
 
             assert_eq!(Wertungsklasse::from_fields(text(0), text(1), text(2)), klasse, "{row:?}");
             assert_eq!(value::<[String; 3]>(&row[4]), klasse.to_fields(), "{row:?}");

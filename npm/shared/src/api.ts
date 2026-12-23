@@ -67,7 +67,7 @@ export interface CheckOptions {
 
 /** Einstellungen zum Schreiben. */
 export interface WriteOptions extends CheckOptions {
-  /** Unterscheidet im Dateinamen mehrere Dateien vom selben Tag und Ort: `Haren2`. */
+  /** Unterscheidet im Dateinamen mehrere Dateien vom selben Tag und Ort, ab 1: `Haren2`. */
   sequenceNumber?: number;
 }
 

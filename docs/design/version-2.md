@@ -570,8 +570,9 @@ impl Wertungsklasse {
 - **Altersklassen** beantwortet `umfasst` mit `None`: Welche Jahrgänge hinter `A` bis
   `E` und `J` stehen, sagt die Norm nicht. Wer Vorschläge macht, zeigt solche
   Wertungen als „bitte prüfen“ und verschweigt sie nicht.
-- **Vertauschte Grenzen** kommen in echten Dateien vor (829 Wertungen). Die Werte
-  bleiben, wie sie sind, `umfasst` kommt mit beiden Reihenfolgen zurecht.
+- **Vertauschte Grenzen** kommen in echten Dateien vor (829 Wertungen). Im Modell
+  stehen sie, wie die Datei sie nennt; `umfasst` kommt mit beiden Reihenfolgen zurecht, und
+  `write` nennt den ältesten Jahrgang zuerst.
 - **Ein Weg zu jedem Text:** `0` und `9999` heißen in der Datei „ohne Grenze“. Eine Klasse mit
   solchen Werten, eine ohne jede Grenze und `Unbekannt` mit deutbarem Inhalt würden als etwas
   anderes wieder gelesen; `write` lehnt sie mit `invalid-value` ab.
@@ -928,9 +929,9 @@ Kennung (`unlisted-code`). Teilen sich zwei Vereine mit verschiedenem Namen eine
 Gemischte Wettkämpfe ohne Zuordnung `SW` sind in echten Dateien häufig und bleiben
 in beiden Richtungen eine Warnung.
 
-² In Ausschreibung und Vereinsmeldeliste, dort außer bei Pflichtzeiten von 0 und Jahrgängen mit
-weniger als vier Ziffern. In den Ergebnislisten eine Warnung, denn echte Protokolle
-verstoßen dagegen.
+² In Ausschreibung und Vereinsmeldeliste, dort außer bei Pflichtzeiten von 0. In den
+Ergebnislisten eine Warnung, denn echte Protokolle verstoßen dagegen; nur Jahrgänge mit weniger als
+vier Ziffern lehnt `write` in jeder Liste ab.
 
 ³ Beide zählen ihre Fälle, statt jeden zu nennen: Eine echte Datei wiederholt Tausende Zeilen.
 Einen Bezug vor seinem Ziel rät die Norm nur ab, die Datei bleibt eindeutig.
@@ -1991,15 +1992,43 @@ Schleife über acht weitere Namen: ein Skript statt acht Rundgänge auf npmjs.co
 ### 11.5 Ablauf eines Releases
 
 1. Ein Pull Request setzt die Version überall mit `node npm/scripts/version.mjs 2.0.0-beta.2`.
-2. Ein GitHub-Release mit Tag `vX.Y.Z` startet `release.yml`. Der Dateiname bleibt,
-   weil die Verknüpfung bei npm an ihm hängt.
+2. Ein GitHub-Release startet `release.yml`. Der Dateiname bleibt, weil die Verknüpfung bei npm
+   an ihm hängt. Ohne `--target v2` entstünde der Tag auf `main` und damit der Ablauf für 1.x:
+
+   ```bash
+   gh release create v2.0.0-beta.2 --target v2 --prerelease --latest=false --title v2.0.0-beta.2 --generate-notes
+   ```
+
 3. Tag und Versionen vergleichen, alle Prüfungen des Kerns.
 4. Acht Ziele und das WebAssembly bauen, je Paket **ein** Tarball.
 5. Genau diese Tarballs installieren, laden und testen: auf allen acht Systemen und
    in drei Browsern.
 6. Erst wenn alles grün ist, beide über OIDC mit Provenance veröffentlichen,
-   Vorversionen mit `--tag next`. Bricht es zwischen beiden ab, lässt sich der
-   Schritt wiederholen; er überspringt, was schon da ist.
+   Vorversionen mit `--tag next`.
+
+**Wiederholen** immer nur den gescheiterten Job (`gh run rerun <Lauf> --failed` oder
+`gh run rerun --job <Job>`), nie den ganzen Lauf: Er baute neu, und eine Datei mit anderem Inhalt
+lehnt `veroeffentlichen.mjs` unter derselben Version ab. So wird auch `dsv-web` nachgeholt: Paket
+einrichten (11.4), `DSV_WEB` auf `ja` setzen, nur diesen Job wiederholen. GitHub erlaubt das
+Wiederholen 30 Tage lang.
+
+**Nach 2.0.0** braucht jede Korrektur an 1.x ein eigenes `npm publish --tag v1` in der
+`release.yml` ihres Zweigs. Ohne die Angabe zeigte `latest` wieder auf 1.x.
+
+**Probelauf:** Ein Push auf `release-probe/…` spielt alles bis `npm publish --dry-run` durch. Er
+hat kein Recht, sich bei npm anzumelden; das haben nur die beiden Jobs eines Releases.
+
+### 11.6 Vorschlag: Freigabe vor dem Veröffentlichen
+
+Noch nicht eingerichtet, entscheiden muss der Inhaber. Heute genügt das Recht, ein Release
+anzulegen, um zu veröffentlichen. Zwei Einstellungen im Repository änderten das:
+
+- **Umgebung `npm`** mit einer Person, die jede Veröffentlichung freigibt, und nur für Tags `v*`.
+  Beide Jobs bekämen `environment: npm`, ebenso die `release.yml` auf `main`. Bei npm gehört die
+  Umgebung dann auch in die Verknüpfung, sonst gälte die Sperre nur auf GitHub. Reihenfolge:
+  Umgebung anlegen, Dateien auf beiden Zweigen ändern, zuletzt die Verknüpfung.
+- **Regel für Tags `v*`**: Nur der Inhaber legt sie an, niemand verschiebt oder löscht sie. Sonst
+  ließe sich ein geprüfter Tag vor der Freigabe auf einen anderen Commit setzen.
 
 ## 12. Nachweis: Gleichheit, Norm, Robustheit, Leistung
 
@@ -2266,7 +2295,7 @@ nativen Dateien haben 12,4 MB, gepackt 5,4 MB. Damit waren die ersten Grenzen ü
 sind jetzt 350 KB (Abschnitt 10.2), 16 und 8 MB (Abschnitt 11.3). Paket 8 sucht nach Einsparungen
 für den Browser. `read()` braucht 0,40 bis 0,48 der Zeit von 1.2.0, `write()` 0,74.
 
-**Prüfprogramm:** Bei der Meldeliste bestehen in DSV8 277 von 280 Regeln, in DSV7 266 von 269. 1.2.0
+**Prüfprogramm:** Bei der Meldeliste bestehen in DSV8 276 von 280 Regeln, in DSV7 265 von 269. 1.2.0
 bestand 275 und 264.
 
 **Warnungen für Verdächtiges**, das die Norm nicht verbietet: Eine Person startet in einem
@@ -2324,12 +2353,20 @@ erscheint so von selbst im Bericht.
 - Ein Meldeschluss mit unlesbarer Uhrzeit behält sein Datum, etwa bei `24:00`.
 - Beträge wie `5`, `5,0` und `5.00` werden mit Warnung gelesen und immer als `5,00` geschrieben.
   `1.234` bleibt ein Verlust, denn der Punkt kann Tausender trennen.
-- Unwahrscheinliches ist in beiden Richtungen eine Warnung: ein Jahrgang `12`, Klassen von `E` bis
-  `A`, eine Pflichtzeit von 0, eine Wertung für Frauen in einem Wettkampf für Männer und ein
+- Ein Jahrgang `12` ist beim Lesen eine Warnung und beim Schreiben ein Fehler, in jeder Liste.
+- Unwahrscheinliches ist in beiden Richtungen eine Warnung: Klassen von `E` bis `A` oder `30` bis `25`, eine Pflichtzeit von 0, eine Wertung für Frauen in einem Wettkampf für Männer und ein
   Meldeschluss nach dem letzten Abschnitt. Fehlt die Zahl der Teilnehmenden, obwohl eine Wertung auf
   eine Staffel deutet, gibt es einen Hinweis. Keine der 31 echten Ausschreibungen ist betroffen.
-- Vertauschte Jahrgänge gelten und werden so geschrieben, wie sie dastehen. Echte Ausschreibungen
-  tun das hundertfach; gemeldet wird es einmal je Liste (`swapped-bounds`).
+- Vertauschte Jahrgänge gelten und stehen im Modell, wie sie dastehen. Echte Dateien tun das
+  hundertfach; gemeldet wird es einmal je Liste (`swapped-bounds`). `write` nennt den ältesten
+  zuerst, die Bedeutung bleibt gleich. Nur die Meldeliste lehnt sie bei Staffelklassen ab, wie schon
+  1.2.0.
+- Beide Ergebnislisten prüfen Wettkämpfe und Klassen mit demselben Code wie die Ausschreibung
+  (`check/wettkampf.rs`). Ein Verein im Ausland hat weder Kennzahl noch Landesverband. In
+  der Meldeliste ist das ein Fehler, in den Ergebnislisten eine Warnung: 13 Vereine in 8 echten
+  Protokollen verstoßen dagegen, und meist ist wohl die Nation falsch.
+- Zwischenzeiten liegen auf der geschwommenen Strecke, sonst gibt es eine Warnung. Keine echte
+  verstößt dagegen.
 - Eine Altersklasse ab 1000 ist ein Jahrgang, und eine gemischte Strecke ohne Zahl der
   Teilnehmenden ist unklar. Beides ist beim Lesen eine Warnung und beim Schreiben ein Fehler.
 - Eine Zeile `BESONDERES` ohne Text ergibt beim Lesen einen Befund und entfällt beim Schreiben.
@@ -2342,18 +2379,27 @@ echten Ausschreibungen. 28 davon lassen sich wieder schreiben und ergeben beim L
 Modell. Die übrigen drei verstoßen gegen die Norm: ein Verweis auf einen Wettkampf, den es nicht
 gibt, eine Wertung ohne ihren Wettkampf und eine doppelte Kennung.
 
-**Prüfprogramm:** Bei der Ausschreibung bestehen in DSV8 261 von 272 Regeln, in DSV7 251 von 262.
-1.2.0 bestand 247 und 237. Die elf übrigen sind in beiden Versionen dieselben und so gewollt:
+**Prüfprogramm**, bestandene Regeln mit dem berichtigten Programm:
+
+| Liste                  | DSV8        | DSV7        |
+| ---------------------- | ----------- | ----------- |
+| Ausschreibung          | 265 von 272 | 255 von 262 |
+| Meldeliste             | 276 von 280 | 265 von 269 |
+| Vereinsergebnisliste   | 376 von 398 | 375 von 397 |
+| Wettkampfergebnisliste | 369 von 389 | 368 von 388 |
+
+Bei der Ausschreibung sind es in beiden Versionen dieselben sieben, und sie sind so gewollt:
 
 - Aus- und Nachschwimmen nimmt auch die Ausschreibung an, mit Hinweis (drei Regeln).
-- Vertauschte Jahrgänge bleiben stehen (zwei Regeln).
 - Ein Finale ohne Qualifikation ist nur eine Warnung (Abschnitt 13.3).
 - Eine leere Zahl der Teilnehmenden wird nicht zu 1. Sie könnte auch bei einer Staffel fehlen.
 - Fehlt die Pflichtzeile `AUSSCHREIBUNGIMNETZ`, ergänzt der Schreiber sie leer.
 - Eine leere Zeile `BESONDERES` entfällt, statt das Schreiben zu verhindern.
-- Die Warnung, dass eine Wertung nicht zum Geschlecht des Wettkampfs passt, zählt zweimal: Das
-  Programm probiert jedes Geschlecht in nur einer der beiden Zeilen aus. Gelesen und geschrieben
-  wird richtig.
+
+Bei den Ergebnislisten bleiben vor allem Formen, die `write` nur anmahnt, weil echte Protokolle
+dagegen verstoßen: kurze DSV-IDs, Nationen und Landesverbände, auch bei Vereinen im Ausland. Auch
+Zwischenzeiten jenseits der Strecke mahnt `write` nur an; das Programm verlangt eine Ablehnung. Ob jede passende
+Wertung eine Zeile hat, wird nicht geprüft; die Norm ist dort mehrdeutig.
 
 **Fuzzing** fand einen stillen Fehler: `Technik::Unbekannt(" R")` wurde als `R` geschrieben und kam
 als Rücken zurück. Das lehnt der Schreiber jetzt ab.
@@ -2411,6 +2457,9 @@ einem Format, das keine nachgeladenen Teile kennt. Das steht in der LIESMICH und
   glibc 2.28. Überall ergeben 173 Dateien dieselben Prüfsummen für Lesen, Prüfen, Schreiben und
   Packen. Für macOS mit ARM fragt ein zweiter und dritter Versuch eine andere Fassung an; ohne
   bestandenen Versuch bleibt der Lauf rot.
+- **Electron** ist nicht geprüft.
+- **`THIRD-PARTY-LICENSES`** in beiden Paketen nennt alle eingebauten Bibliotheken samt denen der
+  Standardbibliothek. `npm run licenses` erzeugt die Dateien, die CI vergleicht sie.
 - **Windows** bindet die C-Laufzeit fest ein. Ohne das verlangte die Datei eine Bibliothek, die auf
   einem frischen Windows fehlt.
 - **Größe mit allen vier Listenarten:** 5,9 MB gepackt, 13,4 MB entpackt; erlaubt sind 8 und 16.

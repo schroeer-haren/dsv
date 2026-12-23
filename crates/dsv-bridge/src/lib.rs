@@ -77,6 +77,9 @@ pub fn write(liste: &str, options: &str) -> String {
         let input: WriteInput = parse("options", options, Language::En)?;
         let language = input.language.into();
         let mut options = WriteOptions::new(input.version()?);
+        if input.sequence_number == Some(0) {
+            return Err(Failure::input("options.sequenceNumber", "expected a whole number from 1"));
+        }
         if let Some(number) = input.sequence_number {
             options = options.sequence_number(number);
         }
@@ -689,6 +692,9 @@ mod tests {
         let antwort = json(&read(b"", r#"{"language":"de"}"#));
         assert_eq!(antwort["error"]["message"], "Die Datei ist leer.");
         assert_eq!(json(&write("{}", r#"{"version":6}"#))["error"]["code"], "invalid-input");
+        let liste = json(&read(DATEI, "{}"))["ok"]["liste"].to_string();
+        let antwort = json(&write(&liste, r#"{"version":8,"sequenceNumber":0}"#));
+        assert_eq!(antwort["error"]["diagnostics"][0]["path"], "options.sequenceNumber");
         let error = &json(&read(b"FORMAT:Vereinsmeldeliste;6;", "{}"))["error"];
         assert_eq!((&error["value"], &error["expected"]), (&"6".into(), &"7, 8".into()));
         assert_eq!(json(&read(b"a\n\xff", "{}"))["error"]["line"], 2);

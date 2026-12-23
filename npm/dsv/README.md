@@ -126,6 +126,9 @@ code; // → 'data-lost'
 **Für Protokolle** unbedenklich sind nur `code`, `path` und `line`. `message`, `value` und `losses`
 können Text aus der Datei enthalten, auch Namen und DSV-IDs von Kindern.
 
+Neue Fassungen können weitere Kennungen bringen, bei Befunden wie bei Fehlern. Ein `switch` über
+`code` braucht deshalb immer ein `default`.
+
 `check(liste, { version })` nennt dieselben Befunde wie `write`, ohne zu schreiben.
 
 ## Weitere Aufgaben
@@ -154,6 +157,8 @@ Jedes Feld ist im Editor beschrieben. Die Elemente der Norm stehen in der
   [`@schroeer-haren/dsv-web`](https://github.com/schroeer-haren/dsv/tree/v2/npm/dsv-web) mit
   derselben Schnittstelle.
 
+In Electron ist das Paket nicht geprüft.
+
 **Next.js** lässt das Paket mit einer Zeile in `next.config.ts` ungebündelt:
 
 ```ts no-run
@@ -172,4 +177,4 @@ sich das Paket allein auf die Norm.
 
 ## Lizenz
 
-MIT
+MIT. Die Lizenzen der eingebauten Bibliotheken stehen in `THIRD-PARTY-LICENSES`.

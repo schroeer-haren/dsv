@@ -21,7 +21,9 @@ macro_rules! text {
 }
 
 pub(super) fn diagnostic(d: &Diagnostic, language: Language) -> String {
-    let element = d.element.as_deref().unwrap_or("FORMAT");
+    // Beim Lesen steht hier manchmal ein Name aus der Datei.
+    let element = shorten(d.element.as_deref().unwrap_or("FORMAT"), MAX_IN_MESSAGE);
+    let element = &*element;
     // Auf Deutsch heißt das Feld, wie man es nennt, sonst wie in `field`.
     let (subject, owner) = match (&d.field, language) {
         (Some(field), Language::De) => {
@@ -66,6 +68,14 @@ pub(super) fn diagnostic(d: &Diagnostic, language: Language) -> String {
             format!("Nur eins der Elemente darf vorkommen: {expected}"),
             format!("only one of these elements may be present: {expected}")
         ),
+        // Kennzahl oder Landesverband gegen die Nation; welche Angabe falsch ist, bleibt offen.
+        DiagnosticCode::ImplausibleValue if element == "VEREIN" && expected.contains(": ") => {
+            text!(
+                language,
+                format!("{subject}: „{value}“ passt nicht zur Nation, oder die Nation ist falsch"),
+                format!("{subject}: \"{value}\" does not fit the nation, or the nation is wrong")
+            )
+        }
         DiagnosticCode::ImplausibleValue => text!(
             language,
             format!("{subject}: „{value}“ hat nicht die übliche Form"),
@@ -90,13 +100,21 @@ pub(super) fn diagnostic(d: &Diagnostic, language: Language) -> String {
         ),
         DiagnosticCode::SwappedBounds if one => text!(
             language,
-            format!("{element} nennt den jüngeren Jahrgang zuerst; die Klasse gilt trotzdem"),
-            format!("{element} names the younger year first; the class is still accepted")
+            format!(
+                "{element} nennt den jüngeren Jahrgang zuerst; die Klasse gilt, beim Schreiben steht der ältere vorn"
+            ),
+            format!(
+                "{element} names the younger year first; the class is accepted and written with the older one first"
+            )
         ),
         DiagnosticCode::SwappedBounds => text!(
             language,
-            format!("{element}: {value} Klassen nennen den jüngeren Jahrgang zuerst; sie gelten"),
-            format!("{element}: {value} classes name the younger year first; they are accepted")
+            format!(
+                "{element}: {value} Klassen nennen den jüngeren Jahrgang zuerst; sie gelten, beim Schreiben steht der ältere vorn"
+            ),
+            format!(
+                "{element}: {value} classes name the younger year first; they are accepted and written with the older one first"
+            )
         ),
         DiagnosticCode::RepeatedRow if one => text!(
             language,

@@ -41,6 +41,7 @@ npm install @schroeer-haren/dsv@next
   läuft `@schroeer-haren/dsv-web`.
 - **Im Browser** und in Edge-Umgebungen nimmt man `@schroeer-haren/dsv-web`: dieselbe
   Schnittstelle, dazu einmal `await init()`.
+- In Electron ist das Paket nicht geprüft.
 - **Next.js** braucht `serverExternalPackages: ['@schroeer-haren/dsv']`.
 - Der Einstieg `@schroeer-haren/dsv/zip` entfällt.
 
@@ -300,6 +301,9 @@ try {
 code; // → 'unsupported-version'
 ```
 
+Spätere Fassungen können weitere Kennungen bringen, bei Fehlern wie bei Befunden. Ein `switch` über
+`code` braucht deshalb immer ein `default`.
+
 Eine Datei mit einzelnen Mängeln wirft weiterhin nicht. Was sich nicht lesen ließ, fehlt im Modell
 und steht in `liste.losses`; `complete` ist dann `false`. `write` lehnt ein solches Modell ab,
 damit eine Angabe nicht unbemerkt verschwindet.
@@ -444,8 +448,8 @@ Werte und Befunde liefert wie 1.2.0.
 - Wiederholt eine Datei eine Zwischenzeit wörtlich, steht sie einmal da. 1.x nannte jede
   Wiederholung; viele Programme schreiben sie je Wertung.
 - Nennt eine Wertung kein Geschlecht, gilt das ihres Wettkampfs. 1.x gab `''` zurück.
-- Vertauschte Grenzen einer Klasse bleiben stehen, wie sie sind; `umfasst` und
-  `Wertungsklasse.format` ordnen sie. `0` und `9999` heißen „offen“ und fehlen im Modell.
+- Vertauschte Jahrgänge einer Klasse stehen im Modell, wie die Datei sie nennt; `umfasst`,
+  `Wertungsklasse.format` und `write` ordnen sie. `0` und `9999` heißen „offen“ und fehlen im Modell.
 - Eine Zeile, die auf nichts verweist, hat keinen Platz im Modell und steht in `losses`.
 
 ### Befunde

@@ -5,20 +5,22 @@ use alloc::{
     string::{String, ToString},
 };
 
-use super::check_klasse;
+use super::check_vereinsdaten;
+use super::wettkampf::{Event, Swapped, klasse};
 use crate::diagnostic::{DiagnosticCode, Finding, Place, Report, Severity};
 use crate::model::ergebnisliste::{
     Disqualifiziert, Ergebnisart, Platzierung, Staffelstart, Vereinsbezug, Wettkampf,
 };
 use crate::model::{Ergebnisliste, WettkampfKey};
 use crate::schema::codes::Nichtwertung;
-use crate::value::{Kennzahl, Zeit};
+use crate::value::{Kennzahl, Strecke, Zeit};
 
 /// Prüft, was erst das Modell zusammenführt: Starts, Ergebnisse und Staffeln. Alles, was sich
 /// an den Zeilen entscheiden lässt, prüft [`super::rows`].
 pub(crate) fn check(liste: &Ergebnisliste, report: &mut Report) {
     let known = Known::new(liste);
-    klassen(liste, report);
+    wettkaempfe(liste, report);
+    vereine(liste, report);
     personen(liste, &known, report);
     staffeln(liste, &known, report);
 }
@@ -63,18 +65,40 @@ fn describe(key: &WettkampfKey) -> String {
     format!("{} {}", key.nummer, key.art.code())
 }
 
-/// Klassen, die in der Datei etwas anderes hießen als im Modell.
-fn klassen(liste: &Ergebnisliste, report: &mut Report) {
+/// Wettkämpfe, ihre Wertungen und die Klassen der Staffeln.
+fn wettkaempfe(liste: &Ergebnisliste, report: &mut Report) {
+    let mut swapped = Swapped::default();
     for (index, wettkampf) in liste.wettkaempfe.iter().enumerate() {
         let place = Place::ROOT.at("wettkaempfe", index);
-        for (index, wertung) in wettkampf.wertungen.iter().enumerate() {
-            check_klasse(&wertung.klasse, place.at("wertungen", index), "WERTUNG", report);
-        }
+        let starter = wettkampf.strecke.starter;
+        let event = Event { geschlecht: &wettkampf.geschlecht, starter, place };
+        event.check(&wettkampf.wertungen, false, &mut swapped, report);
     }
     for (index, staffel) in liste.staffeln.iter().enumerate() {
-        if let Some(klasse) = &staffel.klasse {
-            check_klasse(klasse, Place::ROOT.at("staffeln", index), "STAFFEL", report);
+        if let Some(value) = &staffel.klasse {
+            let place = Place::ROOT.at("staffeln", index);
+            klasse(value, Some(true), place, "STAFFEL", report);
+            swapped.add(value, place, "STAFFEL");
         }
+    }
+    swapped.report(report);
+}
+
+/// Kennzahl und Landesverband gegen die Nation, in beiden Listen.
+fn vereine(liste: &Ergebnisliste, report: &mut Report) {
+    for (index, verein) in liste.vereine.iter().enumerate() {
+        let place = Place::ROOT.at("vereine", index);
+        check_vereinsdaten(&verein.nation, verein.kennzahl, verein.landesverband, place, report);
+    }
+}
+
+/// Eine Zwischenzeit liegt auf der Strecke, die alle zusammen schwimmen; am Ende darf sie stehen.
+/// Ist die Strecke oder die Zahl der Teilnehmenden offen, lässt sich nichts sagen.
+fn check_distanz(strecke: Option<Strecke>, meter: u32, finding: Finding, report: &mut Report) {
+    let Some(Strecke { starter: Some(starter), meter: einzel }) = strecke else { return };
+    let last = u32::from(starter) * u32::from(einzel);
+    if last > 0 && !(1..=last).contains(&meter) {
+        report.push(finding.value(meter.to_string()).expected(format!("1..{last}")));
     }
 }
 
@@ -205,7 +229,7 @@ fn check_position(position: u8, starter: Option<u16>, finding: Finding, report: 
 /// Besetzung, Zeiten und Disqualifikation einer Staffel.
 fn check_staffelstart(
     start: &Staffelstart,
-    starter: Option<u16>,
+    strecke: Option<Strecke>,
     result: ResultPlace,
     report: &mut Report,
 ) {
@@ -215,6 +239,7 @@ fn check_staffelstart(
         }
     };
     let (invalid, duplicate) = (DiagnosticCode::InvalidValue, DiagnosticCode::DuplicateEntry);
+    let starter = strecke.and_then(|strecke| strecke.starter);
 
     let besetzung = || start.besetzung.iter().map(|schwimmer| schwimmer.position);
     let wrong = row("besetzung", "STAFFELPERSON", invalid, "startnummer");
@@ -227,8 +252,11 @@ fn check_staffelstart(
     let zeiten = || start.zwischenzeiten.iter().map(|zeit| (zeit.position, zeit.meter));
     let wrong = row("zwischenzeiten", "STZWISCHENZEIT", invalid, "startnummer");
     let twice = row("zwischenzeiten", "STZWISCHENZEIT", duplicate, "distanz");
-    for (index, (position, _)) in zeiten().enumerate() {
+    let far =
+        row("zwischenzeiten", "STZWISCHENZEIT", DiagnosticCode::ContradictoryValue, "distanz");
+    for (index, (position, meter)) in zeiten().enumerate() {
         check_position(position, starter, wrong(index), report);
+        check_distanz(strecke, meter, far(index), report);
     }
     check_duplicates(zeiten(), |index, (_, meter)| twice(index).value(meter.to_string()), report);
 
@@ -322,6 +350,14 @@ fn personen(liste: &Ergebnisliste, known: &Known<'_>, report: &mut Report) {
                 nichtwertung: start.nichtwertung.as_ref(),
             };
             check_result(&ergebnis, place, known, report);
+            let strecke = known.wettkaempfe.get(&start.wettkampf).map(|w| w.strecke);
+            for (index, zeit) in start.zwischenzeiten.iter().enumerate() {
+                let finding = Finding::new(DiagnosticCode::ContradictoryValue)
+                    .place(place.start.at("zwischenzeiten", index))
+                    .element("PNZWISCHENZEIT")
+                    .field("distanz");
+                check_distanz(strecke, zeit.meter, finding, report);
+            }
             check_duplicates(
                 start.zwischenzeiten.iter().map(|zeit| zeit.meter),
                 |index, meter| {
@@ -375,8 +411,9 @@ fn staffeln(liste: &Ergebnisliste, known: &Known<'_>, report: &mut Report) {
             };
             check_result(&ergebnis, place, known, report);
 
-            let expected = known.wettkaempfe.get(&start.wettkampf).and_then(|w| w.strecke.starter);
-            check_staffelstart(start, expected, place, report);
+            let strecke = known.wettkaempfe.get(&start.wettkampf).map(|w| w.strecke);
+            let expected = strecke.and_then(|strecke| strecke.starter);
+            check_staffelstart(start, strecke, place, report);
 
             // Die Norm verlangt alle Mitglieder oder keins.
             let named = start.besetzung.len();

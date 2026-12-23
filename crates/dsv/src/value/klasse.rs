@@ -133,7 +133,7 @@ impl Wertungsklasse {
     }
 
     /// Die Klasse, wie sie in der Datei steht, siehe [`from_fields`](Self::from_fields). „Ohne
-    /// Grenze“ heißt dort `0`, bei der offenen Klasse oben `9999`.
+    /// Grenze“ heißt dort `0`, bei der offenen Klasse oben `9999`. Vertauschte Jahrgänge kommen geordnet heraus.
     #[must_use]
     pub fn to_fields(&self) -> [String; 3] {
         let (typ, von, bis) = self.to_cells();
@@ -232,12 +232,25 @@ impl Wertungsklasse {
         }
     }
 
+    /// Vertauschte Jahrgänge in der Reihenfolge der Norm, den ältesten zuerst. Sie umfassen
+    /// dasselbe. Eine 9999 bleibt stehen, denn als Obergrenze hieße sie „und jünger“.
+    pub(crate) fn ordered(&self) -> Self {
+        match *self {
+            Self::Jahrgang { von: Some(von), bis: Some(bis) }
+                if von > bis && von != 9999 && bis != 0 =>
+            {
+                Self::jahrgang(bis, von)
+            }
+            _ => self.clone(),
+        }
+    }
+
     /// Die drei Felder der Datei. „Und jünger“ und „und älter“ stehen dort als `0`.
     pub(crate) fn to_cells(&self) -> (Klassentyp, String, String) {
         fn bound<T: ToString>(value: Option<&T>) -> String {
             value.map_or_else(|| "0".to_owned(), T::to_string)
         }
-        match self {
+        match &self.ordered() {
             Self::Offen | Self::Jahrgang { von: None, bis: None } => {
                 (Klassentyp::Jahrgang, "0".to_owned(), "9999".to_owned())
             }
@@ -474,8 +487,20 @@ mod tests {
         for klasse in years.chain(ages) {
             let (typ, von, bis) = klasse.to_cells();
             let again = Wertungsklasse::from_cells(Some(typ), &von, &bis);
-            assert_eq!(klasse.mismatch().is_none(), again == klasse, "{klasse:?}");
+            assert_eq!(klasse.mismatch().is_none(), again == klasse.ordered(), "{klasse:?}");
         }
+    }
+
+    #[test]
+    fn schreibt_jahrgaenge_geordnet() {
+        let fields = |von, bis| {
+            let [_, von, bis] = Wertungsklasse::jahrgang(von, bis).to_fields();
+            (von, bis)
+        };
+        assert_eq!(fields(2013, 2012), ("2012".to_owned(), "2013".to_owned()));
+        assert_eq!(fields(2012, 2013), ("2012".to_owned(), "2013".to_owned()));
+        // `2012;9999` hieße „2012 und jünger“.
+        assert_eq!(fields(9999, 2012), ("9999".to_owned(), "2012".to_owned()));
     }
 
     #[test]

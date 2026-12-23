@@ -701,3 +701,25 @@ fn nach_dsv7_und_zurueck() {
     assert_eq!((wieder.liste, wieder.changes), (neu.liste, vec![]));
     assert_eq!(dsv::convert(alt.clone(), Version::Dsv8).liste, alt);
 }
+
+#[test]
+fn laufende_nummer_ab_eins() {
+    let options = dsv::WriteOptions::new(Version::Dsv8);
+    let datei = options.sequence_number(1).write(&meldung()).unwrap();
+    assert_eq!(datei.name(), "2027-01-10-Haren1-SVMusterstadt-Me.DSV8");
+    let error = options.sequence_number(0).write(&meldung()).unwrap_err();
+    assert_eq!(error.diagnostics().len(), 1);
+    assert_eq!(error.diagnostics()[0].path.as_deref(), Some("sequence_number"));
+}
+
+/// Auch der Name eines Elements kann fremder Text sein.
+#[test]
+fn saetze_kuerzen_lange_elementnamen() {
+    let name = "Mustermann Max ".repeat(50);
+    let gelesen = read(&MELDUNG.replace("DATEIENDE", &format!("{name}:1;\r\nDATEIENDE")));
+    assert!(!gelesen.diagnostics.is_empty());
+    for befund in &gelesen.diagnostics {
+        let satz = befund.message(Language::De);
+        assert!(!satz.contains(&"Mustermann Max ".repeat(3)), "{satz}");
+    }
+}
