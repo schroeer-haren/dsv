@@ -18,6 +18,7 @@ import {
   umfasst,
   write,
   Zeit,
+  type Ergebnisliste,
 } from '@schroeer-haren/dsv';
 import type { Input, Vereinsmeldeliste } from '@schroeer-haren/dsv';
 
@@ -221,7 +222,7 @@ await test('Codes, Zeiten und falsche Eingaben', async () => {
       isDsvError(error) &&
       error.code === 'invalid-input' &&
       error.diagnostics[0]?.path === 'personen[0].starts[0].endzeit' &&
-      error.diagnostics.length === 6,
+      error.diagnostics.filter(({ code }) => code === 'invalid-input').length === 6,
   );
 });
 
@@ -314,8 +315,10 @@ await test('9.9 Ergebnisse eines Vereins aus dem Protokoll', async () => {
   });
   assert.equal(fuerVerein(protokoll, '4711'), undefined);
   assert.equal(fuerVerein(protokoll, '0'), undefined);
-  const ergebnisse = fuerVerein(protokoll, '1234');
-  assert.ok(ergebnisse);
+  const auszug = fuerVerein(protokoll, '1234');
+  assert.ok(auszug);
+  assert.deepEqual(auszug.diagnostics, []);
+  const ergebnisse = auszug.liste;
   assert.deepEqual(
     ergebnisse.vereine.map(({ name }) => name),
     ['SV Musterstadt'],
@@ -331,7 +334,43 @@ await test('9.9 Ergebnisse eines Vereins aus dem Protokoll', async () => {
   assert.ok(erste && zweite);
   const doppelt = { ...protokoll, staffeln: [erste, { ...zweite, id: erste.id }] };
   assert.deepEqual(
-    fuerVerein(doppelt, '1234')?.staffeln.map(({ id }) => id),
+    fuerVerein(doppelt, '1234')?.liste.staffeln.map(({ id }) => id),
     [9001, 1],
   );
+
+  // Zwei Vereine mit derselben Kennzahl.
+  const [verein] = protokoll.vereine;
+  assert.ok(verein);
+  const person = (id: number, name: string): Ergebnisliste.Person => ({
+    id,
+    name: `Test, T${String(id)}`,
+    geschlecht: 'weiblich',
+    nationen: [],
+    starts: [],
+    verein: { name, kennzahl: '1234' },
+  });
+  const geteilt = {
+    ...protokoll,
+    vereine: [verein, { ...verein, name: 'SV Zwei' }],
+    personen: [person(1, verein.name), person(2, 'SV Zwei'), person(3, 'SV Zwo')],
+  };
+  const auswahl = (name?: string): unknown => {
+    const options = name === undefined ? {} : { name };
+    const found = fuerVerein(geteilt, '1234', { ...options, language: 'de' });
+    return found && [found.liste.personen.map(({ id }) => id), found.diagnostics.map(kurz)];
+  };
+  assert.deepEqual(auswahl(), [
+    [1, 2, 3],
+    [
+      `ambiguous-reference vereine[1].kennzahl: VEREIN, Vereinskennzahl: „1234“ ist mehrfach vergeben, erwartet: ${verein.name} | SV Zwei.`,
+    ],
+  ]);
+  const zwo =
+    'unknown-verein personen[2].verein.name: PNERGEBNIS, Verein: Der Verein „SV Zwo“ steht nicht in der Liste der Vereine.';
+  assert.deepEqual(auswahl('SV Zwei'), [[2], [zwo]]);
+  assert.equal(auswahl('SV Zwo'), undefined);
 });
+
+function kurz({ code, message }: { code: string; message: string }): string {
+  return `${code} ${message}`;
+}

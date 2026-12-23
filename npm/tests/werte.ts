@@ -19,6 +19,7 @@ type Row = [input: never, expected: unknown];
 interface Table {
   eingabe: Record<string, Row[]>;
   anzeige: Record<string, Row[]>;
+  klassen: [typ: string, von: string, bis: string, klasse: Wertungsklasse, felder: string[]][];
   umfasst: [klasse: Wertungsklasse, jahrgang: number, expected: boolean | null][];
 }
 const table = JSON.parse(
@@ -70,6 +71,14 @@ await test('Was kein Wert ist, wird abgelehnt', () => {
   assert.throws(() => Technik.code(undefined as never), invalid);
   assert.throws(() => Technik.code('rueken' as Technik), invalid);
   assert.throws(() => Technik.label('rueken' as Technik), invalid);
+});
+
+await test('Klassen aus den Feldern der Datei und zurück', () => {
+  assert.ok(table.klassen.length > 0);
+  for (const [typ, von, bis, klasse, felder] of table.klassen) {
+    assert.deepEqual(Wertungsklasse.fromFields(typ, von, bis), klasse);
+    assert.deepEqual(Wertungsklasse.toFields(klasse), felder);
+  }
 });
 
 await test('umfasst', () => {

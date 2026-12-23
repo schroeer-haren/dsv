@@ -9,6 +9,9 @@ import type {
   Wettkampfdefinitionsliste,
   WettkampfKey,
 } from '../generated/types.js';
+import type { Language } from './api.js';
+import { shorten } from './errors.js';
+import type { Diagnostic } from './errors.js';
 import type { Input } from './input.js';
 import type { Zeit } from './values.js';
 
@@ -239,6 +242,8 @@ export function neueMeldung(
           bestenliste: _bestenliste,
           wertungen: _wertungen,
           pflichtzeiten: _pflichtzeiten,
+          // Der Veranstalter hat ihn selbst geschrieben.
+          kommentar: _kommentar,
           qualifikation,
           ...wettkampf
         }) => ({
@@ -325,19 +330,35 @@ function betrifftMeldung({ element, field, further, path, value }: Loss): boolea
  *   eine freie.
  *
  * `losses` kommen mit, außer sie betreffen erkennbar nur einen anderen Verein.
+ *
+ * **Teilen sich mehrere Vereine eine Kennzahl**, was in echten Protokollen vorkommt, wählt `name`
+ * einen davon, so geschrieben wie unter `vereine`. Ohne `name` kommen alle zusammen, mit der
+ * Warnung `ambiguous-reference`. Ein Ergebnis, dessen Vereinsname zu keinem von ihnen passt, fehlt
+ * in der Auswahl nach Namen, mit der Warnung `unknown-verein`.
  */
-export function fuerVerein(liste: Ergebnisliste, kennzahl: Kennzahl): Ergebnisliste | undefined {
+export function fuerVerein(
+  liste: Ergebnisliste,
+  kennzahl: Kennzahl,
+  options: { name?: string; language?: Language } = {},
+): Vereinsauszug | undefined {
+  const { name, language = 'en' } = options;
   // „0“ heißt „keine Kennzahl“ und bezeichnet niemanden.
   if (/^0+$/.test(kennzahl)) return undefined;
-  const verein = liste.vereine.find((eintrag) => eintrag.kennzahl === kennzahl);
+  const gleiche = liste.vereine.filter((eintrag) => eintrag.kennzahl === kennzahl);
+  const verein = gleiche.find((eintrag) => name === undefined || eintrag.name === name);
   if (verein === undefined) return undefined;
   // Die Vereinsliste nennt den Verein nur einmal; eine abweichende Schreibweise am Ergebnis hat
   // dort keinen Platz.
   const bezug = { name: verein.name, kennzahl };
-  const gehoertDazu = (eintrag: { verein: Ergebnisliste.Vereinsbezug }): boolean =>
-    (eintrag.verein.kennzahl ?? '0') === '0'
-      ? eintrag.verein.name === verein.name
-      : eintrag.verein.kennzahl === kennzahl;
+  const geteilt = gleiche.some((eintrag) => eintrag.name !== verein.name);
+  const gehoertDazu = (eintrag: { verein: Ergebnisliste.Vereinsbezug }): boolean => {
+    const ohneNummer = (eintrag.verein.kennzahl ?? '0') === '0';
+    const nachNamen = ohneNummer || (geteilt && name !== undefined);
+    return (
+      (ohneNummer || eintrag.verein.kennzahl === kennzahl) &&
+      (!nachNamen || eintrag.verein.name === verein.name)
+    );
+  };
 
   const klassen = new Map<number, Wertungsklasse>();
   for (const { wertungen } of liste.wettkaempfe) {
@@ -357,7 +378,7 @@ export function fuerVerein(liste: Ergebnisliste, kennzahl: Kennzahl): Ergebnisli
     return free;
   };
 
-  return {
+  const auszug: Ergebnisliste = {
     ...liste,
     listenart: 'Vereinsergebnisliste',
     vereine: [verein],
@@ -379,6 +400,69 @@ export function fuerVerein(liste: Ergebnisliste, kennzahl: Kennzahl): Ergebnisli
       staffeln: liste.staffeln.map(gehoertDazu),
     }),
   };
+  const diagnostics = geteilt
+    ? geteilteKennzahl(liste, kennzahl, name !== undefined, language)
+    : [];
+  return { liste: auszug, diagnostics };
+}
+
+/** Was `fuerVerein` liefert. */
+export interface Vereinsauszug {
+  /** Die Vereinsergebnisliste. */
+  liste: Ergebnisliste;
+  /** Warnungen, wenn sich mehrere Vereine die Kennzahl teilen. */
+  diagnostics: Diagnostic[];
+}
+
+/** Was bei einer Kennzahl unklar bleibt, die mehrere Vereine tragen. */
+function geteilteKennzahl(
+  liste: Ergebnisliste,
+  kennzahl: Kennzahl,
+  nachNamen: boolean,
+  language: Language,
+): Diagnostic[] {
+  const namen = new Set<string>();
+  let zweiter = 0;
+  for (const [i, verein] of liste.vereine.entries()) {
+    if (verein.kennzahl !== kennzahl || namen.has(verein.name)) continue;
+    namen.add(verein.name);
+    if (namen.size === 2) zweiter = i;
+  }
+  const german = language === 'de';
+  const warning = { severity: 'warning', dataLost: false } as const;
+  if (!nachNamen) {
+    const path = `vereine[${String(zweiter)}].kennzahl`;
+    const expected = [...namen].join(' | ');
+    const message = german
+      ? `${path}: VEREIN, Vereinskennzahl: „${kennzahl}“ ist mehrfach vergeben, erwartet: ${expected}.`
+      : `${path}: VEREIN.vereinskennzahl: "${kennzahl}" is used more than once, expected ${expected}.`;
+    const place = { path, element: 'VEREIN', field: 'vereinskennzahl' };
+    return [
+      { ...warning, code: 'ambiguous-reference', message, ...place, value: kennzahl, expected },
+    ];
+  }
+  const found: Diagnostic[] = [];
+  const check = (list: string, element: string, eintraege: readonly MitVerein[]): void => {
+    for (const [i, { verein }] of eintraege.entries()) {
+      // Jede Schreibweise einmal.
+      if (verein.kennzahl !== kennzahl || namen.has(verein.name)) continue;
+      namen.add(verein.name);
+      const path = `${list}[${String(i)}].verein.name`;
+      const value = verein.name.length > 200 ? `${verein.name.slice(0, 199)}…` : verein.name;
+      const message = german
+        ? `${path}: ${element}, Verein: Der Verein „${shorten(value)}“ steht nicht in der Liste der Vereine.`
+        : `${path}: ${element}.verein: club "${shorten(value)}" is not in the list of clubs.`;
+      const place = { path, element, field: 'verein' };
+      found.push({ ...warning, code: 'unknown-verein', message, ...place, value });
+    }
+  };
+  check('personen', 'PNERGEBNIS', liste.personen);
+  check('staffeln', 'STERGEBNIS', liste.staffeln);
+  return found;
+}
+
+interface MitVerein {
+  verein: Ergebnisliste.Vereinsbezug;
 }
 
 /** Die Klasse, in der eine Staffel überall gewertet wurde. */

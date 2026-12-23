@@ -143,8 +143,9 @@ diagnostic_codes! {
     ReplacementCharacter = "replacement-character", read Warning, write Never;
     /// Es gibt mehr Befunde, als aufgeführt sind.
     TooManyDiagnostics = "too-many-diagnostics", read Warning, write Warning;
-    /// Der Text enthält ein Zeichen, das Feld oder Zeile beendet.
-    ForbiddenCharacter = "forbidden-character", read Never, write Error;
+    /// Der Text enthält ein Zeichen, das Feld oder Zeile beendet. Beim Lesen gibt es das nur in
+    /// Kommentaren; dort ist es ersetzt.
+    ForbiddenCharacter = "forbidden-character", read Warning, write Error;
 }
 
 impl fmt::Display for DiagnosticCode {

@@ -118,7 +118,13 @@ code; // → 'data-lost'
   auf Deutsch oder Englisch.
 - **`complete`**: ob alles aus der Datei im Modell steht. Was fehlt, steht in `liste.losses`, und
   `write` lehnt ein solches Modell ab, statt die Angabe still zu verlieren.
-- **`DsvError`** wirft `read` nur, wenn es nichts zu lesen gibt oder die Listenart nicht passt.
+- **`DsvError`** wirft `read` nur, wenn es nichts zu lesen gibt oder die Listenart nicht passt. Sein
+  `code` nennt den Grund: `not-dsv`, `unsupported-version`, `too-large`, bei gepackten Dateien
+  `archive-damaged`, `archive-encrypted` (Kennwort), `archive-file-count`, `archive-file-name`,
+  `archive-nested` oder `archive-unsupported`. `line`, `value` und `expected` nennen Einzelheiten.
+
+**Für Protokolle** unbedenklich sind nur `code`, `path` und `line`. `message`, `value` und `losses`
+können Text aus der Datei enthalten, auch Namen und DSV-IDs von Kindern.
 
 Neue Fassungen können weitere Kennungen bringen, bei Befunden wie bei Fehlern. Ein `switch` über
 `code` braucht deshalb immer ein `default`.
@@ -130,8 +136,9 @@ Neue Fassungen können weitere Kennungen bringen, bei Befunden wie bei Fehlern. 
 | Aufgabe                                                      | Funktion                            |
 | ------------------------------------------------------------ | ----------------------------------- |
 | Von DSV7 zu DSV8, mit jeder Stelle, an der sich etwas ändert | `convert(liste, { version: 8 })`    |
-| Die Ergebnisse eines Vereins aus dem Protokoll               | `fuerVerein(liste, '1234')`         |
+| Die Ergebnisse eines Vereins aus dem Protokoll               | `fuerVerein(liste, '1234')?.liste`  |
 | Ob ein Jahrgang in eine Wertung fällt                        | `umfasst(klasse, 2012)`             |
+| Name und Text aus einer `.DSV8z` holen                       | `unpack(datei)`                     |
 | Einen Code der Datei übersetzen                              | `Technik.fromCode('F', 8)`          |
 | Ein Feld ändern, ohne den Rest der Datei anzufassen          | `DsvDocument.parse(datei).setField` |
 
@@ -159,6 +166,10 @@ export default { serverExternalPackages: ['@schroeer-haren/dsv'] };
 ```
 
 ## Grenzen
+
+Dateien über 16 MiB lehnt das Paket ab, bei einer gepackten zählt der Inhalt; `maxBytes` ändert das.
+Der Name aus einer gepackten Datei (`name`) kommt von außen: nie ungeprüft als HTML ausgeben oder als
+Dateiname verwenden.
 
 DSV6 liest nur `DsvDocument`. Meldegelder werden gelesen und geschrieben, aber nicht ausgerechnet.
 Für DSV8 und für Vereinsergebnislisten gibt es bisher keine echten Dateien zum Prüfen; dort stützt

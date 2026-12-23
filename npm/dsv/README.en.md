@@ -120,12 +120,20 @@ Later versions may add codes, for findings and for errors. Always give a `switch
 
 `check(liste, { version })` returns the findings of `write` without writing.
 
+When there is nothing to read, `read` throws a `DsvError`. Its `code` gives the reason: `not-dsv`,
+`unsupported-version`, `too-large`, and for packed files `archive-damaged`, `archive-encrypted`
+(password), `archive-file-count`, `archive-file-name`, `archive-nested` or `archive-unsupported`.
+
+**Only `code`, `path` and `line` are safe to log.** `message`, `value` and `losses` can contain text
+from the file, including names and DSV IDs of children.
+
 ## More
 
 | Task                                             | Function                           |
 | ------------------------------------------------ | ---------------------------------- |
 | From DSV7 to DSV8, with every place that changes | `convert(liste, { version: 8 })`   |
-| The results of one club                          | `fuerVerein(liste, '1234')`        |
+| The results of one club                          | `fuerVerein(liste, '1234')?.liste` |
+| Name and text from a `.DSV8z`                    | `unpack(file)`                     |
 | Whether a year of birth belongs to an age group  | `umfasst(klasse, 2012)`            |
 | Translate a code from the file                   | `Technik.fromCode('F', 8)`         |
 | Change one field and keep every other character  | `DsvDocument.parse(file).setField` |
@@ -148,6 +156,9 @@ export default { serverExternalPackages: ['@schroeer-haren/dsv'] };
 ```
 
 ## Limits
+
+Files over 16 MiB are refused, for a packed file its content counts; `maxBytes` changes that. The
+name from a packed file (`name`) comes from outside: never use it unchecked as HTML or a file name.
 
 Only `DsvDocument` reads DSV6. Entry fees are read and written, not calculated. No real files
 exist yet for DSV8 and for the results of a single club; there the package relies on the standard

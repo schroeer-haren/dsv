@@ -188,7 +188,8 @@ function restarting(glue: Glue): Bridge {
     write: (liste, options) => run(() => glue.write(liste, options)),
     convert: (liste, options) => run(() => glue.convert(liste, options)),
     pack: (name, text) => run(() => glue.pack(name, text)),
-    document: (data) => run(() => glue.document(data)),
+    unpack: (data, options) => run(() => glue.unpack(data, options)),
+    document: (data, options) => run(() => glue.document(data, options)),
     documentSetFields: (data, edits) => run(() => glue.document_set_fields(data, edits)),
   };
 }

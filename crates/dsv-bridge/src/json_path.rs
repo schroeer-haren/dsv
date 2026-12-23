@@ -4,7 +4,8 @@
 //! keinen eigenen Deserialisierer um jeden Typ herum; der machte ein Sechstel des nativen
 //! Codes aus.
 
-use std::fmt::Write;
+use std::fmt;
+use std::ops::Range;
 
 /// Felder des Modells, die Listen sind. Jede andere Liste im JSON ist ein Irrtum: `serde`
 /// nähme sie als Struktur an, deren Felder der Reihe nach dastehen.
@@ -30,9 +31,35 @@ const LIST_FIELDS: [&[u8]; 19] = [
     b"zwischenzeiten",
 ];
 
-/// Der Pfad der Stelle, an der das Lesen abbrach, etwa `personen[3].jahrgang`. Leer, wenn
-/// das ganze Dokument gemeint ist.
-pub(crate) fn path_of(json: &str, error: &serde_json::Error) -> String {
+/// Der Weg zu einer Stelle, geschrieben etwa `personen[3].jahrgang`.
+#[derive(Debug, Clone)]
+pub(crate) struct Path(pub(crate) Vec<Step>);
+
+#[derive(Debug, Clone)]
+pub(crate) enum Step {
+    /// In einem Objekt; der Schlüssel, der zuletzt gelesen wurde, so wie er im JSON steht.
+    Key(Vec<u8>),
+    /// In einer Liste; der Index des aktuellen Eintrags.
+    Index(usize),
+}
+
+impl fmt::Display for Path {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        for (position, step) in self.0.iter().enumerate() {
+            match step {
+                Step::Key(key) => {
+                    let dot = if position == 0 { "" } else { "." };
+                    write!(f, "{dot}{}", String::from_utf8_lossy(key))?;
+                }
+                Step::Index(index) => write!(f, "[{index}]")?,
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Der Pfad der Stelle, an der das Lesen abbrach. Leer, wenn das ganze Dokument gemeint ist.
+pub(crate) fn path_of(json: &str, error: &serde_json::Error) -> Path {
     // Spalten zählen Bytes. Der Text kommt aus `JSON.stringify` und hat keine Zeilenumbrüche;
     // hätte er welche, wäre der Pfad ungenau, der Fehler selbst aber richtig.
     // Eine fehlende Angabe fällt erst auf, wenn ihr Objekt zu Ende ist; der Pfad nennt dann
@@ -44,10 +71,10 @@ pub(crate) fn path_of(json: &str, error: &serde_json::Error) -> String {
 }
 
 /// Was sich über ein Modell sagen lässt, bevor feststeht, welches es ist.
-#[derive(Debug, Default, PartialEq, Eq)]
+#[derive(Debug, Default)]
 pub(crate) struct Scan<'a> {
     /// Der Pfad der ersten Liste, die dort steht, wo das Modell ein Objekt hat.
-    pub(crate) misplaced_list: Option<String>,
+    pub(crate) misplaced_list: Option<Path>,
     /// Der Text unter `listenart`; mit maskierten Zeichen passt er zu keiner Liste.
     pub(crate) listenart: Option<&'a [u8]>,
 }
@@ -58,21 +85,76 @@ pub(crate) fn scan(json: &str) -> Scan<'_> {
     let mut scan = Scan::default();
     loop {
         // Der Text ist lang und Listen sind selten: Erst bei einer Klammer nachsehen.
-        if cursor.rest.first() == Some(&b'[')
-            && !matches!(cursor.steps.last(), Some(Step::Key(key)) if LIST_FIELDS.contains(key))
+        if scan.misplaced_list.is_none()
+            && cursor.rest.first() == Some(&b'[')
+            && !matches!(cursor.steps.last(), Some(Open::Key(key)) if LIST_FIELDS.contains(key))
         {
             scan.misplaced_list = Some(cursor.path());
-            return scan;
         }
         let at_top = cursor.steps.len() == 1 && !cursor.expects_key;
         let Some(byte) = cursor.advance() else { return scan };
-        if at_top && byte == b'"' && matches!(cursor.steps.last(), Some(Step::Key(b"listenart"))) {
+        if at_top && byte == b'"' && matches!(cursor.steps.last(), Some(Open::Key(b"listenart"))) {
             scan.listenart = Some(cursor.text);
         }
     }
 }
 
-enum Step<'a> {
+/// Wo ein Wert im JSON-Text steht.
+pub(crate) struct Spot {
+    /// Beginn des Eintrags, bei einem Objekt also des Schlüssels.
+    pub(crate) start: usize,
+    pub(crate) value: Range<usize>,
+}
+
+/// Sucht den Wert zu einem Pfad. Der Text hat wie bei `JSON.stringify` keine Leerzeichen.
+pub(crate) fn locate(json: &str, path: &Path) -> Option<Spot> {
+    let json = json.as_bytes();
+    let mut spot = Spot { start: 0, value: 0..json.len() };
+    for step in &path.0 {
+        let mut at = spot.value.start + 1;
+        let mut index = 0;
+        spot = loop {
+            let start = at;
+            let is_wanted = match step {
+                Step::Key(wanted) => {
+                    let colon = value_end(json, at);
+                    let key = json.get(at + 1..colon.checked_sub(1)?)?;
+                    at = colon + 1;
+                    key == wanted
+                }
+                Step::Index(wanted) => index == *wanted,
+            };
+            let end = value_end(json, at);
+            if is_wanted && at < end {
+                break Spot { start, value: at..end };
+            }
+            if json.get(end) != Some(&b',') {
+                return None;
+            }
+            index += 1;
+            at = end + 1;
+        };
+    }
+    Some(spot)
+}
+
+/// Das Ende des Werts, der bei `start` beginnt.
+fn value_end(json: &[u8], start: usize) -> usize {
+    let mut cursor = Cursor::new(json.get(start..).unwrap_or_default());
+    let end = |cursor: &Cursor<'_>| json.len() - cursor.rest.len();
+    loop {
+        if cursor.steps.is_empty() && matches!(cursor.rest.first(), None | Some(b',' | b'}' | b']'))
+        {
+            return end(&cursor);
+        }
+        let byte = cursor.advance();
+        if cursor.steps.is_empty() && matches!(byte, Some(b'"' | b'}' | b']')) {
+            return end(&cursor);
+        }
+    }
+}
+
+enum Open<'a> {
     /// In einem Objekt; der Schlüssel, der zuletzt gelesen wurde.
     Key(&'a [u8]),
     /// In einer Liste; der Index des aktuellen Eintrags.
@@ -81,7 +163,7 @@ enum Step<'a> {
 
 struct Cursor<'a> {
     rest: &'a [u8],
-    steps: Vec<Step<'a>>,
+    steps: Vec<Open<'a>>,
     /// Der zuletzt gelesene Text.
     text: &'a [u8],
     /// Ob als Nächstes ein Schlüssel kommt.
@@ -99,23 +181,23 @@ impl<'a> Cursor<'a> {
         self.rest = rest;
         match byte {
             b'{' => {
-                self.steps.push(Step::Key(b""));
+                self.steps.push(Open::Key(b""));
                 self.expects_key = true;
             }
-            b'[' => self.steps.push(Step::Index(0)),
+            b'[' => self.steps.push(Open::Index(0)),
             b'}' | b']' => {
                 self.steps.pop();
                 self.expects_key = false;
             }
             b',' => match self.steps.last_mut() {
-                Some(Step::Index(index)) => *index += 1,
-                Some(Step::Key(_)) => self.expects_key = true,
+                Some(Open::Index(index)) => *index += 1,
+                Some(Open::Key(_)) => self.expects_key = true,
                 None => {}
             },
             b'"' => {
                 self.text = self.string();
                 if self.expects_key {
-                    if let Some(Step::Key(key)) = self.steps.last_mut() {
+                    if let Some(Open::Key(key)) = self.steps.last_mut() {
                         *key = self.text;
                     }
                     self.expects_key = false;
@@ -141,25 +223,14 @@ impl<'a> Cursor<'a> {
         text
     }
 
-    fn path(&self) -> String {
-        let mut path = String::new();
-        for step in &self.steps {
-            match step {
-                // Das Objekt ist offen, aber noch kein Schlüssel gelesen.
-                Step::Key(b"") => {}
-                Step::Key(key) => {
-                    if !path.is_empty() {
-                        path.push('.');
-                    }
-                    path.push_str(&String::from_utf8_lossy(key));
-                }
-                Step::Index(index) => {
-                    // Schreiben in einen String schlägt nicht fehl.
-                    let _ = write!(path, "[{index}]");
-                }
-            }
-        }
-        path
+    fn path(&self) -> Path {
+        let steps = self.steps.iter().filter_map(|step| match step {
+            // Das Objekt ist offen, aber noch kein Schlüssel gelesen.
+            Open::Key(b"") => None,
+            Open::Key(key) => Some(Step::Key(key.to_vec())),
+            Open::Index(index) => Some(Step::Index(*index)),
+        });
+        Path(steps.collect())
     }
 }
 
@@ -185,7 +256,7 @@ mod tests {
     }
 
     fn path(json: &str) -> String {
-        path_of(json, &serde_json::from_str::<Outer>(json).unwrap_err())
+        path_of(json, &serde_json::from_str::<Outer>(json).unwrap_err()).to_string()
     }
 
     #[test]
@@ -202,12 +273,31 @@ mod tests {
     #[test]
     fn findet_listen_an_der_falschen_stelle() {
         let good = r#"{"erzeuger":{"software":"["},"personen":[{"starts":[{}]}],"losses":[]}"#;
-        assert_eq!(scan(good), Scan::default());
-        let find = |json| scan(json).misplaced_list.unwrap();
+        assert!(scan(good).misplaced_list.is_none());
+        let find = |json| scan(json).misplaced_list.unwrap().to_string();
         assert_eq!(find(r#"{"personen":[],"erzeuger":["a","b","c"]}"#), "erzeuger");
         assert_eq!(find(r#"{"personen":[{"id":1},[2,"b"]]}"#), "personen[1]");
         assert_eq!(find(r#"{"personen":[{"verein":["a"]}]}"#), "personen[0].verein");
         assert_eq!(find("[]"), "");
+    }
+
+    #[test]
+    fn findet_den_wert_zu_einem_pfad() {
+        let json = r#"{"a":"x\",}","b":[1,{"c":{"d":[]}},[2,"]"]],"e.f":null}"#;
+        let find = |steps: &[Step]| {
+            let spot = locate(json, &Path(steps.to_vec()))?;
+            Some((json.get(spot.start..spot.value.start)?, json.get(spot.value)?))
+        };
+        let key = |name: &str| Step::Key(name.as_bytes().to_vec());
+        assert_eq!(find(&[]), Some(("", json)));
+        assert_eq!(find(&[key("a")]), Some((r#""a":"#, r#""x\",}""#)));
+        assert_eq!(find(&[key("b"), Step::Index(0)]), Some(("", "1")));
+        assert_eq!(find(&[key("b"), Step::Index(1), key("c")]), Some((r#""c":"#, r#"{"d":[]}"#)));
+        assert_eq!(find(&[key("b"), Step::Index(2), Step::Index(1)]), Some(("", r#""]""#)));
+        assert_eq!(find(&[key("e.f")]), Some((r#""e.f":"#, "null")));
+        assert_eq!(find(&[key("b"), Step::Index(3)]), None);
+        assert_eq!(find(&[key("b"), Step::Index(1), key("c"), key("d"), Step::Index(0)]), None);
+        assert_eq!(find(&[key("z")]), None);
     }
 
     #[test]

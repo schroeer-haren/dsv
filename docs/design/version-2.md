@@ -766,6 +766,10 @@ mehrere Staffeln dieselbe Kennung, bekommen die späteren eine freie.
 weiß, ruft die Funktion für jede Kennzahl auf. Vereine ohne Kennzahl, etwa aus dem Ausland, lassen
 sich so nicht auswählen.
 
+**Dieselbe Kennzahl für zwei Vereine** kommt in einem echten Protokoll vor. Ohne Angabe kommen beide
+zusammen, mit der Warnung `ambiguous-reference`; der Name trennt sie. Ergebnisse, deren Vereinsname
+zu keinem von beiden passt, fehlen dann, mit der Warnung `unknown-verein`.
+
 Wer stattdessen `listenart` von Hand umstellt, bekommt je Angabe ohne Platz in der
 Zieldatei einen Fehler:
 
@@ -913,7 +917,9 @@ pub struct Diagnostic {
 | `element-after-comment`                                                               | info     | –         |
 | `repeated-row`, `reference-before-target`                                             | info³    | –         |
 | `unlisted-code`, `swapped-bounds`                                                     | info     | info      |
-| `forbidden-character`, `invalid-input`, `unknown-field`                               | –        | error     |
+| `forbidden-character`                                                                 | warning  | error     |
+| `invalid-input`, `unknown-field`                                                      | –        | error     |
+| `checks-skipped`                                                                      | –        | info      |
 | `missing-dsv-id`                                                                      | –        | info      |
 
 ¹ Einzelne Regeln und Werte weichen ab, wie heute im Schema vermerkt. Ein `tolerated`-Code
@@ -939,8 +945,11 @@ Zahl der Felder bestimmt beim Schreiben allein die Bibliothek.
 // Lesen. Nimmt &[u8], &str, Vec<u8>; eine .DSV8z wird am Inhalt erkannt und entpackt.
 pub fn read(data: impl AsRef<[u8]>) -> Result<Reading, ReadError>;
 pub fn read_as<L: Model>(data: impl AsRef<[u8]>) -> Result<Reading<L>, ReadError>;
+/// Name und Text der Datei in einer .DSV8z; eine ungepackte kommt ohne Namen zurück.
+pub fn unpack(data: impl AsRef<[u8]>) -> Result<UnpackedFile, ReadError>;
 
 pub struct Reading<L = Liste> {
+    pub name: Option<String>,                               // Datei in einer gepackten
     pub version: Version,
     pub liste: L,
     pub diagnostics: Vec<Diagnostic>,
@@ -961,7 +970,7 @@ impl Liste { pub fn listenart(&self) -> Listenart; }      // die vier Arten der 
 pub struct ReadOptions { /* … */ }                         // Vorgabe: 16 MiB entpackt
 impl ReadOptions {
     pub fn new() -> Self;
-    pub fn max_unpacked_bytes(self, bytes: usize) -> Self;
+    pub fn max_bytes(self, bytes: usize) -> Self;
     pub fn read(&self, data: impl AsRef<[u8]>) -> Result<Reading, ReadError>;
     pub fn read_as<L: Model>(&self, data: impl AsRef<[u8]>) -> Result<Reading<L>, ReadError>;
 }
@@ -1010,7 +1019,8 @@ impl WriteError { pub fn diagnostics(&self) -> &[Diagnostic]; }
 
 // Verlustfreie Ebene. Liest jede Version und jede Listenart, auch DSV6.
 impl Document {
-    pub fn parse(data: impl AsRef<[u8]>) -> Result<Document, ReadError>;
+    pub fn parse(data: impl AsRef<[u8]>) -> Result<Document, ReadError>;   // auch gepackt
+    pub fn name(&self) -> Option<&str>;                    // Datei in einer gepackten
     pub fn as_str(&self) -> &str;
     pub fn as_bytes(&self) -> &[u8];
     pub fn listenart(&self) -> Option<&str>;
@@ -1038,7 +1048,8 @@ impl<'a> Element<'a> {
 // Helfer
 impl Ergebnisliste {
     pub fn index(&self) -> ErgebnisIndex<'_>;              // wettkampf(), starts(), staffeln(), wertung(), person()
-    pub fn fuer_verein(&self, kennzahl: Kennzahl) -> Option<Ergebnisliste>;
+    /// Teilen sich mehrere Vereine die Kennzahl, wählt `name` einen; ohne ihn folgt eine Warnung.
+    pub fn fuer_verein(&self, kennzahl: Kennzahl, name: Option<&str>) -> Option<Vereinsauszug>;
 }
 impl Wettkampfdefinitionsliste {
     pub fn index(&self) -> DefinitionsIndex<'_>;           // wettkampf(), wertung(), abschnitt(), wettkaempfe()
@@ -1052,6 +1063,10 @@ impl Datum   { pub fn new(jahr: u16, monat: u8, tag: u8) -> Option<Datum>; /* ja
 impl Uhrzeit { pub fn new(stunde: u8, minute: u8) -> Option<Uhrzeit>; /* stunde(), minute() */ }
 // Alle vier: Copy, Ord, FromStr, Display. Datum zeigt sich als 2027-01-10, Zeit kurz als 1:02,45.
 // Strecke und Wertungsklasse: Display, etwa „4×50 m“ und „Jahrgang 2012 und jünger“.
+impl Wertungsklasse {                                      // wie in der Datei: "JG", "2012", "0"
+    pub fn from_fields(typ: &str, von: &str, bis: &str) -> Wertungsklasse;
+    pub fn to_fields(&self) -> [String; 3];
+}
 
 // Jeder Code-Typ. Die Version zählt, weil derselbe Code Verschiedenes heißen kann (Abschnitt 6.7).
 impl Technik {
@@ -1281,10 +1296,14 @@ let datei = dsv::write(&neu.liste, Version::Dsv8)?;
 use dsv::{Ergebnisliste, Version};
 
 let protokoll = dsv::read_as::<Ergebnisliste>(&bytes)?.liste;
-let Some(ergebnisse) = protokoll.fuer_verein("1234".parse()?) else {
+let Some(auszug) = protokoll.fuer_verein("1234".parse()?, None) else {
     return Err("Der Verein hat nicht teilgenommen".into());
 };
-let datei = dsv::write(&ergebnisse, Version::Dsv8)?;
+// Teilen sich mehrere Vereine die Kennzahl, steht hier eine Warnung; dann wählt der Name einen aus.
+for befund in &auszug.diagnostics {
+    println!("{befund}");
+}
+let datei = dsv::write(&auszug.liste, Version::Dsv8)?;
 ```
 
 ## 9. Schnittstelle in TypeScript
@@ -1300,12 +1319,14 @@ export function read<M extends keyof Modelle>(
 ): Reading<Modelle[M]>;
 
 export interface ReadOptions {
-  /** Höchstgröße einer entpackten .DSV8z in Bytes; Vorgabe 16 MiB. */
-  maxUnpackedBytes?: number;
+  /** Höchstgröße einer Datei in Bytes, bei einer .DSV8z ihres Inhalts; Vorgabe 16 MiB. */
+  maxBytes?: number;
   /** Sprache von `message`; Vorgabe `en`. */
   language?: Language;
 }
 export interface Reading<L extends Liste = Liste> {
+  /** Name der Datei, die in einer gepackten steckt. */
+  name?: string;
   version: Version;
   liste: L;
   diagnostics: Diagnostic[];
@@ -1354,8 +1375,15 @@ export interface DsvFile {
   pack(): { name: string; bytes: Uint8Array };
 }
 
+/** Name und Text der Datei in einer .DSV8z; eine ungepackte kommt ohne Namen zurück. */
+export function unpack(
+  data: Uint8Array | ArrayBuffer | string,
+  options?: UnpackOptions, // language, maxBytes
+): { name?: string; text: string };
+
 export class DsvDocument {
-  static parse(data: Uint8Array | ArrayBuffer | string): DsvDocument;
+  static parse(data: Uint8Array | ArrayBuffer | string, options?: UnpackOptions): DsvDocument;
+  readonly name: string | undefined; // Datei in einer gepackten
   readonly text: string;
   readonly listenart: string | undefined;
   readonly version: string | undefined;
@@ -1386,6 +1414,9 @@ export interface Diagnostic {
 export class DsvError extends Error {
   readonly code: DsvErrorCode; // 'invalid-encoding', 'unsupported-version', 'invalid-list', …
   readonly diagnostics: Diagnostic[]; // beim Schreiben gefüllt
+  readonly line: number | undefined;
+  readonly value: string | undefined; // etwa die Version bei 'unsupported-version'
+  readonly expected: string | undefined;
 }
 export function isDsvError(error: unknown): error is DsvError;
 
@@ -1407,7 +1438,11 @@ export const Betrag: {
 export const Datum: { parse(text: string): Datum }; // prüft den Kalender
 export const Uhrzeit: { parse(text: string): Uhrzeit };
 export const Strecke: { format(strecke: Strecke): string };
-export const Wertungsklasse: { format(klasse: Wertungsklasse): string };
+export const Wertungsklasse: {
+  fromFields(typ: string, von: string, bis: string): Wertungsklasse; // 'JG', '2012', '0'
+  toFields(klasse: Wertungsklasse): [typ: string, von: string, bis: string];
+  format(klasse: Wertungsklasse): string;
+};
 // Ungültige Werte ergeben überall einen DsvError mit dem Code `invalid-input`.
 
 // Jeder Code-Typ, hier Technik
@@ -1432,7 +1467,11 @@ export function gueltigeZeit(
 export function umfasst(klasse: Wertungsklasse, jahrgang: number): boolean | undefined;
 export function index(liste: Ergebnisliste): ErgebnisIndex; // wettkampf(), starts(), staffeln(), wertung(), person()
 export function index(liste: Wettkampfdefinitionsliste): DefinitionsIndex; // wettkampf(), wertung(), abschnitt(), wettkaempfe()
-export function fuerVerein(liste: Ergebnisliste, kennzahl: Kennzahl): Ergebnisliste | undefined;
+export function fuerVerein(
+  liste: Ergebnisliste,
+  kennzahl: Kennzahl,
+  options?: { name?: string; language?: Language }, // name, wenn mehrere sich die Kennzahl teilen
+): { liste: Ergebnisliste; diagnostics: Diagnostic[] } | undefined;
 export function neueMeldung(
   ausschreibung: Wettkampfdefinitionsliste,
   angaben: Input<Pick<Vereinsmeldeliste, 'erzeuger' | 'verein' | 'ansprechpartner'>>,
@@ -1734,7 +1773,7 @@ brauchen kein `init`; sie sind reines TypeScript.
 import { fuerVerein, read, write } from '@schroeer-haren/dsv';
 
 const { liste, version } = read(bytes, { expect: 'Ergebnisliste' });
-const ergebnisse = fuerVerein(liste, '1234'); // undefined, wenn der Verein nicht teilnahm
+const auszug = fuerVerein(liste, '1234'); // undefined, wenn der Verein nicht teilnahm
 if (ergebnisse) write(ergebnisse, { version });
 ```
 
@@ -2268,12 +2307,37 @@ echten Meldelisten, jedes Mal bei verschiedenen Personen.
 übrig, steht dort `Ort` und die Kennzahl oder `Verein`, dazu eine Warnung mit dem echten Namen.
 
 **Falsche Eingaben** erklärt die Brücke in der Sprache des Aufrufs und mit einem Hinweis, etwa auf
-`Zeit.parse`. Doppelte Einträge nennen den Start oder die Stelle in der Besetzung.
+`Zeit.parse`. `invalid-input` nennt alle Stellen mit falscher Form auf einmal, höchstens 50, und
+dazu, was an den übrigen Angaben fachlich falsch ist: Jede kaputte Angabe bekommt einen Ersatzwert,
+und das Lesen beginnt von vorn (`dsv-bridge/src/repair.rs`). Was von einem Ersatzwert herrühren
+kann, etwa ein Verweis ins Leere, bleibt weg. Ein Test setzt an jede Stelle zweier Modelle neun
+falsche Werte und verlangt, dass ein zweiter Fehler sichtbar bleibt. Doppelte Einträge nennen den Start oder die Stelle in der Besetzung.
 
-**Gepackte Dateien** erkennt `read` am Inhalt. Entpackt werden höchstens 16 MiB, gezählt nach der
-Angabe und nach der tatsächlichen Menge. Pfade, mehrere Dateien, Verschlüsselung und falsche
-Prüfsummen sind ein `ReadError`. Gelesen wird auch eine gepackte DSV7-Datei, geschrieben nicht: Die
-Norm erlaubt das Packen erst seit DSV8.
+Verweise, doppelte Einträge und Regeln über mehrere Angaben warten bis zum nächsten Aufruf; das
+sagt der Hinweis `checks-skipped`.
+
+**Ein Kommentar am Wettkampf** steht als `kommentar` im Modell. Für den Namen einer Sonderform hat
+die Norm kein Feld; 24 der 31 echten Ausschreibungen beschreiben ihre Wettkämpfe hinter der Zeile.
+Die Norm erlaubt Kommentare „innerhalb einer Datei“, solange sie in einer Zeile bleiben; wo in der
+Zeile, sagt sie nicht. Geschrieben wird er nur, wenn er angegeben ist. Ein Semikolon, `(*`, `*)` und
+Steuerzeichen lehnt `write` ab, weil sie die Zeile für andere Programme verändern könnten. Beim
+Lesen werden sie mit der Warnung `forbidden-character` ersetzt: Was gelesen ist, soll nicht an
+einer Bemerkung scheitern. `neue_meldung` übernimmt den Kommentar nicht.
+
+**Gepackte Dateien** erkennen `read` und `Document` am Inhalt; `unpack` gibt Namen und Text heraus.
+Jeder Grund, aus dem das scheitert, hat seinen eigenen Code: `archive-damaged`,
+`archive-encrypted`, `archive-unsupported`, `archive-file-count`, `archive-file-name`,
+`archive-nested` und `too-large`. Einzelheiten stehen am `DsvError` in denselben Feldern wie an einem
+Befund: `line`, `value` und `expected`, etwa die gefundene Version. Gelesen wird auch eine gepackte
+DSV7-Datei, geschrieben nicht: Die Norm erlaubt das Packen erst seit DSV8. Der Name darf höchstens
+255 Bytes haben und keine Zeichen, die die Schreibrichtung ändern.
+
+**Größe.** Jede Datei darf höchstens 16 MiB haben, bei einer gepackten zählt der Inhalt, nach der
+Angabe und nach der tatsächlichen Menge. `maxBytes` ändert die Grenze.
+
+**Datenschutz.** Werte aus der Datei können Namen und DSV-IDs enthalten. `value` hat höchstens 200
+Zeichen, ein Satz nennt höchstens 40 davon. Für Protokolle unbedenklich sind nur `code`, `path` und
+`line`.
 
 ### 13.5 Was Paket 6 ergeben hat
 

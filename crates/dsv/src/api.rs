@@ -3,7 +3,7 @@
 // `sealed::Sealed` ist außerhalb des Crates nicht benennbar und darf interne Typen nennen.
 #![allow(private_interfaces)]
 
-use alloc::{string::String, vec::Vec};
+use alloc::{borrow::Cow, string::String, vec::Vec};
 
 use crate::check as rules;
 use crate::convert::{self, Changes};
@@ -11,10 +11,10 @@ use crate::diagnostic::{
     Diagnostic, DiagnosticCode, Direction, Finding, Loss, Place, ReadError, Report, Severity,
     WriteError,
 };
-use crate::document::lexer;
-#[cfg(feature = "zip")]
-use crate::file::archive;
+use crate::document::{Document, lexer};
 use crate::file::{DsvFile, FileName, Replaced};
+#[cfg(feature = "zip")]
+use crate::file::{UnpackedFile, archive};
 use crate::format::{self, RowSource, RowWriter};
 use crate::model::ergebnisliste::Ergebnisart;
 use crate::model::{Ergebnisliste, Vereinsmeldeliste, Wettkampfdefinitionsliste};
@@ -24,6 +24,8 @@ use crate::schema::{Listenart, Version, list_def};
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Reading<L = Liste> {
+    /// Name der Datei, die in einer gepackten steckt; `None` bei einer ungepackten.
+    pub name: Option<String>,
     /// Version der Datei.
     pub version: Version,
     /// Der Inhalt.
@@ -324,8 +326,7 @@ pub fn read_as<L: Model>(data: impl AsRef<[u8]>) -> Result<Reading<L>, ReadError
 /// Einstellungen zum Lesen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ReadOptions {
-    #[cfg_attr(not(feature = "zip"), allow(dead_code, reason = "gilt nur für gepackte Dateien"))]
-    max_unpacked_bytes: usize,
+    max_bytes: usize,
 }
 
 impl Default for ReadOptions {
@@ -339,13 +340,14 @@ impl ReadOptions {
     #[must_use]
     pub const fn new() -> Self {
         // Die größten echten Dateien haben ein Megabyte.
-        Self { max_unpacked_bytes: 16 * 1024 * 1024 }
+        Self { max_bytes: 16 * 1024 * 1024 }
     }
 
-    /// Wie groß der Inhalt einer gepackten Datei höchstens sein darf; Vorgabe 16 MiB.
+    /// Wie viele Bytes eine Datei höchstens haben darf, bei einer gepackten ihr Inhalt; Vorgabe
+    /// 16 MiB. Das Modell braucht ein Vielfaches davon an Speicher.
     #[must_use]
-    pub const fn max_unpacked_bytes(mut self, bytes: usize) -> Self {
-        self.max_unpacked_bytes = bytes;
+    pub const fn max_bytes(mut self, bytes: usize) -> Self {
+        self.max_bytes = bytes;
         self
     }
 
@@ -364,13 +366,57 @@ impl ReadOptions {
     ///
     /// Wie [`read_as`](fn@read_as).
     pub fn read_as<L: Model>(&self, data: impl AsRef<[u8]>) -> Result<Reading<L>, ReadError> {
-        let data = data.as_ref();
+        let (name, content) = self.open(data.as_ref())?;
+        read_text(&content).map(|reading| Reading { name, ..reading })
+    }
+
+    /// Nimmt eine Datei als [`Document`] an, auch eine gepackte. Wie [`Document::parse`], aber
+    /// mit der eigenen Grenze.
+    ///
+    /// # Errors
+    ///
+    /// Wie [`Document::parse`].
+    pub fn read_document(&self, data: impl AsRef<[u8]>) -> Result<Document, ReadError> {
+        let (name, content) = self.open(data.as_ref())?;
+        Ok(Document::new(name, lexer::decode(&content)?))
+    }
+
+    /// Holt die Datei aus einer gepackten (`.DSV8z`), ohne sie zu deuten.
+    ///
+    /// Eine ungepackte Datei kommt unverändert zurück, nur ohne Namen. So braucht niemand vorher
+    /// nachzusehen, was er bekommen hat.
+    ///
+    /// # Errors
+    ///
+    /// Wenn sich die Datei nicht entpacken lässt, leer oder nicht in UTF-8 geschrieben ist.
+    #[cfg(feature = "zip")]
+    pub fn unpack(&self, data: impl AsRef<[u8]>) -> Result<UnpackedFile, ReadError> {
+        let (name, content) = self.open(data.as_ref())?;
+        Ok(UnpackedFile { name, text: lexer::decode(&content)?.into() })
+    }
+
+    /// Der Inhalt und, bei einer gepackten Datei, sein Name.
+    fn open<'a>(&self, data: &'a [u8]) -> Result<(Option<String>, Cow<'a, [u8]>), ReadError> {
         #[cfg(feature = "zip")]
         if archive::is_archive(data) {
-            return read_text(&archive::unpack(data, self.max_unpacked_bytes)?.content);
+            let archive::Unpacked { name, content } = archive::unpack(data, self.max_bytes)?;
+            return Ok((Some(name), Cow::Owned(content)));
         }
-        read_text(data)
+        if data.len() > self.max_bytes {
+            return Err(ReadError::TooLarge { limit: self.max_bytes });
+        }
+        Ok((None, Cow::Borrowed(data)))
     }
+}
+
+/// Holt die Datei aus einer gepackten, siehe [`ReadOptions::unpack`].
+///
+/// # Errors
+///
+/// Wie [`ReadOptions::unpack`].
+#[cfg(feature = "zip")]
+pub fn unpack(data: impl AsRef<[u8]>) -> Result<UnpackedFile, ReadError> {
+    ReadOptions::new().unpack(data)
 }
 
 fn read_text<L: Model>(data: &[u8]) -> Result<Reading<L>, ReadError> {
@@ -385,7 +431,7 @@ fn read_text<L: Model>(data: &[u8]) -> Result<Reading<L>, ReadError> {
     liste.check(&mut report);
     let (diagnostics, losses) = report.finish();
     liste.set_losses(losses);
-    Ok(Reading { version, liste, diagnostics })
+    Ok(Reading { name: None, version, liste, diagnostics })
 }
 
 /// Die Stellen, an denen ein Modell nicht zu dieser Version passt: Werte und Angaben, die sie
@@ -448,7 +494,8 @@ impl WriteOptions {
         Self { version, sequence_number: None }
     }
 
-    /// Unterscheidet im Dateinamen mehrere Dateien vom selben Tag und Ort: `Haren2`.
+    /// Unterscheidet im Dateinamen mehrere Dateien vom selben Tag und Ort: `Haren2`. Gezählt wird
+    /// ab 1; eine 0 lehnt `write` ab.
     #[must_use]
     pub const fn sequence_number(mut self, number: u32) -> Self {
         self.sequence_number = Some(number);
@@ -471,6 +518,16 @@ impl WriteOptions {
         let mut writer = RowWriter::new(list_def(listenart), &mut report);
         liste.write(&mut writer);
         let text = writer.finish();
+        // Gezählt wird ab 1; `Haren0` gibt es nach der Norm nicht.
+        if self.sequence_number == Some(0) {
+            report.push(
+                Finding::new(DiagnosticCode::InvalidValue)
+                    .place(Place::ROOT.field("sequence_number"))
+                    .element("Dateiname")
+                    .value("0")
+                    .expected("1.."),
+            );
+        }
         let name =
             FileName { sequence_number: self.sequence_number, ..liste.file_name(self.version) };
         let built = name.build();

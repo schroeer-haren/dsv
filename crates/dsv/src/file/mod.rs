@@ -57,6 +57,19 @@ impl DsvFile {
     }
 }
 
+/// Eine Datei, wie [`ReadOptions::unpack`](crate::ReadOptions::unpack) sie liefert.
+#[cfg(feature = "zip")]
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct UnpackedFile {
+    /// Der Name der Datei im Archiv, ohne Pfad. `None`, wenn sie nicht gepackt war.
+    ///
+    /// Er kommt von außen. Nie ungeprüft als HTML ausgeben oder als Dateiname verwenden.
+    pub name: Option<String>,
+    /// Der Inhalt.
+    pub text: String,
+}
+
 /// Eine gepackte DSV8-Datei. [`read`](fn@crate::read) liest sie wie jede andere.
 #[cfg(feature = "zip")]
 #[derive(Debug, Clone, PartialEq, Eq)]

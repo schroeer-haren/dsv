@@ -5,15 +5,17 @@
 //! welche Datei es ist.
 
 use alloc::{
+    borrow::ToOwned,
     collections::{BTreeMap, BTreeSet},
-    string::String,
+    format,
+    string::{String, ToString},
     vec::Vec,
 };
 
 use super::{
     Ausrichter, Erzeuger, Qualifikation, Veranstaltung, Wertung, WettkampfKey, moved, positions,
 };
-use crate::diagnostic::Loss;
+use crate::diagnostic::{Diagnostic, DiagnosticCode, Loss, MAX_VALUE, Severity, shorten};
 use crate::schema::Listenart;
 use crate::schema::codes::{
     Ausuebung, Bestenliste, Enm, Geschlecht, Kampfrichterposition, Nichtwertung, Technik,
@@ -125,17 +127,26 @@ impl Ergebnisliste {
     ///   späteren eine freie.
     ///
     /// `losses` kommen mit, außer sie betreffen erkennbar nur einen anderen Verein.
+    ///
+    /// **Teilen sich mehrere Vereine eine Kennzahl**, was in echten Protokollen vorkommt, wählt
+    /// `name` einen davon, so geschrieben wie unter `vereine`. Ohne `name` kommen alle zusammen, mit
+    /// der Warnung `ambiguous-reference`. Ein Ergebnis, dessen Vereinsname zu keinem von ihnen
+    /// passt, fehlt in der Auswahl nach Namen, mit der Warnung `unknown-verein`.
     #[must_use]
-    pub fn fuer_verein(&self, kennzahl: Kennzahl) -> Option<Self> {
+    pub fn fuer_verein(&self, kennzahl: Kennzahl, name: Option<&str>) -> Option<Vereinsauszug> {
         // „0“ heißt „keine Kennzahl“ und bezeichnet niemanden.
         let kennzahl = Some(kennzahl).filter(|kennzahl| kennzahl.is_some())?;
-        let verein = self.vereine.iter().find(|verein| verein.kennzahl == Some(kennzahl))?;
+        let gleiche = || self.vereine.iter().filter(|verein| verein.kennzahl == Some(kennzahl));
+        let verein = gleiche().find(|verein| name.is_none_or(|name| verein.name == name))?;
+        let geteilt = gleiche().any(|other| other.name != verein.name);
         // Die Vereinsliste nennt den Verein nur einmal; eine abweichende Schreibweise am Ergebnis
         // hat dort keinen Platz.
         let bezug = Vereinsbezug::new(verein.name.as_str(), verein.kennzahl);
         let gehoert_dazu = |other: &Vereinsbezug| {
             let nummer = other.kennzahl.filter(|nummer| nummer.is_some());
-            nummer.map_or_else(|| other.name == verein.name, |nummer| nummer == kennzahl)
+            let nach_namen = nummer.is_none() || (geteilt && name.is_some());
+            nummer.is_none_or(|nummer| nummer == kennzahl)
+                && (!nach_namen || other.name == verein.name)
         };
         let personen = self.personen.iter().filter(|person| gehoert_dazu(&person.verein));
         let staffeln = self.staffeln.iter().filter(|staffel| gehoert_dazu(&staffel.verein));
@@ -165,7 +176,7 @@ impl Ergebnisliste {
                 .try_fold(loss.clone(), |loss, (list, positions)| moved(loss, list, positions))
         });
         let losses = losses.collect();
-        Some(Self {
+        let liste = Self {
             listenart: Ergebnisart::Vereinsergebnisliste,
             erzeuger: self.erzeuger.clone(),
             veranstaltung: self.veranstaltung.clone(),
@@ -180,8 +191,73 @@ impl Ergebnisliste {
                 .collect(),
             staffeln,
             losses,
-        })
+        };
+        let diagnostics =
+            if geteilt { self.geteilte_kennzahl(kennzahl, name.is_some()) } else { Vec::new() };
+        Some(Vereinsauszug { liste, diagnostics })
     }
+
+    /// Was bei einer Kennzahl unklar bleibt, die mehrere Vereine tragen.
+    fn geteilte_kennzahl(&self, kennzahl: Kennzahl, nach_namen: bool) -> Vec<Diagnostic> {
+        let mut namen: Vec<&str> = Vec::new();
+        let mut zweiter = 0;
+        for (index, verein) in self.vereine.iter().enumerate() {
+            if verein.kennzahl == Some(kennzahl) && !namen.contains(&verein.name.as_str()) {
+                namen.push(&verein.name);
+                if namen.len() == 2 {
+                    zweiter = index;
+                }
+            }
+        }
+        let warning = |code, path, element: &str, field: &str, value: &str, expected| Diagnostic {
+            code,
+            severity: Severity::Warning,
+            data_lost: false,
+            line: None,
+            path: Some(path),
+            element: Some(element.to_owned()),
+            field: Some(field.to_owned()),
+            value: Some(shorten(value, MAX_VALUE).into_owned()),
+            expected,
+        };
+        if !nach_namen {
+            return Vec::from([warning(
+                DiagnosticCode::AmbiguousReference,
+                format!("vereine[{zweiter}].kennzahl"),
+                "VEREIN",
+                "vereinskennzahl",
+                &kennzahl.to_string(),
+                Some(namen.join(" | ")),
+            )]);
+        }
+        let personen = self.personen.iter().map(|person| &person.verein).enumerate();
+        let staffeln = self.staffeln.iter().map(|staffel| &staffel.verein).enumerate();
+        personen
+            .map(|(index, verein)| ("personen", "PNERGEBNIS", index, verein))
+            .chain(staffeln.map(|(index, verein)| ("staffeln", "STERGEBNIS", index, verein)))
+            .filter_map(|(list, element, index, verein)| {
+                let name = verein.name.as_str();
+                // Jede Schreibweise einmal.
+                if verein.kennzahl != Some(kennzahl) || namen.contains(&name) {
+                    return None;
+                }
+                namen.push(name);
+                let path = format!("{list}[{index}].verein.name");
+                let code = DiagnosticCode::UnknownVerein;
+                Some(warning(code, path, element, "verein", name, None))
+            })
+            .collect()
+    }
+}
+
+/// Was [`Ergebnisliste::fuer_verein`] liefert.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Vereinsauszug {
+    /// Die Vereinsergebnisliste.
+    pub liste: Ergebnisliste,
+    /// Warnungen, wenn sich mehrere Vereine die Kennzahl teilen.
+    pub diagnostics: Vec<Diagnostic>,
 }
 
 /// Die Klasse, in der eine Staffel überall gewertet wurde.
@@ -312,6 +388,11 @@ pub struct Wettkampf {
     /// Lauf, über den man sich qualifiziert.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub qualifikation: Option<Qualifikation>,
+    /// Kommentar in derselben Zeile der Datei, ohne die Klammern `(*` und `*)`. Die Norm hat kein
+    /// Feld für den Namen einer Sonderform; Programme schreiben ihn hierher. Geschrieben wird er
+    /// nur, wenn er dasteht; ein Semikolon und die Klammern selbst darf er nicht enthalten.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    pub kommentar: Option<String>,
     /// Wertungen dieses Wettkampfs.
     #[cfg_attr(feature = "serde", serde(default))]
     pub wertungen: Vec<Wertung>,
@@ -340,6 +421,7 @@ impl Wettkampf {
             geschlecht,
             bestenliste,
             qualifikation: None,
+            kommentar: None,
             wertungen: Vec::new(),
         }
     }

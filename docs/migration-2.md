@@ -22,7 +22,7 @@ npm install @schroeer-haren/dsv@next
 | `buildVereinsmeldeliste`                                  | `neueMeldung` und `write`                                            |
 | `buildDsvFileName`                                        | `write(…).name`                                                      |
 | `checkVereinsmeldeliste`                                  | `check(liste, { version })`, für jede Listenart                      |
-| `packDsv8z`, `unpackDsv8z`                                | `write(…).pack()`; `read` nimmt gepackte Dateien an                  |
+| `packDsv8z`, `unpackDsv8z`                                | `write(…).pack()`, `unpack(datei)`; `read` entpackt selbst           |
 | `parseDsv`, `writeDsv`                                    | `DsvDocument.parse(datei)`, `document.text`                          |
 | `write…PreservingDefects`                                 | `DsvDocument` mit `setFields`                                        |
 | `parseDsvOrThrow`                                         | entfällt: `read` und `DsvDocument.parse` werfen bei Unbrauchbarem    |
@@ -308,6 +308,62 @@ Eine Datei mit einzelnen Mängeln wirft weiterhin nicht. Was sich nicht lesen li
 und steht in `liste.losses`; `complete` ist dann `false`. `write` lehnt ein solches Modell ab,
 damit eine Angabe nicht unbemerkt verschwindet.
 
+## Gepackte Dateien
+
+`read` und `DsvDocument.parse` nehmen eine `.DSV8z` wie jede andere Datei. Wer nur den Inhalt
+braucht, nimmt `unpack`; eine ungepackte Datei kommt unverändert zurück, nur ohne Namen.
+
+**Vorher (1.x)**
+
+```ts
+import { readFile } from 'node:fs/promises';
+import { packDsv8z, unpackDsv8z } from '@schroeer-haren/dsv/zip';
+
+const inhalt = await readFile('protokoll.dsv8', 'utf8');
+const bytes = packDsv8z({ name: '2027-01-10-Haren-Pr.DSV8', text: inhalt });
+const { name, text } = unpackDsv8z(bytes, { maxBytes: 1_000_000 });
+name; // → '2027-01-10-Haren-Pr.DSV8'
+text === inhalt; // → true
+```
+
+**Nachher (2.0)**
+
+```ts
+import { readFile } from 'node:fs/promises';
+import { isDsvError, read, unpack, write } from '@schroeer-haren/dsv';
+
+const { liste, version } = read(await readFile('protokoll.dsv8'));
+const datei = write(liste, { version });
+const { bytes } = datei.pack();
+
+const { name, text } = unpack(bytes, { maxBytes: 1_000_000 });
+name === datei.name; // → true
+text === datei.text; // → true
+read(bytes).name === datei.name; // → true
+
+let code = '';
+try {
+  unpack(bytes.subarray(0, 100));
+} catch (error) {
+  if (!isDsvError(error)) throw error;
+  code = error.code;
+}
+code; // → 'archive-damaged'
+```
+
+| `DsvZipError` in 1.x  | `DsvError` in 2.0                                         |
+| --------------------- | --------------------------------------------------------- |
+| `invalid-archive`     | `archive-damaged`                                         |
+| `unsupported-archive` | `archive-encrypted` (Kennwort) oder `archive-unsupported` |
+| `wrong-entry-count`   | `archive-file-count`                                      |
+| `invalid-name`        | `archive-file-name`; beim Packen `not-packable`           |
+| `too-large`           | `too-large`                                               |
+| `invalid-content`     | `invalid-encoding`; beim Packen `not-packable`            |
+| `invalid-option`      | `invalid-input`                                           |
+| –                     | `archive-nested`: Im Archiv steckt noch ein Archiv.       |
+
+`maxBytes` gilt jetzt auch für ungepackte Dateien; Vorgabe sind in beiden Fällen 16 MiB.
+
 ## Eine fremde Datei berichtigen
 
 **Vorher (1.x)**
@@ -408,17 +464,21 @@ Werte und Befunde liefert wie 1.2.0.
 | `unsupported-format-version`             | Fehler `unsupported-version` |
 | `empty-input`                            | Fehler `empty`               |
 
-`data` entfällt: `path`, `element`, `field`, `value` und `expected` stehen direkt am Befund.
+`data` entfällt: `path`, `element`, `field`, `value` und `expected` stehen direkt am Befund; am
+`DsvError` gibt es `line`, `value` und `expected`, etwa die gefundene Version.
 `message` gibt es auf Deutsch mit `{ language: 'de' }`. Dazu kommen Befunde, die 1.x nicht kannte,
 etwa `repeated-row` für wörtlich wiederholte Zeilen und `duplicate-entry` für eine doppelte
 DSV-ID.
 
 ### Schreiben
 
-- Das Zeilenende ist immer CRLF. Kommentare und Leerzeilen einer gelesenen Datei schreibt `write`
-  nicht mit; wer sie behalten will, nimmt `DsvDocument`.
+- Das Zeilenende ist immer CRLF. Von den Kommentaren einer gelesenen Datei schreibt `write` nur den
+  hinter einem Wettkampf (`kommentar`) mit, Leerzeilen gar nicht; wer alles behalten will, nimmt
+  `DsvDocument`.
 - Eine Angabe, die es in der gewünschten Version nicht gibt, ist ein Fehler. 1.x ließ sie bei
   Meldungen still weg.
+- Hat eine Angabe die falsche Form, nennt der Fehler `invalid-input` alle solchen Stellen auf einmal.
+  Verweise und doppelte Einträge prüft erst der nächste Aufruf; darauf weist `checks-skipped` hin.
 - Alle vier Listen werden vor dem Schreiben auf Bezüge geprüft, nicht nur die Meldung.
 - Von DSV7 zu DSV8 führt `convert`. Es nennt jede Stelle, an der sich die Bedeutung ändert oder
   etwas fehlt, und rät nichts.

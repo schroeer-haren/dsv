@@ -276,7 +276,8 @@ fn read_wettkaempfe(
             qualifikation,
         } = kern;
         let position = wettkaempfe.len();
-        report.locate(source.line, Place::ROOT.at("wettkaempfe", position));
+        let place = Place::ROOT.at("wettkaempfe", position);
+        report.locate(source.line, place);
         wettkaempfe.push(Wettkampf {
             nummer: key.nummer,
             art: key.art.clone(),
@@ -287,6 +288,7 @@ fn read_wettkaempfe(
             geschlecht,
             bestenliste: bestenliste.value().unwrap_or_else(Bestenliste::missing),
             qualifikation,
+            kommentar: source.kommentar(place, report),
             wertungen: Vec::new(),
             pflichtzeiten: Vec::new(),
         });
@@ -322,7 +324,7 @@ fn read_pflichtzeit(
     let place = Place::ROOT.at("wettkaempfe", position).at("pflichtzeiten", pflichtzeiten.len());
     report.locate(source.line, place);
     pflichtzeiten.push(Pflichtzeit {
-        klasse: Wertungsklasse::from_fields(
+        klasse: Wertungsklasse::from_cells(
             wertungsklasse_typ.value(),
             mindest_jg_ak.raw(),
             maximal_jg_ak.raw(),
@@ -450,14 +452,16 @@ fn write_wettkaempfe(wettkaempfe: &[Wettkampf], w: &mut RowWriter<'_>) {
             qualifikation: wettkampf.qualifikation.clone(),
         };
         let row = kern.cells().join(wettkampf.bestenliste.clone());
-        w.row(Place::ROOT.at("wettkaempfe", index), &row);
+        let place = Place::ROOT.at("wettkaempfe", index);
+        w.row(place, &row);
+        w.kommentar(place, "WETTKAMPF", wettkampf.kommentar.as_ref());
     }
     write_wertungen(wettkaempfe, w);
     for (index, wettkampf) in wettkaempfe.iter().enumerate() {
         let place = Place::ROOT.at("wettkaempfe", index);
         for (position, pflichtzeit) in wettkampf.pflichtzeiten.iter().enumerate() {
             let Pflichtzeit { klasse, zeit, geschlecht } = pflichtzeit;
-            let (typ, von, bis) = klasse.to_fields();
+            let (typ, von, bis) = klasse.to_cells();
             w.row(
                 place.at("pflichtzeiten", position),
                 &PflichtzeitRow {

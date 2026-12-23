@@ -1,11 +1,11 @@
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::{
-    borrow::ToOwned,
+    borrow::{Cow, ToOwned},
     string::{String, ToString},
     vec::Vec,
 };
 
-use super::{Diagnostic, DiagnosticCode, Loss, Place, Severity};
+use super::{Diagnostic, DiagnosticCode, Loss, MAX_VALUE, Place, Severity, shorten};
 use crate::schema::{Listenart, Version};
 
 /// Höchstzahl der Befunde je Stufe und der Verluste. Eine feindliche Datei soll nicht
@@ -73,7 +73,12 @@ impl Finding {
     }
 
     pub(crate) fn value(mut self, value: impl Into<String>) -> Self {
-        self.value = Some(value.into());
+        let value = value.into();
+        let short = match shorten(&value, MAX_VALUE) {
+            Cow::Owned(short) => Some(short),
+            Cow::Borrowed(_) => None,
+        };
+        self.value = Some(short.unwrap_or(value));
         self
     }
 

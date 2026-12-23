@@ -168,6 +168,11 @@ pub struct Wettkampf {
     /// Lauf, über den man sich qualifiziert.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub qualifikation: Option<Qualifikation>,
+    /// Kommentar in derselben Zeile der Datei, ohne die Klammern `(*` und `*)`. Die Norm hat kein
+    /// Feld für den Namen einer Sonderform; Programme schreiben ihn hierher. Geschrieben wird er
+    /// nur, wenn er dasteht; ein Semikolon und die Klammern selbst darf er nicht enthalten.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    pub kommentar: Option<String>,
 }
 
 impl Wettkampf {
@@ -190,6 +195,7 @@ impl Wettkampf {
             ausuebung: Ausuebung::GanzeLage,
             geschlecht,
             qualifikation: None,
+            kommentar: None,
         }
     }
 
@@ -204,6 +210,13 @@ impl Wettkampf {
     #[must_use]
     pub fn qualifikation(mut self, qualifikation: Qualifikation) -> Self {
         self.qualifikation = Some(qualifikation);
+        self
+    }
+
+    /// Ein Kommentar in derselben Zeile, etwa der Name einer Sonderform.
+    #[must_use]
+    pub fn kommentar(mut self, kommentar: impl Into<String>) -> Self {
+        self.kommentar = Some(kommentar.into());
         self
     }
 

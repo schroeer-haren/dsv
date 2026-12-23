@@ -7,6 +7,7 @@ mod loss;
 mod message;
 mod place;
 mod report;
+mod short;
 
 use alloc::string::String;
 use core::fmt;
@@ -18,6 +19,7 @@ pub use error::{ArchiveProblem, ReadError, WriteError};
 pub use loss::Loss;
 pub(crate) use place::Place;
 pub(crate) use report::{Direction, Finding, Report};
+pub(crate) use short::{MAX_VALUE, shorten};
 
 /// Wie schwer ein Befund wiegt.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -71,7 +73,8 @@ pub struct Diagnostic {
     /// Feld des Elements, etwa `endzeit`.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub field: Option<String>,
-    /// Der beanstandete Wert.
+    /// Der beanstandete Wert, höchstens 200 Zeichen. Er stammt aus der Datei und kann Namen oder
+    /// DSV-IDs enthalten.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub value: Option<String>,
     /// Was erwartet war.
@@ -80,14 +83,15 @@ pub struct Diagnostic {
 }
 
 impl Diagnostic {
-    /// Der Befund als Satz.
+    /// Der Befund als Satz. Er nennt den Wert gekürzt und kann deshalb Namen enthalten; in
+    /// Protokolle gehören nur `code`, `path` und `line`.
     #[must_use]
     pub fn message(&self, language: Language) -> String {
         message::diagnostic(self, language)
     }
 }
 
-/// Englisch, für Protokolle.
+/// Der englische Text von [`message`](Diagnostic::message).
 impl fmt::Display for Diagnostic {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.message(Language::En))

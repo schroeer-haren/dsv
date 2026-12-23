@@ -71,6 +71,34 @@ impl<'r> RowWriter<'r> {
         self.text.push_str("\r\n");
     }
 
+    /// Hängt an die letzte Zeile einen Kommentar an. Die Norm erlaubt ihn überall, solange er
+    /// in einer Zeile bleibt.
+    pub(crate) fn kommentar(&mut self, place: Place, element: &'static str, text: Option<&String>) {
+        let Some(text) = text.map(String::as_str) else { return };
+        // Klammern änderten, wo der Kommentar endet. Am Semikolon trennen manche Programme, ohne
+        // auf Kommentare zu achten.
+        let bracket = ["(*", "*)"].into_iter().find(|bracket| text.contains(bracket));
+        let forbidden = bracket
+            .map(ToString::to_string)
+            .or_else(|| forbidden_character(text).map(|c| format!("U+{:04X}", u32::from(c))));
+        if let Some(forbidden) = forbidden {
+            self.report.push(
+                Finding::new(DiagnosticCode::ForbiddenCharacter)
+                    .place(place.field("kommentar"))
+                    .element(element)
+                    .value(forbidden),
+            );
+            return;
+        }
+        let text = trim(text);
+        if !text.is_empty() && self.text.ends_with("\r\n") {
+            self.text.truncate(self.text.len() - 2);
+            self.text.push_str(" (* ");
+            self.text.push_str(text);
+            self.text.push_str(" *)\r\n");
+        }
+    }
+
     #[cfg(test)]
     pub(crate) fn text(&self) -> &str {
         &self.text

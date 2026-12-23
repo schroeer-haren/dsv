@@ -802,3 +802,16 @@ fn offene_klasse_hat_keine_grenzen() {
         assert!(klasse(json).unwrap_err().to_string().contains("unknown field"), "{json}");
     }
 }
+
+#[test]
+fn kommentar_bleibt_beim_wettkampf() {
+    let zeile = VOLL.lines().find(|zeile| zeile.starts_with("WETTKAMPF:")).unwrap();
+    let text = VOLL.replacen(zeile, &format!("{zeile} (* 25m Brustlage *)"), 1);
+    let liste = read(&text).liste;
+    assert_eq!(liste.wettkaempfe[0].kommentar.as_deref(), Some("25m Brustlage"));
+    let datei = dsv::write(&liste, Version::Dsv8).unwrap();
+    assert!(datei.text().contains("; (* 25m Brustlage *)\r\n"));
+    assert_eq!(read(datei.text()).liste, liste);
+    // In die Meldung gehört er nicht: Den hat der Veranstalter für sich geschrieben.
+    assert!(neue_meldung(&text).wettkaempfe.iter().all(|w| w.kommentar.is_none()));
+}

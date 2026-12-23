@@ -1,4 +1,4 @@
-import { DsvError } from './errors.js';
+import { DsvError, shorten } from './errors.js';
 
 /** Was es zu jedem Code-Typ gibt. */
 export interface CodeTable<T extends string> {
@@ -28,7 +28,7 @@ export function codeTable<T extends string>(
   const byValue = new Map(rows.map((row) => [row[1], row]));
   const unknown = (value: string): string => {
     if (typeof value === 'string' && value.startsWith(UNKNOWN)) return value.slice(UNKNOWN.length);
-    throw new DsvError('invalid-input', `"${String(value)}" is not a known value`);
+    throw new DsvError('invalid-input', `"${shorten(String(value))}" is not a known value`);
   };
 
   return {

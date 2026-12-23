@@ -620,9 +620,63 @@ fn gepackt_ergibt_dasselbe() {
     let datei = dsv::write(&meldung(), Version::Dsv8).unwrap();
     let gepackt = datei.pack().unwrap();
     assert_eq!(gepackt.name, "2027-01-10-Haren-SVMusterstadt-Me.DSV8z");
-    assert_eq!(dsv::read(&gepackt.bytes).unwrap(), dsv::read(datei.text()).unwrap());
+    let mut gelesen = dsv::read(&gepackt.bytes).unwrap();
+    assert_eq!(gelesen.name.take().as_deref(), Some(datei.name()));
+    assert_eq!(gelesen, dsv::read(datei.text()).unwrap());
+    let entpackt = dsv::unpack(&gepackt.bytes).unwrap();
+    assert_eq!((entpackt.name.as_deref(), &*entpackt.text), (Some(datei.name()), datei.text()));
+    assert_eq!(dsv::unpack(datei.text()).unwrap().name, None);
+    let dokument = dsv::Document::parse(&gepackt.bytes).unwrap();
+    assert_eq!((dokument.name(), dokument.as_str()), (Some(datei.name()), datei.text()));
     let error = dsv::write(&meldung(), Version::Dsv7).unwrap().pack().unwrap_err();
     assert_eq!(error, dsv::PackError::NotDsv8);
+}
+
+/// Der Kommentar zum ersten Wettkampf, wenn die Zeile so endet.
+fn kommentar(ende: &str) -> Option<String> {
+    let zeile = MELDUNG.lines().find(|zeile| zeile.starts_with("WETTKAMPF:")).unwrap();
+    let text = MELDUNG.replacen(zeile, &format!("{zeile}{ende}"), 1);
+    let gelesen = dsv::read_as::<Vereinsmeldeliste>(&text).unwrap();
+    assert!(gelesen.is_complete() && !gelesen.has_errors());
+    let mut warnungen =
+        gelesen.diagnostics.iter().filter(|d| d.code == DiagnosticCode::ForbiddenCharacter);
+    let ersetzt = warnungen.next();
+    assert_eq!(
+        ersetzt.is_some(),
+        ende.contains([';', '\t'])
+            || ende.matches("*)").count() > 1
+            || ende.matches("(*").count() > 1,
+        "{ende:?}"
+    );
+    if let Some(warnung) = ersetzt {
+        assert_eq!(warnung.path.as_deref(), Some("wettkaempfe[0].kommentar"));
+        assert!(warnung.message(Language::De).contains("ersetzt"));
+    }
+    // Gelesenes lässt sich immer schreiben, und der Kommentar bleibt.
+    let datei = dsv::write(&gelesen.liste, Version::Dsv8).unwrap();
+    assert_eq!(read(datei.text()).liste, gelesen.liste);
+    gelesen.liste.wettkaempfe.into_iter().next()?.kommentar
+}
+
+#[test]
+fn kommentar_am_wettkampf() {
+    let cases = [
+        ("", None),
+        (" (* 25m Brustlage *)", Some("25m Brustlage")),
+        ("(*eng*)  ", Some("eng")),
+        (" (**)", None),
+        (" (* a *) (* b *)", Some("a b")),
+        (" (* a (* b *)", Some("a b")),
+        (" (* a; b *)", Some("a, b")),
+        (" (* a\tb;*)", Some("a b,")),
+        (" (*(*)*)", Some(")")),
+        (" (*;*)", Some(",")),
+        // Eine eigene Zeile gehört zu keinem Wettkampf.
+        ("\r\n(* Mittagspause *)", None),
+    ];
+    for (ende, erwartet) in cases {
+        assert_eq!(kommentar(ende).as_deref(), erwartet, "{ende:?}");
+    }
 }
 
 #[test]
@@ -646,4 +700,26 @@ fn nach_dsv7_und_zurueck() {
     let wieder = dsv::convert(neu.liste.clone(), Version::Dsv8);
     assert_eq!((wieder.liste, wieder.changes), (neu.liste, vec![]));
     assert_eq!(dsv::convert(alt.clone(), Version::Dsv8).liste, alt);
+}
+
+#[test]
+fn laufende_nummer_ab_eins() {
+    let options = dsv::WriteOptions::new(Version::Dsv8);
+    let datei = options.sequence_number(1).write(&meldung()).unwrap();
+    assert_eq!(datei.name(), "2027-01-10-Haren1-SVMusterstadt-Me.DSV8");
+    let error = options.sequence_number(0).write(&meldung()).unwrap_err();
+    assert_eq!(error.diagnostics().len(), 1);
+    assert_eq!(error.diagnostics()[0].path.as_deref(), Some("sequence_number"));
+}
+
+/// Auch der Name eines Elements kann fremder Text sein.
+#[test]
+fn saetze_kuerzen_lange_elementnamen() {
+    let name = "Mustermann Max ".repeat(50);
+    let gelesen = read(&MELDUNG.replace("DATEIENDE", &format!("{name}:1;\r\nDATEIENDE")));
+    assert!(!gelesen.diagnostics.is_empty());
+    for befund in &gelesen.diagnostics {
+        let satz = befund.message(Language::De);
+        assert!(!satz.contains(&"Mustermann Max ".repeat(3)), "{satz}");
+    }
 }

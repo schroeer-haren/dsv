@@ -1,9 +1,19 @@
-use alloc::{string::ToString, vec, vec::Vec};
+use alloc::{
+    borrow::ToOwned,
+    format,
+    string::{String, ToString},
+    vec,
+    vec::Vec,
+};
 
 use super::{check_cell, check_format};
 use crate::check::rows::{Origin, RowRules};
-use crate::diagnostic::{DiagnosticCode, Finding, ReadError, Report, Severity};
+use crate::diagnostic::{
+    DiagnosticCode, Finding, MAX_VALUE, Place, ReadError, Report, Severity, shorten,
+};
+use crate::document::edit::forbidden_character;
 use crate::document::lexer::{self, BOM, Fields, Lexed, RawElement};
+use crate::document::trim;
 use crate::schema::{
     Cell, ElementDef, FieldDef, FieldType, ListDef, Listenart, ReadCells, Version, list_def,
 };
@@ -21,13 +31,12 @@ pub(crate) fn header(text: &str) -> Result<Header, ReadError> {
     let listenart = fields.next().unwrap_or_default();
     let version = fields.next().unwrap_or_default();
     // Die Version zuerst: Eine DSV6-Datei soll an ihrer Version scheitern.
-    let version = version
-        .parse()
-        .ok()
-        .and_then(Version::from_number)
-        .ok_or_else(|| ReadError::UnsupportedVersion { found: version.into() })?;
-    let listenart = Listenart::from_name(listenart)
-        .ok_or_else(|| ReadError::UnknownListenart { found: listenart.into() })?;
+    let version = version.parse().ok().and_then(Version::from_number).ok_or_else(|| {
+        ReadError::UnsupportedVersion { found: shorten(version, MAX_VALUE).into() }
+    })?;
+    let listenart = Listenart::from_name(listenart).ok_or_else(|| ReadError::UnknownListenart {
+        found: shorten(listenart, MAX_VALUE).into(),
+    })?;
     Ok(Header { version, listenart })
 }
 
@@ -42,6 +51,39 @@ pub(crate) struct SourceRow<'a> {
 }
 
 impl<'a> SourceRow<'a> {
+    /// Der Text des Kommentars hinter dem letzten Feld, ohne seine Klammern. `place` ist der
+    /// Eintrag im Modell, zu dem er gehört.
+    ///
+    /// Was der Schreiber in einem Kommentar nicht annimmt, wird mit einer Warnung ersetzt: An einer
+    /// Bemerkung soll das Schreiben einer gelesenen Liste nicht scheitern.
+    pub(crate) fn kommentar(&self, place: Place, report: &mut Report) -> Option<String> {
+        let inside = trim(self.raw.comment?.strip_prefix("(*")?.strip_suffix("*)")?);
+        let bracket = ["(*", "*)"].into_iter().find(|bracket| inside.contains(bracket));
+        let found = bracket
+            .map(ToOwned::to_owned)
+            .or_else(|| forbidden_character(inside).map(|c| format!("U+{:04X}", u32::from(c))));
+        let Some(found) = found else {
+            return (!inside.is_empty()).then(|| inside.to_owned());
+        };
+        report.push(
+            Finding::new(DiagnosticCode::ForbiddenCharacter)
+                .line(self.line)
+                .place(place.field("kommentar"))
+                .element(self.def.name)
+                .value(found),
+        );
+        let mut text = inside.replace(';', ",");
+        // Einzeln ersetzt, können neue Klammern entstehen, etwa aus `(*)*)`.
+        while text.contains("(*") || text.contains("*)") {
+            text = text.replace("(*", " ").replace("*)", " ");
+        }
+        let text =
+            text.replace(|c: char| forbidden_character(c.encode_utf8(&mut [0; 4])).is_some(), " ");
+        let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        let text = trim(&text);
+        (!text.is_empty()).then(|| text.to_owned())
+    }
+
     /// Liest die Felder und meldet jeden Mangel daran.
     pub(crate) fn read<T>(
         &self,

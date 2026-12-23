@@ -144,3 +144,18 @@ Vite braucht dafür `worker: { format: 'es' }` in seiner Konfiguration.
 Aktuelle Fassungen von Chrome, Edge, Firefox und Safari. Geprüft wird in Chromium, Firefox und
 WebKit. Der Import ist beim Rendern auf dem Server unschädlich. `init()` lehnt dort ab, statt bei
 jedem Rendern zu laden; mit dem Inhalt von `dsv.wasm` läuft das Paket auch in Node.js.
+
+## Was ins Protokoll darf
+
+`message`, `value` und `losses` können Text aus der Datei enthalten, auch Namen und DSV-IDs von
+Kindern. Unbedenklich sind nur `code`, `path` und `line`:
+
+```ts
+catch (error) {
+  if (!isDsvError(error)) throw error;
+  console.error(error.code, error.line, error.diagnostics.map(({ code, path }) => [code, path]));
+}
+```
+
+Der Name aus einer gepackten Datei (`name`) kommt von außen: nie ungeprüft als HTML ausgeben oder als
+Dateiname verwenden. Dateien über 16 MiB lehnt das Paket ab; `maxBytes` ändert die Grenze.

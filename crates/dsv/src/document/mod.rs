@@ -9,6 +9,7 @@ pub use edit::{EditError, FieldEdit};
 use lexer::RawElement;
 pub(crate) use lexer::trim;
 
+use crate::api::ReadOptions;
 use crate::diagnostic::ReadError;
 use crate::schema::{FieldDef, Listenart, Version, list_def};
 
@@ -48,17 +49,31 @@ use crate::schema::{FieldDef, Listenart, Version, list_def};
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Document {
+    name: Option<String>,
     text: String,
 }
 
 impl Document {
-    /// Nimmt eine Datei an.
+    /// Nimmt eine Datei an, auch eine gepackte (`.DSV8z`); dann geht es um die Datei darin. Eine
+    /// andere Grenze für die Größe setzt
+    /// [`ReadOptions::read_document`](crate::ReadOptions::read_document).
     ///
     /// # Errors
     ///
-    /// Wenn die Eingabe leer oder nicht in UTF-8 geschrieben ist.
+    /// Wenn die Eingabe leer oder nicht in UTF-8 geschrieben ist oder sich nicht entpacken lässt
+    /// oder größer als 16 MiB ist.
     pub fn parse(data: impl AsRef<[u8]>) -> Result<Self, ReadError> {
-        lexer::decode(data.as_ref()).map(|text| Self { text: text.into() })
+        ReadOptions::new().read_document(data)
+    }
+
+    pub(crate) fn new(name: Option<String>, text: &str) -> Self {
+        Self { name, text: text.into() }
+    }
+
+    /// Name der Datei, die in einer gepackten steckt; `None` bei einer ungepackten.
+    #[must_use]
+    pub fn name(&self) -> Option<&str> {
+        self.name.as_deref()
     }
 
     /// Der ganze Text.

@@ -112,6 +112,9 @@ impl Bauer<'_, '_> {
         let abschnitt = self.stelle(1)?;
         let mut wettkampf =
             Wettkampf::new(nummer, art, abschnitt, strecke, technik, geschlecht, bestenliste);
+        if self.u.ratio(1, 8)? {
+            wettkampf.kommentar = Some(self.text()?);
+        }
         wettkampf.ausuebung = self.code(&["GL", "BE", "KB"], Ausuebung::from_code)?;
         wettkampf.qualifikation = self.vielleicht(|b| {
             let mut qualifikation = Qualifikation::new(b.klein(1, 3)?);

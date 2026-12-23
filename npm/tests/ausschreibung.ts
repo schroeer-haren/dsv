@@ -76,7 +76,11 @@ const meldegeldtyp = (typ: string): string =>
   ) ?? typ;
 
 /** Der Graph aus 1.2.0 in der Form des neuen Modells. */
-function erwartet(graph: Graph, version: Version): unknown {
+function erwartet(
+  graph: Graph,
+  version: Version,
+  kommentare: ReadonlyMap<number, string>,
+): unknown {
   const wettkaempfe = [
     ...graph.abschnitte.flatMap((abschnitt) => abschnitt.wettkaempfe),
     ...graph.wettkaempfeOhneAbschnitt,
@@ -128,6 +132,7 @@ function erwartet(graph: Graph, version: Version): unknown {
     })),
     wettkaempfe: wettkaempfe.map((w) => ({
       nummer: w.nummer,
+      kommentar: kommentare.get(w.line),
       art: Wettkampfart.fromCode(w.art, version),
       abschnitt: w.abschnittsnr,
       strecke: {
@@ -200,7 +205,14 @@ await test('Werte aller Ausschreibungen gleichen 1.2.0', () => {
     const { listenart, erzeuger, losses, ...liste } = gelesen.liste;
     assert.equal(listenart, 'Wettkampfdefinitionsliste');
     assert.notEqual(erzeuger.software, '');
-    assert.deepEqual(plain(liste), plain(erwartet(graph, gelesen.version)), name);
+    const kommentare = new Map(
+      document.document.items.flatMap((item) => {
+        const inhalt =
+          item.kind === 'element' ? item.comment?.trim().slice(2, -2).trim() : undefined;
+        return inhalt ? [[item.line, inhalt] as const] : [];
+      }),
+    );
+    assert.deepEqual(plain(liste), plain(erwartet(graph, gelesen.version, kommentare)), name);
     assert.deepEqual(
       losses.map(({ value }) => value),
       VERLUSTE[name] ?? [],

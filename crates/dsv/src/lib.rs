@@ -47,6 +47,8 @@ mod text_serde;
 pub mod tooling;
 mod value;
 
+#[cfg(feature = "zip")]
+pub use api::unpack;
 pub use api::{Liste, Model, ReadOptions, Reading, WriteOptions, check, read, read_as, write};
 pub use convert::{Change, ChangeKind, Conversion, convert};
 #[cfg(feature = "zip")]
@@ -57,7 +59,7 @@ pub use diagnostic::{
 pub use document::{Document, EditError, Element, FieldEdit, Line, LineKind};
 pub use file::DsvFile;
 #[cfg(feature = "zip")]
-pub use file::PackedFile;
+pub use file::{PackedFile, UnpackedFile};
 pub use model::{
     Ausrichter, Ergebnisliste, Erzeuger, Kontakt, Qualifikation, Veranstaltung, Vereinsmeldeliste,
     Wertung, WettkampfKey, Wettkampfdefinitionsliste, ergebnisliste, vereinsmeldeliste,

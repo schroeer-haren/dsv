@@ -6,7 +6,7 @@ import type {
   Wertungsklasse as WertungsklasseWert,
   Zeit as ZeitWert,
 } from '../generated/types.js';
-import { DsvError } from './errors.js';
+import { DsvError, shorten } from './errors.js';
 
 // Dieselben Regeln wie in `crates/dsv/src/value`. Beide Seiten prüft dieselbe Tabelle,
 // `crates/dsv/tests/werte.json`.
@@ -17,7 +17,7 @@ const pad = (value: number): string => String(value).padStart(2, '0');
 function match(text: string, pattern: RegExp, expected: string): RegExpExecArray {
   const found = typeof text === 'string' ? pattern.exec(text) : null;
   if (found === null) {
-    throw new DsvError('invalid-input', `"${String(text)}" is not ${expected}`);
+    throw new DsvError('invalid-input', `"${shorten(String(text))}" is not ${expected}`);
   }
   return found;
 }
@@ -138,12 +138,69 @@ export const Strecke = {
   },
 };
 
+const NULL = /^0+$/;
+const UNLIMITED = /^(?:0+|9999)$/;
+
+/** Eine Zahl, wie Rust sie fasst; dort sind es 16 Bit. */
+function small(text: string): number | undefined {
+  const value = /^\d+$/.test(text) ? Number(text) : Number.NaN;
+  return value <= 65_535 ? value : undefined;
+}
+const year = small;
+function ageClass(text: string): string | undefined {
+  if (/^[A-EJ]$/.test(text)) return text;
+  const plus = text.endsWith('+') ? '+' : '';
+  const age = small(plus === '' ? text : text.slice(0, -1));
+  return age === undefined || age === 0 || age === 9999 ? undefined : `${String(age)}${plus}`;
+}
+function bound<K extends string, V>(key: K, value: V | undefined): Record<K, V> | undefined {
+  return value === undefined ? undefined : ({ [key]: value } as Record<K, V>);
+}
+
 /** Wer in einer Wertung gewertet wird. */
 export type Wertungsklasse = WertungsklasseWert;
 
-/** Wertungsklassen anzeigen. Der Wortlaut darf sich jederzeit ändern. Ob ein Jahrgang hineinfällt, sagt `umfasst`. */
+/** Wertungsklassen deuten und anzeigen. Ob ein Jahrgang hineinfällt, sagt `umfasst`. */
 export const Wertungsklasse = {
-  /** `offen`, `Jahrgang 2012–2013`, `Jahrgang 2012 und jünger` oder `AK 25`. */
+  /**
+   * Deutet eine Klasse, wie sie in der Datei steht: Art `JG` oder `AK`, `mindestJgAk` und
+   * `maximalJgAk`. Eine leere Obergrenze heißt „wie die untere“, `0` und oben `9999` heißen „ohne
+   * Grenze“. Was sich nicht deuten lässt, wird `unbekannt`.
+   */
+  fromFields(typ: string, von: string, bis: string): Wertungsklasse {
+    const upper = bis === '' ? von : bis;
+    const isOpen = NULL.test(von) && UNLIMITED.test(upper);
+    if (typ === 'JG' || typ === 'AK') {
+      if (isOpen) return { typ: 'offen' };
+      const read = typ === 'JG' ? year : ageClass;
+      const lower = NULL.test(von) ? {} : bound('von', read(von));
+      const limit = UNLIMITED.test(upper) ? {} : bound('bis', read(upper));
+      if (lower !== undefined && limit !== undefined) {
+        const name = typ === 'JG' ? 'jahrgang' : 'altersklasse';
+        return { typ: name, ...lower, ...limit } as Wertungsklasse;
+      }
+    }
+    return { typ: 'unbekannt', code: typ, von, bis };
+  },
+  /**
+   * Die Klasse, wie sie in der Datei steht: Art, `mindestJgAk` und `maximalJgAk`. „Ohne Grenze“
+   * heißt dort `0`, bei der offenen Klasse oben `9999`. Vertauschte Jahrgänge kommen geordnet
+   * heraus.
+   */
+  toFields(klasse: Wertungsklasse): [typ: string, von: string, bis: string] {
+    if (klasse.typ === 'unbekannt') return [klasse.code, klasse.von, klasse.bis];
+    const code = klasse.typ === 'altersklasse' ? 'AK' : 'JG';
+    if (klasse.typ === 'offen' || (klasse.von === undefined && klasse.bis === undefined)) {
+      return [code, '0', '9999'];
+    }
+    let { von, bis } = klasse;
+    // Wie beim Schreiben. Eine 9999 bleibt stehen, denn als Obergrenze hieße sie „und jünger“.
+    if (typeof von === 'number' && typeof bis === 'number' && bis !== 0 && von !== 9999) {
+      [von, bis] = [Math.min(von, bis), Math.max(von, bis)];
+    }
+    return [code, String(von ?? 0), String(bis ?? 0)];
+  },
+  /** Der Wortlaut darf sich jederzeit ändern: `offen`, `Jahrgang 2012–2013`, `Jahrgang 2012 und jünger` oder `AK 25`. */
   format(klasse: Wertungsklasse): string {
     if (klasse.typ === 'offen') return 'offen';
     if (klasse.typ === 'unbekannt') return `${klasse.code};${klasse.von};${klasse.bis}`;

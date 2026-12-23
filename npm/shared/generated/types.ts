@@ -219,7 +219,10 @@ export interface Diagnostic {
   element?: string;
   /** Feld des Elements, etwa `endzeit`. */
   field?: string;
-  /** Der beanstandete Wert. */
+  /**
+   * Der beanstandete Wert, höchstens 200 Zeichen. Er stammt aus der Datei und kann Namen oder
+   * DSV-IDs enthalten.
+   */
   value?: string;
   /** Was erwartet war. */
   expected?: string;
@@ -234,7 +237,12 @@ export type DsvErrorCode =
   | 'unknown-listenart'
   | 'wrong-listenart'
   | 'too-large'
-  | 'invalid-archive'
+  | 'archive-damaged'
+  | 'archive-encrypted'
+  | 'archive-unsupported'
+  | 'archive-nested'
+  | 'archive-file-count'
+  | 'archive-file-name'
   | 'invalid-list'
   | 'not-packable'
   | 'no-element'
@@ -412,6 +420,12 @@ export namespace Wettkampfdefinitionsliste {
     bestenliste: Bestenliste;
     /** Lauf, über den man sich qualifiziert. */
     qualifikation?: Qualifikation;
+    /**
+     * Kommentar in derselben Zeile der Datei, ohne die Klammern `(*` und `*)`. Die Norm hat kein
+     * Feld für den Namen einer Sonderform; Programme schreiben ihn hierher. Geschrieben wird er
+     * nur, wenn er dasteht; ein Semikolon und die Klammern selbst darf er nicht enthalten.
+     */
+    kommentar?: string;
     /** Wertungen dieses Wettkampfs. */
     wertungen: Array<Wertung>;
     /** Zeiten, die für einen Start nachzuweisen sind. */
@@ -514,6 +528,12 @@ export namespace Ergebnisliste {
     bestenliste: Bestenliste;
     /** Lauf, über den man sich qualifiziert. */
     qualifikation?: Qualifikation;
+    /**
+     * Kommentar in derselben Zeile der Datei, ohne die Klammern `(*` und `*)`. Die Norm hat kein
+     * Feld für den Namen einer Sonderform; Programme schreiben ihn hierher. Geschrieben wird er
+     * nur, wenn er dasteht; ein Semikolon und die Klammern selbst darf er nicht enthalten.
+     */
+    kommentar?: string;
     /** Wertungen dieses Wettkampfs. */
     wertungen: Array<Wertung>;
   }
@@ -747,6 +767,12 @@ export namespace Vereinsmeldeliste {
     geschlecht: Geschlecht;
     /** Lauf, über den man sich qualifiziert. */
     qualifikation?: Qualifikation;
+    /**
+     * Kommentar in derselben Zeile der Datei, ohne die Klammern `(*` und `*)`. Die Norm hat kein
+     * Feld für den Namen einer Sonderform; Programme schreiben ihn hierher. Geschrieben wird er
+     * nur, wenn er dasteht; ein Semikolon und die Klammern selbst darf er nicht enthalten.
+     */
+    kommentar?: string;
   }
 
   /** Der meldende Verein. */

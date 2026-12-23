@@ -8,6 +8,10 @@ fuzz_target!(|data: &[u8]| {
     let Ok(before) = Document::parse(data) else {
         return;
     };
+    // In einer gepackten Datei geht es um die Datei darin.
+    if before.name().is_some() {
+        return;
+    }
     assert_eq!(before.as_bytes(), data);
     let joined: String = before.lines().flat_map(|line| [line.text, line.ending]).collect();
     assert_eq!(joined.as_bytes(), data);

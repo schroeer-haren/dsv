@@ -114,11 +114,37 @@ impl Wertungsklasse {
         }
     }
 
+    /// Deutet eine Klasse, wie sie in der Datei steht: Art `JG` oder `AK`, `mindestJgAk` und
+    /// `maximalJgAk`. Eine leere Obergrenze heißt „wie die untere“.
+    ///
+    /// Was sich nicht deuten lässt, wird [`Unbekannt`](Self::Unbekannt).
+    ///
+    /// ```
+    /// use dsv::Wertungsklasse;
+    ///
+    /// let klasse = Wertungsklasse::from_fields("JG", "2012", "0");
+    /// assert_eq!(klasse, Wertungsklasse::Jahrgang { von: Some(2012), bis: None });
+    /// assert_eq!(Wertungsklasse::Offen.to_fields(), ["JG", "0", "9999"]);
+    /// ```
+    #[must_use]
+    pub fn from_fields(typ: &str, von: &str, bis: &str) -> Self {
+        // Die Art heißt in beiden Versionen gleich.
+        Self::from_cells(Some(Klassentyp::from_code(typ, Version::Dsv8)), von, bis)
+    }
+
+    /// Die Klasse, wie sie in der Datei steht, siehe [`from_fields`](Self::from_fields). „Ohne
+    /// Grenze“ heißt dort `0`, bei der offenen Klasse oben `9999`. Vertauschte Jahrgänge kommen geordnet heraus.
+    #[must_use]
+    pub fn to_fields(&self) -> [String; 3] {
+        let (typ, von, bis) = self.to_cells();
+        [typ.code().to_owned(), von, bis]
+    }
+
     /// Deutet die drei Felder der Datei. Eine leere Obergrenze heißt „wie die untere“.
     ///
     /// Echte Dateien schreiben die offene Klasse als `0;9999`, `0;0` und `0;`, „und jünger“
     /// als `2012;0` und als `2012;9999`. Vertauschte Grenzen bleiben, wie sie sind.
-    pub(crate) fn from_fields(typ: Option<Klassentyp>, von: &str, bis: &str) -> Self {
+    pub(crate) fn from_cells(typ: Option<Klassentyp>, von: &str, bis: &str) -> Self {
         let upper = if bis.is_empty() { von } else { bis };
         if is_zero(von)
             && is_unlimited(upper)
@@ -220,7 +246,7 @@ impl Wertungsklasse {
     }
 
     /// Die drei Felder der Datei. „Und jünger“ und „und älter“ stehen dort als `0`.
-    pub(crate) fn to_fields(&self) -> (Klassentyp, String, String) {
+    pub(crate) fn to_cells(&self) -> (Klassentyp, String, String) {
         fn bound<T: ToString>(value: Option<&T>) -> String {
             value.map_or_else(|| "0".to_owned(), T::to_string)
         }
@@ -288,8 +314,10 @@ fn is_unlimited(bound: &str) -> bool {
 
 /// Beide Grenzen einer Klasse; `None`, wenn eine nicht lesbar ist.
 fn bounds<T: FromStr>(von: &str, bis: &str) -> Option<(Option<T>, Option<T>)> {
-    let lower = if is_zero(von) { None } else { Some(von.parse().ok()?) };
-    let upper = if is_unlimited(bis) { None } else { Some(bis.parse().ok()?) };
+    // Rust nähme bei einer Zahl auch ein Pluszeichen davor an.
+    let parse = |bound: &str| (!bound.starts_with('+')).then(|| bound.parse().ok()).flatten();
+    let lower = if is_zero(von) { None } else { Some(parse(von)?) };
+    let upper = if is_unlimited(bis) { None } else { Some(parse(bis)?) };
     Some((lower, upper))
 }
 
@@ -390,7 +418,7 @@ mod tests {
     use super::*;
 
     fn jahrgang(von: &str, bis: &str) -> Wertungsklasse {
-        Wertungsklasse::from_fields(Some(Klassentyp::Jahrgang), von, bis)
+        Wertungsklasse::from_cells(Some(Klassentyp::Jahrgang), von, bis)
     }
 
     #[test]
@@ -457,8 +485,8 @@ mod tests {
         let ages =
             ages.iter().flat_map(|&von| ages.map(|bis| Wertungsklasse::Altersklasse { von, bis }));
         for klasse in years.chain(ages) {
-            let (typ, von, bis) = klasse.to_fields();
-            let again = Wertungsklasse::from_fields(Some(typ), &von, &bis);
+            let (typ, von, bis) = klasse.to_cells();
+            let again = Wertungsklasse::from_cells(Some(typ), &von, &bis);
             assert_eq!(klasse.mismatch().is_none(), again == klasse.ordered(), "{klasse:?}");
         }
     }
@@ -466,7 +494,7 @@ mod tests {
     #[test]
     fn schreibt_jahrgaenge_geordnet() {
         let fields = |von, bis| {
-            let (_, von, bis) = Wertungsklasse::jahrgang(von, bis).to_fields();
+            let [_, von, bis] = Wertungsklasse::jahrgang(von, bis).to_fields();
             (von, bis)
         };
         assert_eq!(fields(2013, 2012), ("2012".to_owned(), "2013".to_owned()));
@@ -479,7 +507,7 @@ mod tests {
     fn umfasst_auch_vertauschte_grenzen() {
         assert_eq!(jahrgang("2014", "2012").umfasst(2013), Some(true));
         assert_eq!(jahrgang("2012", "0").umfasst(2011), Some(false));
-        let ak = Wertungsklasse::from_fields(Some(Klassentyp::Altersklasse), "A", "");
+        let ak = Wertungsklasse::from_cells(Some(Klassentyp::Altersklasse), "A", "");
         assert_eq!(ak.umfasst(2012), None);
     }
 }

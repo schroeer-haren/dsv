@@ -4,7 +4,19 @@
 //!
 //! `serde_json` gibt Fehler nur als Text heraus. Was hier niemand kennt, bleibt, wie es ist.
 
+use std::borrow::Cow;
+
 use dsv::Language;
+
+/// So viele Zeichen fremden Textes stehen in einem Satz.
+const MAX: usize = 40;
+
+fn short(text: &str) -> Cow<'_, str> {
+    match text.char_indices().nth(MAX) {
+        None => Cow::Borrowed(text),
+        Some(_) => Cow::Owned(text.chars().take(MAX - 1).chain(['…']).collect()),
+    }
+}
 
 /// Erklärt eine Meldung zu dem Feld `field`, dem letzten Teil des Pfads.
 pub(crate) fn explain(message: &str, field: &str, language: Language) -> String {
@@ -18,8 +30,9 @@ pub(crate) fn explain(message: &str, field: &str, language: Language) -> String 
         };
     }
     if let Some(rest) = message.strip_prefix("unknown field ") {
-        let (name, known) = rest.split_once(", expected ").unwrap_or((rest, ""));
-        let name = name.trim_matches('`');
+        // Die bekannten Namen enthalten das Trennwort nicht, der unbekannte vielleicht schon.
+        let (name, known) = rest.rsplit_once(", expected ").unwrap_or((rest, ""));
+        let name = short(name.trim_matches('`'));
         let known = known.trim_start_matches("one of ").replace('`', "").replace(" or ", ", ");
         return match (german, known.is_empty()) {
             (true, true) => format!("Die Angabe {name} gibt es hier nicht"),
@@ -51,7 +64,7 @@ fn describe_found(found: &str, german: bool) -> String {
         "map" => (if german { "Ein Objekt" } else { "an object" }).to_owned(),
         "sequence" => (if german { "Eine Liste" } else { "a list" }).to_owned(),
         _ => match found.split_once(' ') {
-            Some(("string", text)) => text.to_owned(),
+            Some(("string", text)) => short(text).into_owned(),
             Some((_, value)) => {
                 value.rsplit(' ').next().unwrap_or(value).trim_matches('`').to_owned()
             }

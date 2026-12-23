@@ -32,10 +32,16 @@ pub fn pack(name: &str, text: &str) -> String {
     dsv_bridge::pack(name, text)
 }
 
+/// Holt die Datei aus einer gepackten.
+#[wasm_bindgen]
+pub fn unpack(data: &[u8], options: &str) -> String {
+    dsv_bridge::unpack(data, options)
+}
+
 /// Zerlegt eine Datei in Zeilen.
 #[wasm_bindgen]
-pub fn document(data: &[u8]) -> String {
-    dsv_bridge::document(data)
+pub fn document(data: &[u8], options: &str) -> String {
+    dsv_bridge::document(data, options)
 }
 
 /// Ändert Felder einer Datei.

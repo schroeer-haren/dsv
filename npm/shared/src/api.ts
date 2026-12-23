@@ -8,7 +8,7 @@ import { call, toBytes } from './bridge.js';
 import { DsvError } from './errors.js';
 import type { Diagnostic } from './errors.js';
 import type { Input } from './input.js';
-import { stringify } from './stringify.js';
+import { stringify, submit } from './stringify.js';
 
 /** Fassung des DSV-Standards. */
 export type Version = 7 | 8;
@@ -27,16 +27,24 @@ export interface Modelle {
 /** Eine Liste beliebiger Art, unterscheidbar über `listenart`. */
 export type Liste = Modelle[keyof Modelle];
 
-/** Einstellungen zum Lesen. */
-export interface ReadOptions {
+/** Einstellungen zum Entpacken und für `DsvDocument.parse`. */
+export interface UnpackOptions {
   /** Sprache von `message`; Vorgabe `en`. */
   language?: Language;
-  /** Wie viele Bytes der Inhalt einer gepackten Datei höchstens haben darf; Vorgabe 16 MiB. */
-  maxUnpackedBytes?: number;
+  /**
+   * Wie viele Bytes eine Datei höchstens haben darf, bei einer gepackten ihr Inhalt; Vorgabe
+   * 16 MiB. Das Modell braucht ein Vielfaches davon an Speicher.
+   */
+  maxBytes?: number;
 }
+
+/** Einstellungen zum Lesen. */
+export type ReadOptions = UnpackOptions;
 
 /** Eine gelesene Datei: das Modell und was beim Lesen auffiel. */
 export interface Reading<L extends Liste = Liste> {
+  /** Name der Datei, die in einer gepackten steckt; fehlt bei einer ungepackten. Siehe `unpack`. */
+  name?: string;
   /** Version der Datei. */
   version: Version;
   /** Der Inhalt. */
@@ -59,7 +67,7 @@ export interface CheckOptions {
 
 /** Einstellungen zum Schreiben. */
 export interface WriteOptions extends CheckOptions {
-  /** Unterscheidet im Dateinamen mehrere Dateien vom selben Tag und Ort: `Haren2`. */
+  /** Unterscheidet im Dateinamen mehrere Dateien vom selben Tag und Ort, ab 1: `Haren2`. */
   sequenceNumber?: number;
 }
 
@@ -125,19 +133,57 @@ export function read(
   return call((bridge) => bridge.read(toBytes(data), stringify(options)));
 }
 
-/** Prüft ein Modell, ohne es zu schreiben: dieselben Befunde wie bei `write`. */
+/** Eine Datei, wie `unpack` sie liefert. */
+export interface UnpackedFile {
+  /**
+   * Der Name der Datei im Archiv, ohne Pfad; fehlt, wenn sie nicht gepackt war.
+   *
+   * Er kommt von außen. Nie ungeprüft als HTML ausgeben oder als Dateiname verwenden.
+   */
+  name?: string;
+  /** Der Inhalt. */
+  text: string;
+}
+
+/**
+ * Holt die Datei aus einer gepackten (`.DSV8z`), ohne sie zu deuten.
+ *
+ * Eine ungepackte Datei kommt unverändert zurück, nur ohne Namen. So braucht niemand vorher
+ * nachzusehen, was er bekommen hat. `read` und `DsvDocument.parse` entpacken selbst.
+ *
+ * Wirft einen `DsvError`: `archive-damaged`, `archive-encrypted` (Kennwort),
+ * `archive-file-count` (nicht genau eine Datei), `archive-file-name` (in einem Ordner oder mit
+ * unzulässigem Namen), `archive-nested` (noch einmal gepackt), `archive-unsupported` (aufgeteilt
+ * oder ungewöhnlich gepackt) oder `too-large`, auch bei einer ungepackten Datei.
+ */
+export function unpack(
+  data: Uint8Array | ArrayBuffer | string,
+  options: UnpackOptions = {},
+): UnpackedFile {
+  return call((bridge) => bridge.unpack(toBytes(data), stringify(options)));
+}
+
+/**
+ * Prüft ein Modell, ohne es zu schreiben: dieselben Befunde wie bei `write`.
+ *
+ * Hat eine Angabe die falsche Form, folgt ein `DsvError` mit dem Code `invalid-input`. Seine
+ * `diagnostics` nennen alle solchen Stellen, höchstens 50, und dazu Fehler an einzelnen anderen
+ * Angaben. Verweise, doppelte Einträge und Regeln über mehrere Angaben prüft erst der nächste
+ * Aufruf; darauf weist der Hinweis `checks-skipped` hin.
+ */
 export function check(liste: Input<Liste>, options: CheckOptions): Diagnostic[] {
-  return call((bridge) => bridge.check(stringify(liste, options.language), stringify(options)));
+  return submit(liste, options, (bridge, json, settings) => bridge.check(json, settings));
 }
 
 /**
  * Prüft ein Modell und schreibt es als neue Datei.
  *
- * Wirft einen `DsvError` mit allen Befunden, wenn mindestens einer ein Fehler ist.
+ * Wirft einen `DsvError` mit allen Befunden, wenn mindestens einer ein Fehler ist: `invalid-list`
+ * oder, wenn eine Angabe die falsche Form hat, `invalid-input` wie bei `check`.
  */
 export function write(liste: Input<Liste>, options: WriteOptions): DsvFile {
   return new WrittenFile(
-    call((bridge) => bridge.write(stringify(liste, options.language), stringify(options))),
+    submit(liste, options, (bridge, json, settings) => bridge.write(json, settings)),
   );
 }
 
@@ -164,7 +210,7 @@ export function convert<L extends Input<Liste>>(
   liste: L,
   options: { version: Version; language?: Language },
 ): Conversion<ModellZu<L['listenart']>> {
-  return call((bridge) => bridge.convert(stringify(liste), stringify(options)));
+  return submit(liste, options, (bridge, json, settings) => bridge.convert(json, settings));
 }
 
 /** Eine Zeile einer Datei. */
@@ -225,6 +271,9 @@ export interface FieldEdit {
 }
 
 interface DocumentData {
+  /** Name und Text nur bei einer gepackten Datei. */
+  name?: string;
+  text?: string;
   listenart?: string;
   version?: string;
   fieldNames: Record<string, string[]>;
@@ -269,17 +318,27 @@ class Element implements DsvElement {
 export class DsvDocument {
   #text: string;
   #data: DocumentData;
+  readonly #name: string | undefined;
 
   private constructor(text: string, data: DocumentData) {
     this.#text = text;
     this.#data = data;
+    this.#name = data.name;
   }
 
-  /** Nimmt eine Datei an. Wirft einen `DsvError`, wenn sie leer oder nicht in UTF-8 ist. */
-  static parse(data: Uint8Array | ArrayBuffer | string): DsvDocument {
+  /**
+   * Nimmt eine Datei an, auch eine gepackte; dann geht es um die Datei darin. Wirft einen
+   * `DsvError`, wenn sie leer oder nicht in UTF-8 ist oder sich nicht entpacken lässt.
+   */
+  static parse(data: Uint8Array | ArrayBuffer | string, options: UnpackOptions = {}): DsvDocument {
     const bytes = toBytes(data);
-    const document = call<DocumentData>((bridge) => bridge.document(bytes));
-    return new DsvDocument(decoder.decode(bytes), document);
+    const document = call<DocumentData>((bridge) => bridge.document(bytes, stringify(options)));
+    return new DsvDocument(document.text ?? decoder.decode(bytes), document);
+  }
+
+  /** Name der Datei, die in einer gepackten steckt; `undefined` bei einer ungepackten. */
+  get name(): string | undefined {
+    return this.#name;
   }
 
   /** Der ganze Text. */

@@ -439,7 +439,7 @@ pub(crate) fn read_wertung<W: MitWertungen>(
     };
     let wertung = Wertung {
         id,
-        klasse: Wertungsklasse::from_fields(
+        klasse: Wertungsklasse::from_cells(
             wertungsklasse_typ.value(),
             mindest_jg_ak.raw(),
             maximal_jg_ak.raw(),
@@ -461,7 +461,7 @@ pub(crate) fn write_wertungen<W: MitWertungen>(wettkaempfe: &[W], w: &mut RowWri
         for (position, wertung) in wettkampf.wertungen().iter().enumerate() {
             let Wertung { id, klasse, geschlecht, name } = wertung;
             let key = wettkampf.key();
-            let (typ, von, bis) = klasse.to_fields();
+            let (typ, von, bis) = klasse.to_cells();
             // Im Protokoll kennt ein Wettkampf `divers` schon in DSV7, eine Wertung erst ab
             // DSV8. Das leere Feld sagt dasselbe: Es gilt das Geschlecht des Wettkampfs.
             let inherited = *geschlecht == Geschlecht::Divers
