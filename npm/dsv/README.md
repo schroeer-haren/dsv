@@ -120,6 +120,9 @@ code; // → 'data-lost'
   `write` lehnt ein solches Modell ab, statt die Angabe still zu verlieren.
 - **`DsvError`** wirft `read` nur, wenn es nichts zu lesen gibt oder die Listenart nicht passt.
 
+Neue Fassungen können weitere Kennungen bringen, bei Befunden wie bei Fehlern. Ein `switch` über
+`code` braucht deshalb immer ein `default`.
+
 `check(liste, { version })` nennt dieselben Befunde wie `write`, ohne zu schreiben.
 
 ## Weitere Aufgaben
@@ -147,6 +150,8 @@ Jedes Feld ist im Editor beschrieben. Die Elemente der Norm stehen in der
   [`@schroeer-haren/dsv-web`](https://github.com/schroeer-haren/dsv/tree/v2/npm/dsv-web) mit
   derselben Schnittstelle.
 
+In Electron ist das Paket nicht geprüft.
+
 **Next.js** lässt das Paket mit einer Zeile in `next.config.ts` ungebündelt:
 
 ```ts no-run
@@ -161,4 +166,4 @@ sich das Paket allein auf die Norm.
 
 ## Lizenz
 
-MIT
+MIT. Die Lizenzen der eingebauten Bibliotheken stehen in `THIRD-PARTY-LICENSES`.
