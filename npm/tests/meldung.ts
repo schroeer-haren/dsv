@@ -552,9 +552,12 @@ await test('Aus- und Nachschwimmen in einer Meldeliste ergeben eine Warnung', ()
   const [erster, ...rest] = meldung.wettkaempfe;
   assert.ok(erster);
   for (const art of ['ausschwimmen', 'nachschwimmen'] as const) {
-    const wettkaempfe = [erster, ...rest, { ...erster, nummer: 99, art }];
-    const { diagnostics } = write({ ...meldung, wettkaempfe }, { version: 8 });
-    const path = `wettkaempfe[${String(wettkaempfe.length - 1)}].art`;
+    const eingabe: Input<Vereinsmeldeliste> = {
+      ...meldung,
+      wettkaempfe: [erster, ...rest, { ...erster, nummer: 99, art }],
+    };
+    const { diagnostics } = write(eingabe, { version: 8 });
+    const path = `wettkaempfe[${String(rest.length + 1)}].art`;
     const found = diagnostics.find((d) => d.path === path);
     assert.deepEqual([found?.code, found?.severity], ['unlisted-code', 'warning']);
   }

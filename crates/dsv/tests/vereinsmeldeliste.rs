@@ -102,6 +102,7 @@ fn expect(change: impl FnOnce(&mut Vereinsmeldeliste), expected: Errors<'_>) {
 fn echte_meldelisten_in_beiden_versionen() {
     let files = real_files();
     assert_eq!(files.len(), 34);
+    let mut ausschwimmen = 0;
     for path in files {
         let name = path.display();
         let gelesen = read(&std::fs::read_to_string(&path).unwrap());
@@ -110,7 +111,11 @@ fn echte_meldelisten_in_beiden_versionen() {
             // In drei Dateien haben verschiedene Personen dieselbe DSV-ID.
             let doppelt = befund.code == DiagnosticCode::DuplicateEntry
                 && befund.field.as_deref() == Some("dsvId");
-            assert!(doppelt && befund.severity == Severity::Warning, "{name}: {befund:?}");
+            let ohne_meldung = befund.code == DiagnosticCode::UnlistedCode
+                && befund.field.as_deref() == Some("wettkampfart");
+            ausschwimmen += usize::from(ohne_meldung);
+            let known = doppelt || ohne_meldung;
+            assert!(known && befund.severity == Severity::Warning, "{name}: {befund:?}");
         }
         for version in [Version::Dsv7, Version::Dsv8] {
             let datei = dsv::write(&gelesen.liste, version).unwrap();
@@ -123,6 +128,8 @@ fn echte_meldelisten_in_beiden_versionen() {
             assert_eq!(wieder.liste, gelesen.liste, "{name}");
         }
     }
+    // Eine Datei führt ein Ausschwimmen; ein Fehler machte sie unschreibbar.
+    assert_eq!(ausschwimmen, 1);
 }
 
 #[test]
