@@ -195,6 +195,8 @@ pub struct FieldInfo {
     pub since: Option<Version>,
     /// Codes gelten beim Lesen auch in anderer Groß- und Kleinschreibung.
     pub any_case: bool,
+    /// Abweichende Schreibweise, die mit Warnung gelesen wird, und ihr üblicher Code.
+    pub alias: Option<(&'static str, &'static str)>,
     /// Form, die über den Datentyp hinausgeht, in Kurzschrift.
     pub format: Option<&'static str>,
     /// Name des Code-Typs, falls das Feld einen hat.
@@ -250,6 +252,7 @@ fn field(def: &FieldDef, listenart: Listenart) -> FieldInfo {
         range: def.range.or(def.limit.map(|limit| (0, limit))),
         since: def.since,
         any_case: def.any_case,
+        alias: def.alias,
         format: def.format.map(Format::expected),
         code_type: def.code_type,
         codes,
@@ -306,7 +309,13 @@ pub struct NameParts<'a> {
 #[must_use]
 pub fn file_name(parts: NameParts<'_>) -> Option<String> {
     let NameParts { listenart, version, datum, ort, verein, sequence_number } = parts;
-    FileName { listenart, version, datum, ort, verein, sequence_number }.build().ok()
+    // Ohne Ort oder Verein lehnt `write` ab; hier fehlt die ganze Liste.
+    let club = matches!(listenart, Listenart::Vereinsmeldeliste | Listenart::Vereinsergebnisliste);
+    if ort.trim().is_empty() || (club && verein.is_none_or(|name| name.trim().is_empty())) {
+        return None;
+    }
+    let name = FileName { listenart, version, datum, ort, verein, kennzahl: None, sequence_number };
+    name.build().map(|(name, _)| name)
 }
 
 /// Entpackt eine gepackte Datei: Name und Inhalt.

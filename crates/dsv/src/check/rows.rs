@@ -118,6 +118,14 @@ const fn reference(
     Reference { element, fields, target, target_fields, any_order: false, without: None }
 }
 
+/// Das Feld, an dem ein doppelter Eintrag oder ein leerer Verweis gemeldet wird: das letzte, in
+/// dem er sich von anderen derselben Person oder Staffel unterscheidet. Die Art eines Wettkampfs
+/// ergänzt nur seine Nummer.
+fn blamed(fields: &[&'static str]) -> Option<&'static str> {
+    let numbers = fields.iter().rev().find(|field| !field.ends_with("wettkampfart"));
+    numbers.copied()
+}
+
 /// Alle Verweise, die eine Zeile für sich allein nennt. Ergebnisse, Zeiten und Besetzung in
 /// den Ergebnislisten fehlen: Dort ordnet das Modell zu und meldet, was nicht passt.
 const REFERENCES: &[Reference] = &[
@@ -452,7 +460,7 @@ impl RowRules {
         }
         for unique in &mut rules.unique {
             let UniqueRule { rule, at, optional, distinct, seen, named } = unique;
-            let (Some(mut key), Some(field)) = (key_of(row, at), rule.fields.first()) else {
+            let (Some(mut key), Some(field)) = (key_of(row, at), blamed(rule.fields)) else {
                 continue;
             };
             if let (Some(optional), Some(slot)) = (optional, key.get_mut(at.len())) {
@@ -478,7 +486,7 @@ impl RowRules {
             if without.is_some_and(|(position, _)| !row.at(position).is_empty()) {
                 continue;
             }
-            let (Some(key), Some(field)) = (key_of(row, at), reference.fields.first()) else {
+            let (Some(key), Some(field)) = (key_of(row, at), blamed(reference.fields)) else {
                 continue;
             };
             if self.targets.get(*target).is_some_and(|(_, _, keys)| keys.contains(&key)) {

@@ -15,6 +15,7 @@
 /// - `range(0..=99)`: zulässiger Zahlenbereich
 /// - `since(Dsv8)`: Feld gibt es erst ab dieser Version
 /// - `format(Nation)`: Form, die über den Datentyp hinausgeht, siehe [`Format`]
+/// - `alias("SPR", "SP")`: abweichende Schreibweise, die mit Warnung gelesen wird
 /// - `any_case`: Codes gelten beim Lesen auch in anderer Groß- und Kleinschreibung
 macro_rules! elements {
     ($(

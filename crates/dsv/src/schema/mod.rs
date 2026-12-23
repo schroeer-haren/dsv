@@ -18,7 +18,7 @@ pub(crate) mod wettkampfdefinitionsliste;
 
 pub use field::Note;
 pub(crate) use field::{
-    Allowed, Cell, FieldDef, FieldType, Format, JaNein, JgAk, Kennzahl, Text, Vorzeichen,
+    Allowed, Cell, FieldDef, FieldType, Format, JaNein, JgAk, Text, Vorzeichen,
 };
 pub(crate) use list::{ElementDef, ListDef, Occurrence, ReadCells, Row, WriteCells, list_def};
 pub use list::{Listenart, Version};

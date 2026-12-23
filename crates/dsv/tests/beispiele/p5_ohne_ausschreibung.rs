@@ -18,7 +18,7 @@ fn meldung() -> Result<Vereinsmeldeliste, Box<dyn std::error::Error>> {
             Bahnlaenge::Meter25,
             Zeitmessung::Automatisch,
         ),
-        Verein::new("SV Musterstadt", "GER").kennzahl(1234).landesverband(9),
+        Verein::new("SV Musterstadt", "GER").kennzahl("1234".parse()?).landesverband(9),
         Kontakt::new("Meier, Anna", "anna@example.org"),
     );
     meldung.abschnitte = vec![

@@ -53,6 +53,7 @@ fn types() -> String {
     let mut out = String::new();
     declare::<dsv::Datum>(&mut out);
     declare::<dsv::Uhrzeit>(&mut out);
+    declare::<dsv::Kennzahl>(&mut out);
     declare::<dsv::Zeit>(&mut out);
     declare::<dsv::Betrag>(&mut out);
     declare::<dsv::Strecke>(&mut out);

@@ -12,7 +12,7 @@ fn meldung() -> Result<Vereinsmeldeliste, Box<dyn std::error::Error>> {
 
     let mut meldung = ausschreibung.neue_meldung(
         Erzeuger::new("Vereinsverwaltung", "3.2", "info@example.org"),
-        Verein::new("SV Musterstadt", "GER").kennzahl(1234).landesverband(9),
+        Verein::new("SV Musterstadt", "GER").kennzahl("1234".parse()?).landesverband(9),
         Kontakt::new("Meier, Anna", "anna@example.org"),
     );
     meldung.personen = vec![

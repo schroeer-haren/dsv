@@ -7,8 +7,8 @@ use dsv::vereinsmeldeliste::{
 };
 use dsv::{
     Ausuebung, Bahnlaenge, Datum, Erzeuger, Geschlecht, Kampfrichtergruppe, Kampfrichterposition,
-    Qualifikation, Startklasse, StartklasseBrust, StartklasseLagen, Strecke, Technik, Uhrzeit,
-    Veranstaltung, Vereinsmeldeliste, Version, Wettkampfart, Zeitmessung,
+    Kennzahl, Qualifikation, Startklasse, StartklasseBrust, StartklasseLagen, Strecke, Technik,
+    Uhrzeit, Veranstaltung, Vereinsmeldeliste, Version, Wettkampfart, Zeitmessung,
 };
 
 use super::Bauer;
@@ -26,7 +26,7 @@ impl Bauer<'_, '_> {
         let name = if self.frei()? { self.text()? } else { "SV Muster".into() };
         let mut verein =
             Verein::new(name, if self.frei()? { self.nation()? } else { "GER".into() });
-        verein.kennzahl = self.vielleicht(|b| b.klein(0, 9999))?;
+        verein.kennzahl = self.vielleicht(|b| b.klein(0, 9999))?.and_then(Kennzahl::new);
         verein.landesverband = Some(self.klein(1, 18)?);
         if self.version == Version::Dsv8 || self.frei()? {
             verein.lastschrift = self.u.arbitrary()?;

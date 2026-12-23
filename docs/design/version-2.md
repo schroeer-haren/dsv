@@ -563,7 +563,10 @@ impl Wertungsklasse {
 
 - **In JSON und TypeScript** ist eine Altersklasse der Text der Norm: `'A'`, `'25'`, `'100+'`.
 - **Vereinskennzahlen** werden vierstellig geschrieben, mit führenden Nullen: Landesverbände
-  haben Kennzahlen wie `0100`. Gelesen gilt auch `0000` als „keine Angabe“.
+  haben Kennzahlen wie `0100`. Gelesen gilt auch `0000` als „keine Angabe“. Eine Kennzahl ist eine
+  Kennung und keine Menge: In Rust ist sie der Typ `Kennzahl`, in JSON und TypeScript Text
+  (`'0100'`). Eine Zahl weist die Bibliothek ab, weil ihr die führende Null fehlen könnte. Die
+  DSV-ID bleibt eine Zahl; keine echte beginnt mit 0.
 - **Altersklassen** beantwortet `umfasst` mit `None`: Welche Jahrgänge hinter `A` bis
   `E` und `J` stehen, sagt die Norm nicht. Wer Vorschläge macht, zeigt solche
   Wertungen als „bitte prüfen“ und verschweigt sie nicht.
@@ -873,6 +876,7 @@ pub struct Diagnostic {
 | `dangling-reference`, `ambiguous-reference`, `duplicate-entry`                        | warning  | error     |
 | `start-type-mismatch`                                                                 | warning  | error     |
 | `implausible-value`                                                                   | warning  | error²    |
+| `replaced-in-file-name`                                                               | –        | warning   |
 | `incomplete-relay`                                                                    | warning  | error     |
 | `unknown-verein`                                                                      | warning  | warning   |
 | `conditional-field-required`                                                          | warning¹ | warning¹  |
@@ -1007,7 +1011,7 @@ impl<'a> Element<'a> {
 // Helfer
 impl Ergebnisliste {
     pub fn index(&self) -> ErgebnisIndex<'_>;              // wettkampf(), starts(), staffeln(), wertung(), person()
-    pub fn fuer_verein(&self, kennzahl: u16) -> Option<Ergebnisliste>;
+    pub fn fuer_verein(&self, kennzahl: Kennzahl) -> Option<Ergebnisliste>;
 }
 impl Wettkampfdefinitionsliste {
     pub fn neue_meldung(&self, erzeuger: Erzeuger, verein: Verein, ansprechpartner: Kontakt) -> Vereinsmeldeliste;
@@ -1079,7 +1083,7 @@ use dsv::{Erzeuger, Geschlecht, Kampfrichtergruppe, Kontakt, Version, Wertungskl
 
 let mut meldung = ausschreibung.neue_meldung(
     Erzeuger::new("Vereinsverwaltung", "3.2", "info@example.org"),
-    Verein::new("SV Musterstadt", "GER").kennzahl(1234).landesverband(9),
+    Verein::new("SV Musterstadt", "GER").kennzahl("1234".parse()?).landesverband(9),
     Kontakt::new("Meier, Anna", "anna@example.org"),
 );
 
@@ -1155,7 +1159,7 @@ let ergebnisse = dsv::read_as::<Ergebnisliste>(&bytes)?.liste;     // Protokoll 
 let bahn = &ergebnisse.veranstaltung.bahnlaenge;
 let index = ergebnisse.index();
 
-for person in ergebnisse.personen.iter().filter(|p| p.verein.kennzahl == Some(1234)) {
+for person in ergebnisse.personen.iter().filter(|p| p.verein.kennzahl == Kennzahl::new(1234)) {
     let mut bestzeiten = BTreeMap::<String, Zeit>::new();
 
     for start in &person.starts {
@@ -1387,7 +1391,7 @@ export function gueltigeZeit(
 ): Zeit | undefined;
 export function umfasst(klasse: Wertungsklasse, jahrgang: number): boolean | undefined;
 export function index(liste: Ergebnisliste): ErgebnisIndex; // wettkampf(), starts(), staffeln(), wertung(), person()
-export function fuerVerein(liste: Ergebnisliste, kennzahl: number): Ergebnisliste | undefined;
+export function fuerVerein(liste: Ergebnisliste, kennzahl: Kennzahl): Ergebnisliste | undefined;
 export function neueMeldung(
   ausschreibung: Wettkampfdefinitionsliste,
   angaben: Input<Pick<Vereinsmeldeliste, 'erzeuger' | 'verein' | 'ansprechpartner'>>,
@@ -1500,7 +1504,7 @@ import { neueMeldung, write, Zeit, type Input, type Vereinsmeldeliste } from '@s
 const meldung = {
   ...neueMeldung(ausschreibung, {
     erzeuger: { software: 'Vereinsverwaltung', version: '3.2', kontakt: 'info@example.org' },
-    verein: { name: 'SV Musterstadt', kennzahl: 1234, landesverband: 9, nation: 'GER' },
+    verein: { name: 'SV Musterstadt', kennzahl: '1234', landesverband: 9, nation: 'GER' },
     ansprechpartner: { name: 'Meier, Anna', email: 'anna@example.org' },
   }),
   personen: [
@@ -1585,7 +1589,7 @@ const { liste } = read(bytes, { expect: 'Ergebnisliste' }); // Protokoll oder Ve
 const { bahnlaenge } = liste.veranstaltung;
 const nachschlag = index(liste);
 
-for (const person of liste.personen.filter((p) => p.verein.kennzahl === 1234)) {
+for (const person of liste.personen.filter((p) => p.verein.kennzahl === '1234')) {
   const bestzeiten = new Map<string, Zeit>();
 
   for (const start of person.starts) {
@@ -2175,7 +2179,8 @@ Objekt vom Typ `Input<Vereinsmeldeliste>`. Beide nennen zu jedem Fehler den Pfad
 
 **Verglichen mit 1.2.0** (`npm/tests/meldung.ts`, in jedem Lauf): dieselben Bytes wie
 `buildVereinsmeldeliste` in beiden Versionen, dieselben Zeilen für alle 34 echten Meldelisten, und
-bei 8.000 zufällig veränderten Dateien nimmt Version 2 nichts an, was 1.2.0 ablehnt.
+bei 8.000 zufällig veränderten Dateien nimmt Version 2 an, was 1.2.0 ablehnt, nur in einem
+Fall: Steht die zweite Nationalität ohne die erste da, rückt sie beim Lesen mit einer Warnung auf.
 
 **Gemessen** (`messen.yml`): Mit drei von vier Listenarten lädt `init()` im Browser 303 KB, die acht
 nativen Dateien haben 12,4 MB, gepackt 5,4 MB. Damit waren die ersten Grenzen überschritten; sie
@@ -2184,6 +2189,17 @@ für den Browser. `read()` braucht 0,40 bis 0,48 der Zeit von 1.2.0, `write()` 0
 
 **Prüfprogramm:** Bei der Meldeliste bestehen in DSV8 277 von 280 Regeln, in DSV7 266 von 269. 1.2.0
 bestand 275 und 264.
+
+**Warnungen für Verdächtiges**, das die Norm nicht verbietet: Eine Person startet in einem
+Einzelwettkampf eines anderen Geschlechts, zwei Personen haben dieselbe DSV-ID, zwei Staffeln
+dieselbe Mannschaftsnummer im selben Wettkampf. Die doppelte DSV-ID steht so in drei der 34
+echten Meldelisten, jedes Mal bei verschiedenen Personen.
+
+**Der Dateiname verhindert keine Datei.** Bleibt von Ort oder Verein kein lateinisches Zeichen
+übrig, steht dort `Ort` und die Kennzahl oder `Verein`, dazu eine Warnung mit dem echten Namen.
+
+**Falsche Eingaben** erklärt die Brücke in der Sprache des Aufrufs und mit einem Hinweis, etwa auf
+`Zeit.parse`. Doppelte Einträge nennen den Start oder die Stelle in der Besetzung.
 
 **Gepackte Dateien** erkennt `read` am Inhalt. Entpackt werden höchstens 16 MiB, gezählt nach der
 Angabe und nach der tatsächlichen Menge. Pfade, mehrere Dateien, Verschlüsselung und falsche

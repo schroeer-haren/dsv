@@ -13,7 +13,7 @@ use crate::schema::codes::{
     Ausuebung, Bestenliste, Enm, Geschlecht, Kampfrichterposition, Nichtwertung, Technik,
     Wettkampfart,
 };
-use crate::value::{Datum, Strecke, Uhrzeit, Wertungsklasse, Zeit};
+use crate::value::{Datum, Kennzahl, Strecke, Uhrzeit, Wertungsklasse, Zeit};
 
 /// Welche der beiden Ergebnisdateien ein Modell beschreibt.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -258,7 +258,7 @@ pub struct Verein {
     pub name: String,
     /// Vereinskennzahl; fehlt bei Vereinen außerhalb des DSV.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
-    pub kennzahl: Option<u16>,
+    pub kennzahl: Option<Kennzahl>,
     /// Kennzahl des Landesschwimmverbands; zum Schreiben Pflicht.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub landesverband: Option<u16>,
@@ -271,7 +271,7 @@ impl Verein {
     #[must_use]
     pub fn new(
         name: impl Into<String>,
-        kennzahl: Option<u16>,
+        kennzahl: Option<Kennzahl>,
         landesverband: Option<u16>,
         nation: impl Into<String>,
     ) -> Self {
@@ -294,13 +294,13 @@ pub struct Vereinsbezug {
     pub name: String,
     /// Vereinskennzahl; fehlt bei Vereinen außerhalb des DSV.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
-    pub kennzahl: Option<u16>,
+    pub kennzahl: Option<Kennzahl>,
 }
 
 impl Vereinsbezug {
     /// Verweis auf einen Verein.
     #[must_use]
-    pub fn new(name: impl Into<String>, kennzahl: Option<u16>) -> Self {
+    pub fn new(name: impl Into<String>, kennzahl: Option<Kennzahl>) -> Self {
         Self { name: name.into(), kennzahl }
     }
 }
