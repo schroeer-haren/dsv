@@ -803,16 +803,16 @@ Werte, `PauschaleJeMeldung` und `PauschaleJeVerein`. Welcher gelesen wird, besti
 Version der Datei. Eine DSV7-Ausschreibung ohne Umwandlung als DSV8 zu schreiben,
 scheitert mit `not-in-version`; niemand verlangt versehentlich etwas anderes.
 
-| Richtung | Angabe                                                                           | Ergebnis                                                          |
-| -------- | -------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| 7 → 8    | Meldegeldpauschale                                                               | `MeaningChanged`: wird zur Pauschale je Verein, der Betrag bleibt |
-| 7 → 8    | Bankverbindung ohne Kontoinhaber                                                 | `InputNeeded`                                                     |
-| 8 → 7    | Meldegeldpauschale                                                               | `MeaningChanged`                                                  |
-| 8 → 7    | Kontoinhaber, erteilte Lastschrift, Geschlecht von Kampfrichter und Trainer      | `Dropped`                                                         |
-| 8 → 7    | Lastschrift „nein“                                                               | keine Änderung: Ohne Angabe gilt in DSV7 dasselbe                 |
-| 8 → 7    | Kicks, Teilnehmermeldegeld, Abschnittspauschale                                  | `InputNeeded`: bleibt stehen, `write` verweigert                  |
-| 8 → 7    | Wettkampf `divers`, außer im Protokoll                                           | `InputNeeded`                                                     |
-| 8 → 7    | Wertung `divers`, außer in der Ausschreibung                                     | `InputNeeded`                                                     |
+| Richtung | Angabe                                                                      | Ergebnis                                                          |
+| -------- | --------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| 7 → 8    | Meldegeldpauschale                                                          | `MeaningChanged`: wird zur Pauschale je Verein, der Betrag bleibt |
+| 7 → 8    | Bankverbindung ohne Kontoinhaber                                            | `InputNeeded`                                                     |
+| 8 → 7    | Meldegeldpauschale                                                          | `MeaningChanged`                                                  |
+| 8 → 7    | Kontoinhaber, erteilte Lastschrift, Geschlecht von Kampfrichter und Trainer | `Dropped`                                                         |
+| 8 → 7    | Lastschrift „nein“                                                          | keine Änderung: Ohne Angabe gilt in DSV7 dasselbe                 |
+| 8 → 7    | Kicks, Teilnehmermeldegeld, Abschnittspauschale                             | `InputNeeded`: bleibt stehen, `write` verweigert                  |
+| 8 → 7    | Wettkampf `divers`, außer im Protokoll                                      | `InputNeeded`                                                     |
+| 8 → 7    | Wertung `divers`, außer in der Ausschreibung                                | `InputNeeded`                                                     |
 
 `convert` errät nichts. Was offen ist, bleibt offen, und `write` besteht darauf. Was
 `InputNeeded` nennt, bestimmt der Schreiber der Zielversion: jede Stelle, die er mit
@@ -2332,6 +2332,25 @@ dauert dort 27 bis 48 ms ohne Netz.
 
 **Vite und Worker:** Vite baut Worker ohne `worker: { format: 'es' }` laut seiner Dokumentation in
 einem Format, das keine nachgeladenen Teile kennt. Das steht in der LIESMICH und im Beispiel.
+
+### 13.7 Was Paket 7 ergeben hat
+
+- **Ein eigener Lader** (`npm/dsv/lader.cjs`) statt des von napi-rs erzeugten: acht wörtliche
+  `require`, damit Next.js die Dateien findet. Fehlt das System, sagt schon der Import mit
+  `unsupported-platform`, welche acht es gibt und dass `dsv-web` überall läuft.
+- **`pakete.yml`** baut acht Dateien, vergleicht ihren Commit, packt einmal und prüft genau diesen
+  Tarball: Windows, macOS und Linux je x64 und ARM64 mit Node.js 22, 24 und 26, dazu Alpine und
+  glibc 2.28. Überall ergeben 173 Dateien dieselben Prüfsummen für Lesen, Prüfen, Schreiben und
+  Packen. Für macOS mit ARM fragt ein zweiter und dritter Versuch eine andere Fassung an; ohne
+  bestandenen Versuch bleibt der Lauf rot.
+- **Windows** bindet die C-Laufzeit fest ein. Ohne das verlangte die Datei eine Bibliothek, die auf
+  einem frischen Windows fehlt.
+- **Größe mit allen vier Listenarten:** 5,9 MB gepackt, 13,4 MB entpackt; erlaubt sind 8 und 16.
+- **Gleichheit:** Beide Ergebnislisten liefern in 82 Dateien dieselben 93.373 Angaben wie 1.2.0
+  (`npm/tests/ergebnisse.ts`). Einzige Abweichung: Wörtlich wiederholte Zwischenzeiten stehen nur
+  noch einmal da.
+- **Anleitungen:** `npm/tests/doku.ts` führt jedes Beispiel aus, die alten gegen 1.2.0, und
+  verlangt für jede der 420 exportierten Angaben eine Beschreibung.
 
 ## 14. Risiken
 
