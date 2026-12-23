@@ -1,21 +1,16 @@
-# @schroeer-haren/dsv-web
+# Im Browser
 
-Liest, prüft und schreibt DSV-Dateien des Deutschen Schwimm-Verbands (DSV7 und DSV8) im Browser.
-Die Datei verlässt dabei das Gerät nicht. Gleiche Schnittstelle, gleiche Typen und gleiche
-Ergebnisse wie `@schroeer-haren/dsv` für Node.js; dazu kommt allein `init()`.
-
-Stand: Vorversion. Gelesen und geschrieben werden alle vier Listenarten.
+`@schroeer-haren/dsv` liest, prüft und schreibt DSV-Dateien auch im Browser; die Datei verlässt dabei
+das Gerät nicht. Der Import ist derselbe wie in Node.js, Typen und Ergebnisse auch. Welche Fassung
+ein Programm bekommt, entscheidet der Bundler von selbst: im Browser WebAssembly, auf dem Server eine
+native Datei. Zu beachten ist allein `await init()` vor dem ersten Aufruf.
 
 ## Datei auswählen, Ergebnisse anzeigen
-
-```bash
-npm install @schroeer-haren/dsv-web
-```
 
 ```tsx
 'use client'; // nur für Next.js
 
-import { init, isDsvError, read, Zeit, type Ergebnisliste } from '@schroeer-haren/dsv-web';
+import { init, isDsvError, read, Zeit, type Ergebnisliste } from '@schroeer-haren/dsv';
 import { useState } from 'react';
 
 export function Ergebnisse() {
@@ -50,13 +45,13 @@ export function Ergebnisse() {
 }
 ```
 
-Weder Vite noch Next.js brauchen dafür eine Einstellung, und der Server keine besonderen
-Kopfzeilen (COOP, COEP). Vollständige Beispiele für beide stehen in
-[`examples/`](https://github.com/schroeer-haren/dsv/tree/main/examples).
+Vite und webpack brauchen dafür keine Einstellung, Next.js [eine Zeile](#nextjs), und kein Server
+besondere Kopfzeilen (COOP, COEP). Vollständige Beispiele stehen in [`examples/`](../examples).
 
 ## Laden
 
-`init()` lädt etwa 267 KB (gzip) nach, einmal je Seite. Ein Aufruf davor wirft `not-initialized`;
+`init()` lädt etwa 267 KB (gzip) nach, einmal je Seite. Ein Aufruf davor wirft `not-initialized`
+und sagt, was fehlt;
 nur Werttypen, Klartexte und Helfer wie `Zeit.format` brauchen es nicht. Jeder Aufruf gibt dasselbe
 Promise zurück. Wer es früh anstößt, etwa beim Öffnen des Dialogs, lässt niemanden warten; in React
 geht auch `use(init())` innerhalb von `<Suspense>`, mit einer Error Boundary für den Fehlerfall.
@@ -72,7 +67,7 @@ await init(undefined, { retry: true });
 und mit Brotli übertragen, das kleiner ist:
 
 ```ts
-import wasm from '@schroeer-haren/dsv-web/dsv.wasm?url'; // Vite
+import wasm from '@schroeer-haren/dsv/dsv.wasm?url'; // Vite
 
 await init(wasm);
 ```
@@ -80,7 +75,7 @@ await init(wasm);
 In Next.js gehört eine Kopie nach `public/`, am besten bei jedem Bau, damit sie zur Version passt:
 
 ```json
-"prebuild": "cp node_modules/@schroeer-haren/dsv-web/native/dsv_bg.wasm public/dsv.wasm"
+"prebuild": "cp node_modules/@schroeer-haren/dsv/web/dsv.wasm public/dsv.wasm"
 ```
 
 ```ts
@@ -90,7 +85,7 @@ await init('/dsv.wasm');
 Die Quelle nennt nur der erste Aufruf; danach genügt überall `init()`. Eine zweite, andere Quelle
 ist ein Fehler.
 
-`init` nimmt eine Adresse, eine Antwort von `fetch` oder den Inhalt. Die Datei muss zur Version des
+`init` nimmt eine Adresse, eine Antwort von `fetch`, den Inhalt oder ein `WebAssembly.Module`. Die Datei muss zur Version des
 Pakets gehören; sonst scheitert `init()` und nennt beide Versionen.
 
 **Content-Security-Policy.** Der Browser verlangt für jedes WebAssembly `'wasm-unsafe-eval'` in
@@ -117,7 +112,7 @@ unverändert, und Modelle sind einfache Objekte, die `postMessage` verschickt:
 
 ```ts
 // dsv.worker.ts
-import { init, isDsvError, read } from '@schroeer-haren/dsv-web';
+import { init, isDsvError, read } from '@schroeer-haren/dsv';
 
 self.onmessage = async ({ data }: MessageEvent<File>) => {
   try {
@@ -139,11 +134,60 @@ worker.postMessage(datei);
 
 Vite braucht dafür `worker: { format: 'es' }` in seiner Konfiguration.
 
-## Voraussetzungen
+## Welche Umgebung welche Fassung bekommt
 
-Aktuelle Fassungen von Chrome, Edge, Firefox und Safari. Geprüft wird in Chromium, Firefox und
-WebKit. Der Import ist beim Rendern auf dem Server unschädlich. `init()` lehnt dort ab, statt bei
-jedem Rendern zu laden; mit dem Inhalt von `dsv.wasm` läuft das Paket auch in Node.js.
+| Umgebung                                        | Fassung         | Zu tun                                               |
+| ----------------------------------------------- | --------------- | ---------------------------------------------------- |
+| Browser, gebündelt mit Vite, webpack, Turbopack | WebAssembly     | `await init()`                                       |
+| Node.js, auch in Workern                        | nativ           | nichts                                               |
+| Next.js                                         | je Seite eigene | [eine Zeile](#nextjs), dazu `await init()`           |
+| Cloudflare Workers und andere Edge-Umgebungen   | WebAssembly     | [Modul übergeben](#edge-umgebungen)                  |
+| Jest mit jsdom                                  | nativ           | nichts                                               |
+| Vitest                                          | siehe unten     | `await init()`                                       |
+| Electron, Hauptprozess                          | nativ           | `.node`-Dateien außerhalb des `asar`-Archivs ablegen |
+| Electron, Fenster mit `nodeIntegration`         | nativ           | nichts                                               |
+| Electron, gewöhnliches Fenster                  | WebAssembly     | wie im Browser                                       |
+| Node.js auf einem System ohne native Datei      | keine           | [`/web` importieren](#überall-mit-webassembly)       |
+
+`init()` gibt es überall. Wo die native Fassung läuft, ist es sofort fertig und bewirkt nichts. Wer
+nicht weiß, wo sein Code läuft, ruft es deshalb immer auf. In Tests gilt das auch: Vitest nimmt je
+nach Umgebung und Einstellung die eine oder die andere Fassung.
+
+Geprüft wird in Chromium, Firefox und WebKit, mit Vite und Next.js, in Jest, Vitest mit jsdom und
+happy-dom, Electron (Hauptprozess und Fenster mit `nodeIntegration`) und Cloudflare Workers.
+
+### Next.js
+
+Auf dem Server rechnet das Paket nativ, auch wenn es dort eine Komponente mit `'use client'` vorab
+darstellt. Diese Datei kann Next.js nicht einbündeln; ohne die Zeile scheitert `next build`:
+
+```ts
+// next.config.ts
+export default { serverExternalPackages: ['@schroeer-haren/dsv'] };
+```
+
+Wer das Paket nur im Browser braucht, importiert stattdessen `@schroeer-haren/dsv/web` und lässt die
+Einstellung weg. Den Aufruf von `init()` stellt man in einen Ereignis-Handler, in `useEffect` oder in
+`use(init())`; sonst hält er das Darstellen auf dem Server auf.
+
+### Edge-Umgebungen
+
+Sie verbieten, WebAssembly erst zur Laufzeit zu übersetzen. Das fertige Modul liefert der Import:
+
+```ts
+import { init, read } from '@schroeer-haren/dsv';
+import wasm from '@schroeer-haren/dsv/dsv.wasm';
+
+await init(wasm);
+```
+
+Ohne das Modul scheitert `init()` dort mit `wasm-blocked` und nennt diesen Weg.
+
+### Überall mit WebAssembly
+
+`@schroeer-haren/dsv/web` ist immer die Fassung mit WebAssembly, auch in Node.js, etwa auf FreeBSD.
+Sie braucht einmal `await init()`; die Datei liegt bei, eine Quelle ist nicht nötig. Beide Fassungen
+im selben Programm vertragen sich, laden aber getrennt.
 
 ## Was ins Protokoll darf
 

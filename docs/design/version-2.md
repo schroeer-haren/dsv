@@ -29,23 +29,23 @@ Dateien) und aus [`architecture.md`](../architecture.md).
 
 ## 1. Entscheidungen auf einen Blick
 
-| Frage            | Entscheidung                                                                                                              |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| Kern             | Ein Crate, reines Rust, `no_std` mit `alloc`, `#![forbid(unsafe_code)]`                                                   |
-| Schema           | Tabellen im Kern über `macro_rules!`. Paket 1 hat sie gegen TOML mit Generator verglichen                                 |
-| Ebenen           | Das Modell für den Inhalt, `Document` für die Datei. Zwei getrennte Einstiege, keiner hängt am anderen                    |
-| Datenverlust     | Was beim Lesen nicht ins Modell passt, steht **im Modell** unter `losses`. Solange dort etwas steht, verweigert `write`   |
-| Modell           | Drei statt vier: Die beiden Ergebnislisten teilen sich `Ergebnisliste`                                                    |
-| Bezüge           | Besitz ist geschachtelt, Bezug ist eine Nummer. Keine Zeiger, keine Zyklen                                                |
-| Lesen            | `read` liefert Modell und Befunde; ein Fehler entsteht nur, wenn nichts Verwertbares da ist                               |
-| Schreiben        | `write` prüft vollständig und liefert Dateiname, Text und auf Wunsch das ZIP                                              |
-| DSV7 und DSV8    | `convert` wandelt um und nennt jede Änderung; `write` ändert nie still eine Bedeutung                                     |
-| Übergabe nach JS | Ein JSON-Text je Aufruf, reine Funktionen, keine nativen Klassen                                                          |
-| Node.js          | `@schroeer-haren/dsv` mit allen acht Binärdateien, höchstens 8 MB gepackt und 16 MB entpackt                              |
-| Browser          | `@schroeer-haren/dsv-web`: WebAssembly **ohne Threads** (`wasm32-unknown-unknown`), gleiche Schnittstelle, Teil von 2.0.0 |
-| Rust-Nutzer      | Git-Abhängigkeit mit Tag; crates.io vorerst nicht, der Crate ist aber dafür vorbereitet                                   |
-| Mindestversionen | Rust 1.88, Node.js 22.12                                                                                                  |
-| 1.x              | Bleibt auf `main`, bis die erste Vorversion steht; 2.0 entsteht auf dem Zweig `v2`                                        |
+| Frage            | Entscheidung                                                                                                                    |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Kern             | Ein Crate, reines Rust, `no_std` mit `alloc`, `#![forbid(unsafe_code)]`                                                         |
+| Schema           | Tabellen im Kern über `macro_rules!`. Paket 1 hat sie gegen TOML mit Generator verglichen                                       |
+| Ebenen           | Das Modell für den Inhalt, `Document` für die Datei. Zwei getrennte Einstiege, keiner hängt am anderen                          |
+| Datenverlust     | Was beim Lesen nicht ins Modell passt, steht **im Modell** unter `losses`. Solange dort etwas steht, verweigert `write`         |
+| Modell           | Drei statt vier: Die beiden Ergebnislisten teilen sich `Ergebnisliste`                                                          |
+| Bezüge           | Besitz ist geschachtelt, Bezug ist eine Nummer. Keine Zeiger, keine Zyklen                                                      |
+| Lesen            | `read` liefert Modell und Befunde; ein Fehler entsteht nur, wenn nichts Verwertbares da ist                                     |
+| Schreiben        | `write` prüft vollständig und liefert Dateiname, Text und auf Wunsch das ZIP                                                    |
+| DSV7 und DSV8    | `convert` wandelt um und nennt jede Änderung; `write` ändert nie still eine Bedeutung                                           |
+| Übergabe nach JS | Ein JSON-Text je Aufruf, reine Funktionen, keine nativen Klassen                                                                |
+| Node.js          | `@schroeer-haren/dsv` mit allen acht Binärdateien, höchstens 8 MB gepackt und 16 MB entpackt                                    |
+| Browser          | Dasselbe Paket: Bundler bekommen WebAssembly **ohne Threads** (`wasm32-unknown-unknown`), gleiche Schnittstelle, Teil von 2.0.0 |
+| Rust-Nutzer      | Git-Abhängigkeit mit Tag; crates.io vorerst nicht, der Crate ist aber dafür vorbereitet                                         |
+| Mindestversionen | Rust 1.88, Node.js 22.12                                                                                                        |
+| 1.x              | Bleibt auf `main`, bis die erste Vorversion steht; 2.0 entsteht auf dem Zweig `v2`                                              |
 
 ## 2. Drei Weichenstellungen mit Alternativen
 
@@ -137,8 +137,7 @@ crates/
   xtask/                    TypeScript-Typen und Formatreferenz erzeugen, Vergleich mit 1.2.0, Adapter für das Prüfprogramm
 npm/
   shared/                   gemeinsamer TypeScript-Code: Schnittstelle, Werttypen, Fehler; generated/
-  dsv/                      Paket @schroeer-haren/dsv (Node.js)
-  dsv-web/                  Paket @schroeer-haren/dsv-web (Browser)
+  dsv/                      Paket @schroeer-haren/dsv: native/ für Node.js, web/ für den Browser
 examples/react/             kleines Beispiel mit Vite, wird in der CI geprüft
 fixtures/                   real/ und synth/, gemeinsam für alle Sprachen
 probes/                     Messungen und Proben am fertigen Paket: Dauer, Chromium, Next.js im Container
@@ -1314,8 +1313,8 @@ let datei = dsv::write(&auszug.liste, Version::Dsv8)?;
 
 ## 9. Schnittstelle in TypeScript
 
-Sie gilt für beide Pakete, `@schroeer-haren/dsv` und `@schroeer-haren/dsv-web`. Im
-Browser kommt allein `init` hinzu (Abschnitt 9.8).
+Sie gilt für beide Fassungen im Paket, nativ und WebAssembly. `init` gibt es in beiden; nötig ist es
+nur im Browser (Abschnitt 9.8).
 
 ```ts
 export function read(data: Uint8Array | ArrayBuffer | string, options?: ReadOptions): Reading;
@@ -1745,7 +1744,7 @@ write(neu, { version: 8 });
 
 ```tsx
 import { useState } from 'react';
-import { init, isDsvError, read, type Liste } from '@schroeer-haren/dsv-web';
+import { init, isDsvError, read, type Liste } from '@schroeer-haren/dsv';
 
 export function DateiAuswahl({ onGelesen }: { onGelesen: (liste: Liste) => void }) {
   const [fehler, setFehler] = useState<string>();
@@ -1819,8 +1818,8 @@ pub fn read(data: &[u8], options: &str) -> String { dsv_bridge::read(data, optio
   `serde_path_to_error`, machte ein Sechstel des nativen Codes aus.
 - **Typen**: Die von napi-rs und wasm-bindgen erzeugten Deklarationen bleiben
   intern, sie kennen nur Zeichenketten. Öffentlich sind die Typen aus
-  Abschnitt 4.2, für beide Pakete aus derselben Quelle.
-- **Gleichheit**: Eine Testreihe läuft unverändert gegen beide Pakete.
+  Abschnitt 4.2, für beide Fassungen dieselben Dateien.
+- **Gleichheit**: Eine Testreihe läuft unverändert gegen beide Fassungen.
 
 ### 10.1 Node.js
 
@@ -1833,12 +1832,12 @@ pub fn read(data: &[u8], options: &str) -> String { dsv_bridge::read(data, optio
 - **Bundler auf dem Server**: Native Module dürfen nicht eingebündelt werden. In
   Next.js gehört `@schroeer-haren/dsv` in `serverExternalPackages`; ohne den Eintrag
   scheitert `next build`. Mit ihm nimmt auch `output: 'standalone'` das native Modul mit.
-- **Electron** ist nicht zugesagt und wird nicht geprüft. Die Binärdateien benutzen nur
-  Node-API und sollten im Hauptprozess laden; die `.node`-Datei muss dafür außerhalb des
-  `asar`-Archivs liegen. Im Fenster ist `@schroeer-haren/dsv-web` der passende Weg.
-- **Nicht unterstützte Systeme** melden sich beim Laden: „@schroeer-haren/dsv 2.0.0
-  gibt es nicht für freebsd-x64“, dazu die Liste der acht Ziele und der Hinweis auf
-  `@schroeer-haren/dsv-web`, das auch in Node.js ohne native Datei läuft.
+- **Electron**: Hauptprozess und Fenster mit `nodeIntegration` laden die native Datei; sie muss
+  außerhalb des `asar`-Archivs liegen. Ein gewöhnliches Fenster ist ein Browser. Die ersten beiden
+  prüft `probes/umgebungen/`.
+- **Nicht unterstützte Systeme** melden sich beim Laden mit `unsupported-platform`, der Liste der
+  acht Ziele und dem Hinweis auf `@schroeer-haren/dsv/web`, das auch in Node.js ohne native Datei
+  läuft.
 
 ### 10.2 Browser: welches WebAssembly?
 
@@ -1855,10 +1854,24 @@ abgeschottete Seite nicht unterstützt sind. Das wäre genau die besondere
 Server-Einstellung, die es nicht geben soll. Weil die Übergabe aus JSON-Text
 besteht, kostet die zweite Hülle fast nichts.
 
-**Eigenes Paket.** Wer nur Node.js nutzt, lädt kein WebAssembly mit; wer nur den
-Browser bedient, keine nativen Dateien. Ein gemeinsames Paket mit
-`browser`-Bedingung würde beides jedem aufladen. Der Preis ist ein anderer
-Paketname im Import.
+**Ein Paket für beides**, so entschieden am 23.12.2026; zuerst war ein eigenes Paket geplant. Der Import
+ist damit überall derselbe, und bei npm ist nichts einzurichten. Der Preis: Bei der Installation
+kommt beides mit. Ausgeliefert wird trotzdem nur ein Teil, dafür sorgen die Bedingungen in `exports`:
+
+| Bedingung               | Wer sie nennt                                | Fassung     |
+| ----------------------- | -------------------------------------------- | ----------- |
+| `workerd`, `edge-light` | Cloudflare Workers, Vercel Edge              | WebAssembly |
+| `browser` und `module`  | Vite, webpack, Turbopack, esbuild, Rollup    | WebAssembly |
+| `browser` mit `require` | Jest mit jsdom, das in Node.js läuft         | nativ       |
+| `import`, `require`     | Node.js, auch beim Darstellen auf dem Server | nativ       |
+| Unterpfad `/web`        | jeder, der ausdrücklich WebAssembly will     | WebAssembly |
+
+- **`init()` gibt es in beiden Fassungen**, in der nativen ohne Wirkung. Gemeinsamer Code braucht so
+  keine Fallunterscheidung. Die Typen entstehen nur einmal.
+- **Fehlt `init()`**, nennt die Meldung den Aufruf.
+- **Edge-Umgebungen** verbieten das Übersetzen zur Laufzeit; `init` nimmt deshalb auch ein fertiges
+  `WebAssembly.Module`.
+- **In Node.js** lädt `/web` die mitgelieferte Fassung ohne Angabe einer Quelle.
 
 **Laden ohne Einstellungen am Bundler.** Der übliche Weg über
 `new URL('./dsv.wasm', import.meta.url)` scheitert im Entwicklungsmodus von Vite,
@@ -1871,12 +1884,12 @@ Seitenaufbau nicht. Wer die `.wasm`-Datei selbst ausliefern will, gibt sie an:
 
 ```ts
 export function init(
-  source?: string | URL | Response | BufferSource,
+  source?: string | URL | Response | BufferSource | WebAssembly.Module,
   options?: { retry?: boolean },
 ): Promise<void>;
 ```
 
-Sie liegt dafür unter `@schroeer-haren/dsv-web/dsv.wasm` bei.
+Sie liegt dafür unter `@schroeer-haren/dsv/dsv.wasm` bei.
 
 Beim Laden vergleicht `init()` die Version, die in der Datei steht, mit der des Pakets. Eine
 veraltete selbst ausgelieferte Datei fällt so sofort auf.
@@ -1885,7 +1898,7 @@ veraltete selbst ausgelieferte Datei fällt so sofort auf.
 `load-failed`. So hängt die Unterscheidung nicht am Wortlaut der Browser. Das gescheiterte Promise
 bleibt bestehen: `use(init())` in React fragt bei jedem Rendern neu und liefe sonst endlos, ohne dass
 eine Error Boundary griffe. Einen neuen Versuch verlangt man mit `{ retry: true }`. Eine andere
-Quelle als die geladene ist ein Fehler, und auf dem Server lädt `init()` ohne Quelle nichts.
+Quelle als die geladene ist ein Fehler.
 
 **Nach einem Absturz** entsteht vor dem nächsten Aufruf aus demselben Modul eine neue Instanz.
 
@@ -1976,24 +1989,10 @@ neben sich das Plattformpaket nennen.
 
 ### 11.4 Was einmalig von Hand nötig ist
 
-Nur für das **neue Paket `@schroeer-haren/dsv-web`**, vom Inhaber des npm-Kontos mit
-eingeschaltetem zweiten Faktor, kurz vor der ersten Vorversion:
-
-```bash
-npm login
-npm publish ./platzhalter/dsv-web --access public --tag platzhalter
-npm trust github @schroeer-haren/dsv-web --file release.yml --repo schroeer-haren/dsv --allow-publish
-```
-
-Danach muss innerhalb von zwei Tagen eine Vorversion über GitHub Actions
-erscheinen, und zwar mit der Repository-Variablen `DSV_WEB` auf `ja`; vorher überspringt
-`release.yml` das Paket. Der Platzhalter ist ein Ordner mit einer `package.json` und einer
-README. Bei
-`@schroeer-haren/dsv` ist nur nachzusehen, dass die bestehende Verknüpfung
-`npm publish` erlaubt; die Releases 1.1.0 und 1.2.0 liefen darüber.
-
-Müsste nach 11.3 doch aufgeteilt werden, laufen dieselben zwei Befehle in einer
-Schleife über acht weitere Namen: ein Skript statt acht Rundgänge auf npmjs.com.
+Nichts: Paket und Verknüpfung mit `release.yml` bestehen seit 1.x, auch die Vorversionen liefen
+darüber. Müsste nach 11.3 doch aufgeteilt werden, legt der Inhaber jedes neue Paket einmal an und
+verknüpft es mit `npm trust github <Paket> --file release.yml --repo schroeer-haren/dsv
+--allow-publish`; das geht in einer Schleife.
 
 ### 11.5 Ablauf eines Releases
 
@@ -2006,25 +2005,23 @@ Schleife über acht weitere Namen: ein Skript statt acht Rundgänge auf npmjs.co
    ```
 
 3. Tag und Versionen vergleichen, alle Prüfungen des Kerns.
-4. Acht Ziele und das WebAssembly bauen, je Paket **ein** Tarball.
-5. Genau diese Tarballs installieren, laden und testen: auf allen acht Systemen und
+4. Acht Ziele und das WebAssembly bauen, daraus **ein** Tarball.
+5. Genau diesen Tarball installieren, laden und testen: auf allen acht Systemen und
    in drei Browsern.
-6. Der Job „Pakete sind geprüft“ verlangt den Nachweis, dass jedes System genau diese Tarballs
+6. Der Job „Paket ist geprüft“ verlangt den Nachweis, dass jedes System genau diesen Tarball
    geladen hat.
-7. Erst wenn alles grün ist, beide über OIDC mit Provenance veröffentlichen,
+7. Erst wenn alles grün ist, über OIDC mit Provenance veröffentlichen,
    Vorversionen mit `--tag next`.
 
 **Wiederholen** immer nur den gescheiterten Job (`gh run rerun <Lauf> --failed` oder
 `gh run rerun --job <Job>`), nie den ganzen Lauf: Er baute neu, und eine Datei mit anderem Inhalt
-lehnt `veroeffentlichen.mjs` unter derselben Version ab. So wird auch `dsv-web` nachgeholt: Paket
-einrichten (11.4), `DSV_WEB` auf `ja` setzen, den Job `dsv` wiederholen. Er überspringt, was schon
-da ist, danach folgt `dsv-web`. GitHub erlaubt das Wiederholen 30 Tage lang.
+lehnt `veroeffentlichen.mjs` unter derselben Version ab. GitHub erlaubt das Wiederholen 30 Tage lang.
 
 **Nach 2.0.0** braucht jede Korrektur an 1.x ein eigenes `npm publish --tag v1` in der
 `release.yml` ihres Zweigs. Ohne die Angabe zeigte `latest` wieder auf 1.x.
 
 **Probelauf:** Ein Push auf `release-probe/…` spielt alles bis `npm publish --dry-run` durch. Er
-hat kein Recht, sich bei npm anzumelden; das haben nur die beiden Jobs eines Releases.
+hat kein Recht, sich bei npm anzumelden; das hat nur der Job eines Releases.
 
 ### 11.6 Vorschlag: Freigabe vor dem Veröffentlichen
 
@@ -2033,7 +2030,7 @@ veröffentlichen: mit einem Release oder mit einer geänderten `release.yml` auf
 `release-probe/…`. Zwei Einstellungen im Repository änderten das:
 
 - **Umgebung `npm`** mit einer Person, die jede Veröffentlichung freigibt, und nur für Tags `v*`.
-  Beide Jobs bekämen `environment: npm`, ebenso die `release.yml` auf `main`. Bei npm gehört die
+  Der Job bekäme `environment: npm`, ebenso die `release.yml` auf `main`. Bei npm gehört die
   Umgebung dann auch in die Verknüpfung, sonst gälte die Sperre nur auf GitHub. Reihenfolge:
   Umgebung anlegen, Dateien auf beiden Zweigen ändern, zuletzt die Verknüpfung.
 - **Regel für Tags `v*`**: Nur der Inhaber legt sie an, niemand verschiebt oder löscht sie. Sonst
@@ -2127,7 +2124,7 @@ verstehen: klein (S), mittel (M), groß (L).
 | **P5 Vereinsmeldeliste**                     | L      | Modell, Lesen, Schreiben, Bezugsregeln, Setzer, Dateiname, ZIP                                                                                                                                                                                                                     | Testfälle zu `build…`, `check…`, Dateiname und ZIP übertragen; Bytes gleich `buildVereinsmeldeliste`; Beispiele 8.2 und 8.3 grün                                                      |
 | **P6 Ausschreibung, Ergebnisse, Umwandlung** | L      | Beide Modelle, `index`, `fuer_verein`, `neue_meldung`, `convert`                                                                                                                                                                                                                   | Werte aller echten DSV7-Dateien gleich 1.2.0; Rundreise je Listenart; beim Wechsel der Art und der Version wird jede verlorene Angabe gemeldet; Beispiele 8.1, 8.4 und 8.7 grün       |
 | **P7 Node.js und erste Vorversion**          | L      | Brücke, native Hülle, Eingabeprüfung, `Input<T>`, ESM und CommonJS, volle Matrix, `release.yml`, Migration                                                                                                                                                                         | Beispiele aus Abschnitt 9 grün; jedes Feld trägt Doku; `compare` ohne ungelistete Abweichung; Tarball besteht auf allen acht Systemen; `2.0.0-beta.1` veröffentlicht, `v2` auf `main` |
-| **P8 Browser**                               | M      | wasm-Hülle, `init`, Paket `dsv-web`, Beispiel mit Vite und React                                                                                                                                                                                                                   | Gemeinsame Testreihe grün in drei Browsern ohne COOP und COEP; Beispiel läuft ohne Bundler-Einstellungen; CSP-Fall geprüft; Größengrenzen eingehalten; Vorversion veröffentlicht      |
+| **P8 Browser**                               | M      | wasm-Hülle, `init`, eigenes Paket (später zusammengelegt, 10.2), Beispiel mit Vite und React                                                                                                                                                                                       | Gemeinsame Testreihe grün in drei Browsern ohne COOP und COEP; Beispiel läuft ohne Bundler-Einstellungen; CSP-Fall geprüft; Größengrenzen eingehalten; Vorversion veröffentlicht      |
 | **P9 Abnahme und 2.0.0**                     | M      | Normprüfung aus Abschnitt 12, langes Fuzzing, Umstellung von SwimDesk auf die Vorversion                                                                                                                                                                                           | `docs/conformance.md` vollständig; dessen Dateien gleichen denen aus 1.2.0; keine offenen Fehler; 2.0.0 als `latest`                                                                  |
 
 Aus der Prüfung der Pakete 1 und 2 kommt hinzu:
@@ -2460,15 +2457,14 @@ einem Format, das keine nachgeladenen Teile kennt. Das steht in der LIESMICH und
 
 - **Ein eigener Lader** (`npm/dsv/lader.cjs`) statt des von napi-rs erzeugten: acht wörtliche
   `require`, damit Next.js die Dateien findet. Fehlt das System, sagt schon der Import mit
-  `unsupported-platform`, welche acht es gibt und dass `dsv-web` überall läuft.
+  `unsupported-platform`, welche acht es gibt und dass `/web` überall läuft.
 - **`pakete.yml`** baut acht Dateien, vergleicht ihren Commit, packt einmal und prüft genau diesen
   Tarball: Windows, macOS und Linux je x64 und ARM64 mit Node.js 22, 24 und 26, dazu Alpine und
   glibc 2.28. Überall ergeben 173 Dateien dieselben Prüfsummen für Lesen, Prüfen, Schreiben und
   Packen. Für macOS mit ARM fragt ein zweiter und dritter Versuch eine andere Fassung an; ohne
   bestandenen Versuch bleibt der Lauf rot.
-- **Electron** ist nicht geprüft.
-- **`THIRD-PARTY-LICENSES`** in beiden Paketen nennt alle eingebauten Bibliotheken samt denen der
-  Standardbibliothek. `npm run licenses` erzeugt die Dateien, die CI vergleicht sie.
+- **`THIRD-PARTY-LICENSES`** nennt alle eingebauten Bibliotheken samt denen der
+  Standardbibliothek. `npm run licenses` erzeugt die Datei, die CI vergleicht sie.
 - **Windows** bindet die C-Laufzeit fest ein. Ohne das verlangte die Datei eine Bibliothek, die auf
   einem frischen Windows fehlt.
 - **Größe mit allen vier Listenarten:** 5,9 MB gepackt, 13,4 MB entpackt; erlaubt sind 8 und 16.

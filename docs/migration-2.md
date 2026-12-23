@@ -12,37 +12,36 @@ npm install @schroeer-haren/dsv@next
 
 ## In Kürze
 
-| 1.x                                                       | 2.0                                                                  |
-| --------------------------------------------------------- | -------------------------------------------------------------------- |
-| `parse…` und `project…` je Listenart                      | `read(datei, { expect })`                                            |
-| `document`, `graph`                                       | ein Modell: `liste`                                                  |
-| `ok`                                                      | `hasErrors` (umgekehrt), dazu `complete`                             |
-| Stufe `fatal`                                             | `DsvError`                                                           |
-| `write…(records)`                                         | `write(liste, { version }).text`                                     |
-| `buildVereinsmeldeliste`                                  | `neueMeldung` und `write`                                            |
-| `buildDsvFileName`                                        | `write(…).name`                                                      |
-| `checkVereinsmeldeliste`                                  | `check(liste, { version })`, für jede Listenart                      |
-| `packDsv8z`, `unpackDsv8z`                                | `write(…).pack()`, `unpack(datei)`; `read` entpackt selbst           |
-| `parseDsv`, `writeDsv`                                    | `DsvDocument.parse(datei)`, `document.text`                          |
-| `write…PreservingDefects`                                 | `DsvDocument` mit `setFields`                                        |
-| `parseDsvOrThrow`                                         | entfällt: `read` und `DsvDocument.parse` werfen bei Unbrauchbarem    |
-| `DsvParseError`, `DsvWriteError`, `DsvZipError`           | `DsvError`, zu erkennen mit `isDsvError(error)`                      |
-| `wettkampfByKey`, `personById` und weitere Verzeichnisse  | `index(liste)`                                                       |
-| `decodeZeit`, `encodeZeit`                                | `Zeit.parse`, `Zeit.format`                                          |
-| `decodeDatum`, `encodeDatum`, `decodeUhrzeit`, …          | entfallen: Datum und Uhrzeit sind Text, `'2027-01-10'` und `'09:00'` |
+| 1.x                                                       | 2.0                                                                             |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `parse…` und `project…` je Listenart                      | `read(datei, { expect })`                                                       |
+| `document`, `graph`                                       | ein Modell: `liste`                                                             |
+| `ok`                                                      | `hasErrors` (umgekehrt), dazu `complete`                                        |
+| Stufe `fatal`                                             | `DsvError`                                                                      |
+| `write…(records)`                                         | `write(liste, { version }).text`                                                |
+| `buildVereinsmeldeliste`                                  | `neueMeldung` und `write`                                                       |
+| `buildDsvFileName`                                        | `write(…).name`                                                                 |
+| `checkVereinsmeldeliste`                                  | `check(liste, { version })`, für jede Listenart                                 |
+| `packDsv8z`, `unpackDsv8z`                                | `write(…).pack()`, `unpack(datei)`; `read` entpackt selbst                      |
+| `parseDsv`, `writeDsv`                                    | `DsvDocument.parse(datei)`, `document.text`                                     |
+| `write…PreservingDefects`                                 | `DsvDocument` mit `setFields`                                                   |
+| `parseDsvOrThrow`                                         | entfällt: `read` und `DsvDocument.parse` werfen bei Unbrauchbarem               |
+| `DsvParseError`, `DsvWriteError`, `DsvZipError`           | `DsvError`, zu erkennen mit `isDsvError(error)`                                 |
+| `wettkampfByKey`, `personById` und weitere Verzeichnisse  | `index(liste)`                                                                  |
+| `decodeZeit`, `encodeZeit`                                | `Zeit.parse`, `Zeit.format`                                                     |
+| `decodeDatum`, `encodeDatum`, `decodeUhrzeit`, …          | entfallen: Datum und Uhrzeit sind Text, `'2027-01-10'` und `'09:00'`            |
 | `maximalJgAk` leer: „wie das Minimum“                     | **`bis` fehlt: „und jünger“**, siehe [Achtung](#achtung-klasse-ohne-obergrenze) |
-| `isZeroZeit`                                              | entfällt: Eine fehlende Zeit ist `undefined`                         |
-| `VeranstaltungV7`, `WettkampfV8` und weitere Elementtypen | entfallen; Felder einer Zeile liest `element.field('…')`             |
+| `isZeroZeit`                                              | entfällt: Eine fehlende Zeit ist `undefined`                                    |
+| `VeranstaltungV7`, `WettkampfV8` und weitere Elementtypen | entfallen; Felder einer Zeile liest `element.field('…')`                        |
 
 ## Voraussetzungen
 
 - **Node.js ab 22.12** statt 18.
 - Das Paket enthält je eine fertige Datei für Windows, macOS und Linux (glibc ab 2.28 und musl),
-  jeweils x64 und ARM64. Auf anderen Systemen wirft schon der Import `unsupported-platform`; dort
-  läuft `@schroeer-haren/dsv-web`.
-- **Im Browser** und in Edge-Umgebungen nimmt man `@schroeer-haren/dsv-web`: dieselbe
-  Schnittstelle, dazu einmal `await init()`.
-- In Electron ist das Paket nicht geprüft.
+  jeweils x64 und ARM64. Auf anderen Systemen wirft in Node.js schon der Import
+  `unsupported-platform`; dort läuft `@schroeer-haren/dsv/web`.
+- **Im Browser** bleibt der Import gleich, dazu kommt einmal `await init()`. Edge-Umgebungen, Tests
+  mit jsdom und Electron beschreibt [Im Browser](browser.md).
 - **Next.js** braucht `serverExternalPackages: ['@schroeer-haren/dsv']`.
 - Der Einstieg `@schroeer-haren/dsv/zip` entfällt.
 
@@ -282,11 +281,11 @@ datei.pack().name; // → '2027-01-10-Haren-SVHaren-Me.DSV8z'
 falschen Klasse. Für einen einzelnen Jahrgang oder eine einzelne Altersklasse stehen in 2.0 beide
 Grenzen da:
 
-| Gemeint                | 1.x                                             | 2.0                                         |
-| ---------------------- | ----------------------------------------------- | ------------------------------------------- |
-| nur Jahrgang 2012      | `{ mindestJgAk: '2012' }`                       | `{ typ: 'jahrgang', von: 2012, bis: 2012 }` |
-| Jahrgang 2012 und jünger | `{ mindestJgAk: '2012', maximalJgAk: '0' }`     | `{ typ: 'jahrgang', von: 2012 }`            |
-| nur Masters 100+       | `{ mindestJgAk: '100+' }`                       | `{ typ: 'altersklasse', von: '100+', bis: '100+' }` |
+| Gemeint                  | 1.x                                         | 2.0                                                 |
+| ------------------------ | ------------------------------------------- | --------------------------------------------------- |
+| nur Jahrgang 2012        | `{ mindestJgAk: '2012' }`                   | `{ typ: 'jahrgang', von: 2012, bis: 2012 }`         |
+| Jahrgang 2012 und jünger | `{ mindestJgAk: '2012', maximalJgAk: '0' }` | `{ typ: 'jahrgang', von: 2012 }`                    |
+| nur Masters 100+         | `{ mindestJgAk: '100+' }`                   | `{ typ: 'altersklasse', von: '100+', bis: '100+' }` |
 
 **Vorher (1.x)**
 
