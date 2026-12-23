@@ -43,11 +43,22 @@
         "default": "./web/index.mjs"
       },
       "browser": {
-        "types": "./index.d.mts",
-        "module": "./web/index.mjs",
-        "import": "./web/index.mjs",
-        "require": "./dist/index.cjs",
-        "default": "./web/index.mjs"
+        "module": {
+          "types": "./web/index.d.mts",
+          "default": "./web/index.mjs"
+        },
+        "import": {
+          "types": "./web/index.d.mts",
+          "default": "./web/index.mjs"
+        },
+        "require": {
+          "types": "./dist/index.d.cts",
+          "default": "./dist/index.cjs"
+        },
+        "default": {
+          "types": "./web/index.d.mts",
+          "default": "./web/index.mjs"
+        }
       },
       "import": {
         "types": "./index.d.mts",
