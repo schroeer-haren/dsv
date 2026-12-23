@@ -8,7 +8,7 @@ ABSCHNITT:1;15.03.2026;09:00;;
 WETTKAMPF:1;V;1;1;100;F;GL;W;SW;;;
 WETTKAMPF:20;E;1;4;200;L;GL;X;SW;;;
 WERTUNG:1;V;1;JG;0;9999;W;Offene Wertung;
-WERTUNG:20;E;2;AK;100;;X;Staffelwertung;
+WERTUNG:20;E;2;AK;100+;;X;Staffelwertung;
 VEREIN:SV Musterstadt;1234;10;GER;
 VEREIN:Auslandsverein;0;0;AUT;
 PNERGEBNIS:1;V;1;1;;Muster, Mia;100010;1;W;2005;;SV Musterstadt;1234;00:01:02,11;;E;GER;;;

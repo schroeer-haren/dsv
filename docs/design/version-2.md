@@ -911,7 +911,8 @@ pub struct Diagnostic {
 | `malformed-comment`, `unexpected-line-ending`                                         | warning  | –         |
 | `element-after-comment`                                                               | info     | –         |
 | `repeated-row`, `reference-before-target`                                             | info³    | –         |
-| `unlisted-code`, `swapped-bounds`                                                     | info     | info      |
+| `unlisted-code`                                                                       | info     | info      |
+| `swapped-bounds`                                                                      | info     | –         |
 | `forbidden-character`, `invalid-input`, `unknown-field`                               | –        | error     |
 | `missing-dsv-id`                                                                      | –        | info      |
 
@@ -2263,8 +2264,12 @@ erscheint so von selbst im Bericht.
   `A`, eine Pflichtzeit von 0, eine Wertung für Frauen in einem Wettkampf für Männer und ein
   Meldeschluss nach dem letzten Abschnitt. Fehlt die Zahl der Teilnehmenden, obwohl eine Wertung auf
   eine Staffel deutet, gibt es einen Hinweis. Keine der 31 echten Ausschreibungen ist betroffen.
-- Vertauschte Jahrgänge gelten und werden so geschrieben, wie sie dastehen. Echte Ausschreibungen
-  tun das hundertfach; gemeldet wird es einmal je Liste (`swapped-bounds`).
+- Vertauschte Jahrgänge gelten und stehen im Modell, wie sie dastehen. Echte Dateien tun das
+  hundertfach; gemeldet wird es beim Lesen einmal je Liste (`swapped-bounds`). `write` nennt den
+  ältesten zuerst, die Bedeutung bleibt gleich.
+- Beide Ergebnislisten prüfen Wettkämpfe und Klassen mit demselben Code wie die Ausschreibung
+  (`check/wettkampf.rs`). Die Vereinsergebnisliste prüft ihren Verein wie die Meldeliste: Im Ausland
+  gibt es weder Kennzahl noch Landesverband.
 - Eine Altersklasse ab 1000 ist ein Jahrgang, und eine gemischte Strecke ohne Zahl der
   Teilnehmenden ist unklar. Beides ist beim Lesen eine Warnung und beim Schreiben ein Fehler.
 - Eine Zeile `BESONDERES` ohne Text ergibt beim Lesen einen Befund und entfällt beim Schreiben.

@@ -21,7 +21,7 @@ use dsv::{
     Wettkampfart, Zeit, Zeitmessung,
 };
 use libfuzzer_sys::fuzz_target;
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 struct Eingabe {
     liste: Liste,
@@ -368,6 +368,19 @@ fn bedeutung(liste: &mut Liste) -> Value {
     json
 }
 
+/// Der Schreiber nennt den ältesten Jahrgang zuerst; gemeint ist dasselbe.
+fn jahrgaenge_ordnen(fields: &mut Map<String, Value>) {
+    let grenze = |name: &str| fields.get(name).and_then(Value::as_u64);
+    if fields.get("typ").and_then(Value::as_str) == Some("jahrgang")
+        && let Some((von, bis)) = grenze("von").zip(grenze("bis"))
+        && von > bis
+        && von != 9999
+    {
+        fields.insert("von".into(), bis.into());
+        fields.insert("bis".into(), von.into());
+    }
+}
+
 fn vereinfachen(json: &mut Value) {
     let leer = |value: &Value| value.is_null() || value.as_str() == Some("");
     match json {
@@ -379,6 +392,7 @@ fn vereinfachen(json: &mut Value) {
             items.retain(|item| !leer(item));
         }
         Value::Object(fields) => {
+            jahrgaenge_ordnen(fields);
             fields.values_mut().for_each(vereinfachen);
             fields.retain(|name, value| {
                 let nichts = NULL_HEISST_NICHTS.contains(&name.as_str())

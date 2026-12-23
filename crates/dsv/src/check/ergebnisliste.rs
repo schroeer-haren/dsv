@@ -5,7 +5,8 @@ use alloc::{
     string::{String, ToString},
 };
 
-use super::check_klasse;
+use super::check_vereinsdaten;
+use super::wettkampf::{Event, Swapped, klasse};
 use crate::diagnostic::{DiagnosticCode, Finding, Place, Report, Severity};
 use crate::model::ergebnisliste::{
     Disqualifiziert, Ergebnisart, Platzierung, Staffelstart, Vereinsbezug, Wettkampf,
@@ -18,7 +19,8 @@ use crate::value::{Kennzahl, Zeit};
 /// an den Zeilen entscheiden lässt, prüft [`super::rows`].
 pub(crate) fn check(liste: &Ergebnisliste, report: &mut Report) {
     let known = Known::new(liste);
-    klassen(liste, report);
+    wettkaempfe(liste, report);
+    eigener_verein(liste, report);
     personen(liste, &known, report);
     staffeln(liste, &known, report);
 }
@@ -63,18 +65,34 @@ fn describe(key: &WettkampfKey) -> String {
     format!("{} {}", key.nummer, key.art.code())
 }
 
-/// Klassen, die in der Datei etwas anderes hießen als im Modell.
-fn klassen(liste: &Ergebnisliste, report: &mut Report) {
+/// Wettkämpfe, ihre Wertungen und die Klassen der Staffeln.
+fn wettkaempfe(liste: &Ergebnisliste, report: &mut Report) {
+    let mut swapped = Swapped::default();
     for (index, wettkampf) in liste.wettkaempfe.iter().enumerate() {
         let place = Place::ROOT.at("wettkaempfe", index);
-        for (index, wertung) in wettkampf.wertungen.iter().enumerate() {
-            check_klasse(&wertung.klasse, place.at("wertungen", index), "WERTUNG", report);
-        }
+        let starter = wettkampf.strecke.starter;
+        let event = Event { geschlecht: &wettkampf.geschlecht, starter, place };
+        event.check(&wettkampf.wertungen, false, &mut swapped, report);
     }
     for (index, staffel) in liste.staffeln.iter().enumerate() {
-        if let Some(klasse) = &staffel.klasse {
-            check_klasse(klasse, Place::ROOT.at("staffeln", index), "STAFFEL", report);
+        if let Some(value) = &staffel.klasse {
+            let place = Place::ROOT.at("staffeln", index);
+            klasse(value, Some(true), place, "STAFFEL", report);
+            swapped.add(value, place, "STAFFEL");
         }
+    }
+    swapped.report(report);
+}
+
+/// Der Verein, dem eine Vereinsergebnisliste gehört. Protokolle nennen auch deutsche Vereine mit
+/// fremder Nation; dort verlangt die Norm nichts.
+fn eigener_verein(liste: &Ergebnisliste, report: &mut Report) {
+    if liste.listenart != Ergebnisart::Vereinsergebnisliste {
+        return;
+    }
+    for (index, verein) in liste.vereine.iter().enumerate() {
+        let place = Place::ROOT.at("vereine", index);
+        check_vereinsdaten(&verein.nation, verein.kennzahl, verein.landesverband, place, report);
     }
 }
 

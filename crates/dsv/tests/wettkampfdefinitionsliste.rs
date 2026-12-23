@@ -3,6 +3,8 @@
 // Clippy erkennt nur Funktionen mit `#[test]` als Test, nicht ihre Helfer.
 #![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
 
+mod gemeinsam;
+
 use std::path::Path;
 
 use dsv::vereinsmeldeliste::Verein;
@@ -12,6 +14,7 @@ use dsv::{
     Listenart, Meldegeldtyp, Reading, Severity, Technik, Version, Wertungsklasse, WettkampfKey,
     Wettkampfart, Wettkampfdefinitionsliste, Zeit,
 };
+use gemeinsam::Geordnet;
 use proptest::prelude::*;
 
 const VOLL: &str = include_str!("../../../test/fixtures/synth/ausschreibung.dsv8");
@@ -55,7 +58,7 @@ fn rundreise_ueber_alle_fixtures() {
             match dsv::write(&gelesen.liste, gelesen.version) {
                 Ok(file) => {
                     let wieder = read(file.text());
-                    assert_eq!(wieder.liste, gelesen.liste, "{name}");
+                    assert_eq!(wieder.liste, gelesen.liste.geordnet(), "{name}");
                     assert!(!wieder.has_errors(), "{name}: {:?}", wieder.diagnostics);
                     geschrieben[index] += 1;
                 }
@@ -175,7 +178,7 @@ fn kein_feld_geht_still_verloren() {
                         let mangel = name == "BESONDERES";
                         assert_eq!(gelesen.has_errors(), mangel, "{changed}");
                         assert!(gelesen.is_complete(), "{changed}");
-                        assert_eq!(read(datei.text()).liste, gelesen.liste, "{changed}");
+                        assert_eq!(read(datei.text()).liste, gelesen.liste.geordnet(), "{changed}");
                     } else {
                         assert!(datei.text().contains(value), "{changed}");
                     }
@@ -271,9 +274,16 @@ fn regeln_des_modells() {
             wertung.klasse = Wertungsklasse::jahrgang(2013, 2012);
         }
     }
-    let hinweise = written(&liste, Version::Dsv8, Severity::Info);
-    let path = "wettkaempfe[0].wertungen[0].klasse.von".to_owned();
-    assert_eq!(hinweise, [(DiagnosticCode::SwappedBounds, path)]);
+    // `write` ordnet sie; beim Lesen ist es ein Hinweis für alle zusammen.
+    assert_eq!(written(&liste, Version::Dsv8, Severity::Info), []);
+    let datei = dsv::write(&liste, Version::Dsv8).unwrap();
+    assert!(!datei.text().contains(";JG;2013;2012;"));
+    let gelesen = read(&datei.text().replace(";JG;2012;2013;", ";JG;2013;2012;"));
+    let hinweise: Vec<_> =
+        gelesen.diagnostics.iter().map(|d| (d.code, d.path.as_deref())).collect();
+    let path = "wettkaempfe[0].wertungen[0].klasse.von";
+    assert_eq!(hinweise, [(DiagnosticCode::SwappedBounds, Some(path))]);
+    assert_eq!(gelesen.liste, liste);
 
     let mut liste = original;
     liste.wettkaempfe[1].strecke.starter = None;
@@ -587,7 +597,7 @@ proptest! {
             prop_assert!(gelesen.is_complete());
             let wieder = read(datei.text());
             prop_assert!(!wieder.has_errors(), "{:?}", wieder.diagnostics);
-            prop_assert_eq!(wieder.liste, gelesen.liste);
+            prop_assert_eq!(wieder.liste, gelesen.liste.geordnet());
         }
     }
 }
@@ -737,6 +747,14 @@ fn unwahrscheinliche_angaben() {
         l.wettkaempfe[0].wertungen[0].geschlecht = Geschlecht::Maennlich;
     });
     assert_eq!(geschlecht, [(ContradictoryValue, format!("{klasse}.geschlecht"))]);
+    let geschlecht = warnings(&|l| {
+        l.wettkaempfe[0].geschlecht = Geschlecht::Weiblich;
+        let mut zeit = Pflichtzeit::new(Wertungsklasse::Offen, Zeit::from_hundredths(1).unwrap());
+        zeit.geschlecht = Some(Geschlecht::Maennlich);
+        l.wettkaempfe[0].pflichtzeiten = vec![zeit];
+    });
+    let path = "wettkaempfe[0].pflichtzeiten[0].geschlecht".to_owned();
+    assert_eq!(geschlecht, [(ContradictoryValue, path)]);
 
     let spaet = warnings(&|l| {
         l.meldeschluss.as_mut().unwrap().datum = Datum::new(2030, 1, 1);

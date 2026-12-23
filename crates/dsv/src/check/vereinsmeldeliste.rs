@@ -11,11 +11,11 @@ use alloc::{
     vec::Vec,
 };
 
-use super::check_klasse;
+use super::wettkampf::{self, rank};
+use super::{check_klasse, check_vereinsdaten};
 use crate::diagnostic::{DiagnosticCode, Finding, Place, Report, Severity};
 use crate::model::Vereinsmeldeliste;
 use crate::model::vereinsmeldeliste::{Staffel, Verein, Wettkampf};
-use crate::schema::Format;
 use crate::schema::codes::Geschlecht;
 use crate::value::{Altersklasse, Wertungsklasse};
 
@@ -25,7 +25,9 @@ const EARLIEST_YEAR: u16 = 1900;
 pub(crate) fn check(liste: &Vereinsmeldeliste, report: &mut Report) {
     let events = Events::new(&liste.wettkaempfe);
     wettkaempfe(&liste.wettkaempfe, report);
-    check_verein(&liste.verein, report);
+    let Verein { nation, kennzahl, landesverband, .. } = &liste.verein;
+    let place = Place::ROOT.field("verein");
+    check_vereinsdaten(nation, *kennzahl, *landesverband, place, report);
     jahrgaenge(liste, report);
     einzelstarts(liste, &events, report);
     for (index, staffel) in liste.staffeln.iter().enumerate() {
@@ -152,53 +154,10 @@ impl Startart {
 
 fn wettkaempfe(wettkaempfe: &[Wettkampf], report: &mut Report) {
     for (index, wettkampf) in wettkaempfe.iter().enumerate() {
-        // Ohne Angabe hieße es Einzelwettkampf. Bei gemischten ist das fast nie gemeint; wo es
-        // stimmt, sagen echte Dateien ausdrücklich 1.
-        if wettkampf.geschlecht == Geschlecht::Gemischt && wettkampf.strecke.starter.is_none() {
-            let severity = if report.is_reading() { Severity::Warning } else { Severity::Error };
-            report.push(
-                Finding::new(DiagnosticCode::ConditionalFieldRequired)
-                    .severity(severity)
-                    .place(Place::ROOT.at("wettkaempfe", index))
-                    .element("WETTKAMPF")
-                    .field("anzahlStarter"),
-            );
-        }
-    }
-}
-
-/// Vereine im Ausland haben weder Kennzahl noch Landesverband. Ein deutscher Verein mit
-/// Kennzahl gehört dem DSV an und damit einem Landesverband.
-///
-/// Deutsche Vereine ohne beides gibt es: Echte Dateien führen Gliederungen der DLRG so.
-fn check_verein(verein: &Verein, report: &mut Report) {
-    // Ein Kürzel in falscher Form ist schon gemeldet.
-    if !Format::Nation.matches(&verein.nation) {
-        return;
-    }
-    let mut wrong = |field, value: String, expected: &str| {
-        report.push(
-            Finding::new(DiagnosticCode::ImplausibleValue)
-                .place(Place::ROOT.field("verein"))
-                .element("VEREIN")
-                .field(field)
-                .value(value)
-                .expected(format!("{}: {expected}", verein.nation)),
-        );
-    };
-    let kennzahl = verein.kennzahl.filter(|kennzahl| kennzahl.is_some());
-    let landesverband = verein.landesverband;
-    if verein.nation == "GER" {
-        if kennzahl.is_some() && landesverband == Some(0) {
-            wrong("landesschwimmverband", "0".to_owned(), "1..18, 99");
-        }
-        return;
-    }
-    if let Some(kennzahl) = kennzahl {
-        wrong("vereinskennzahl", kennzahl.to_string(), "0");
-    }
-    if let Some(landesverband) = landesverband.filter(|&landesverband| landesverband != 0) {
-        wrong("landesschwimmverband", landesverband.to_string(), "0");
+        let place = Place::ROOT.at("wettkaempfe", index);
+        let starter = wettkampf.strecke.starter;
+        let event = wettkampf::Event { geschlecht: &wettkampf.geschlecht, starter, place };
+        event.check_starter(&[], false, report);
     }
 }
 
@@ -376,16 +335,4 @@ fn check_staffelklasse(staffel: &Staffel, place: Place, report: &mut Report) {
         }
         _ => {}
     }
-}
-
-/// Die Reihenfolge der Altersklassen von A bis E. Wo J steht, sagt die Norm nicht.
-const fn rank(klasse: Altersklasse) -> Option<u8> {
-    Some(match klasse {
-        Altersklasse::A => 0,
-        Altersklasse::B => 1,
-        Altersklasse::C => 2,
-        Altersklasse::D => 3,
-        Altersklasse::E => 4,
-        _ => return None,
-    })
 }

@@ -77,12 +77,20 @@ fn file_name(data: &Value) -> Result<Value, String> {
         sequence_number: data["laufendeNummer"].as_u64().and_then(|n| n.try_into().ok()),
     });
     let rejected = |why: &str| json!({ "abgelehnt": [{ "stufe": "fehler", "code": why }] });
-    let Some(name) = name else { return Ok(rejected("invalid-value")) };
-    Ok(match data["gepackt"].as_bool() {
-        Some(true) if version == Version::Dsv8 => json!({ "name": format!("{name}z") }),
-        Some(true) => rejected("not-packable"),
-        _ => json!({ "name": name }),
-    })
+    let Some((mut name, replaced)) = name else { return Ok(rejected("invalid-value")) };
+    if data["gepackt"].as_bool() == Some(true) {
+        if version != Version::Dsv8 {
+            return Ok(rejected("not-packable"));
+        }
+        name.push('z');
+    }
+    let findings: Vec<_> = replaced
+        .into_iter()
+        .map(|element| {
+            json!({ "stufe": "warnung", "code": "replaced-in-file-name", "element": element })
+        })
+        .collect();
+    Ok(json!({ "name": name, "befunde": findings }))
 }
 
 fn pack(name: &str, text: &str) -> Value {
@@ -258,6 +266,12 @@ mod tests {
         assert_eq!(ask("dateiname", &data)["name"], "2027-01-10-Haren2-SVHaren-Me.DSV8z");
         data["version"] = 7.into();
         assert!(ask("dateiname", &data)["abgelehnt"].is_array());
+        data["gepackt"] = false.into();
+        assert_eq!(ask("dateiname", &data)["befunde"], json!([]));
+        data["ort"] = "東京".into();
+        let answer = ask("dateiname", &data);
+        assert_eq!(answer["name"], "2027-01-10-Ort2-SVHaren-Me.DSV7");
+        assert_eq!(answer["befunde"][0]["code"], "replaced-in-file-name");
 
         let packed = ask("packen", &json!({ "name": "a.DSV8", "text": DATEI }));
         let unpacked = ask("entpacken", &packed);

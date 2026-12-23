@@ -238,11 +238,11 @@ schreibe('ergebnis-staffel.dsv7', [
   line('WETTKAMPF', '10', 'Z', '1', '4', '100', 'F', 'GL', 'X', 'SW', '10', 'V'),
   line('WETTKAMPF', '10', 'A', '1', '4', '100', 'F', 'GL', 'X', 'SW', '', ''),
   line('WETTKAMPF', '10', 'N', '1', '4', '100', 'F', 'GL', 'X', 'SW', '', ''),
-  line('WERTUNG', '10', 'V', '1', 'AK', '100', '', 'X', 'Staffel offen'),
-  line('WERTUNG', '10', 'F', '2', 'AK', '100', '', 'X', 'Staffel Finale'),
-  line('WERTUNG', '10', 'Z', '3', 'AK', '100', '', 'X', 'Staffel Zwischenlauf'),
-  line('WERTUNG', '10', 'A', '4', 'AK', '100', '', 'X', 'Staffel Ausschwimmen'),
-  line('WERTUNG', '10', 'N', '5', 'AK', '100', '', 'X', 'Staffel Nachschwimmen'),
+  line('WERTUNG', '10', 'V', '1', 'AK', '100+', '', 'X', 'Staffel offen'),
+  line('WERTUNG', '10', 'F', '2', 'AK', '100+', '', 'X', 'Staffel Finale'),
+  line('WERTUNG', '10', 'Z', '3', 'AK', '100+', '', 'X', 'Staffel Zwischenlauf'),
+  line('WERTUNG', '10', 'A', '4', 'AK', '100+', '', 'X', 'Staffel Ausschwimmen'),
+  line('WERTUNG', '10', 'N', '5', 'AK', '100+', '', 'X', 'Staffel Nachschwimmen'),
   ...vereine,
   // Staffel im Vorlauf, mit allen vier Schwimmerinnen und Schwimmern.
   line(
@@ -418,7 +418,7 @@ schreibe('ergebnis-nichtwertung.dsv7', [
   line('WETTKAMPF', '1', 'V', '1', '1', '100', 'F', 'GL', 'W', 'SW', '', ''),
   line('WETTKAMPF', '20', 'E', '1', '4', '200', 'L', 'GL', 'X', 'SW', '', ''),
   line('WERTUNG', '1', 'V', '1', 'JG', '0', '9999', 'W', 'Offene Wertung'),
-  line('WERTUNG', '20', 'E', '2', 'AK', '100', '', 'X', 'Staffelwertung'),
+  line('WERTUNG', '20', 'E', '2', 'AK', '100+', '', 'X', 'Staffelwertung'),
   ...vereine,
   // Ein gewertetes Ergebnis als Gegenprobe, danach je ein Grund.
   line(
@@ -1065,7 +1065,7 @@ schreibe('vereinsergebnis.dsv8', [
   line('WERTUNG', '1', 'V', '1', 'JG', '0', '9999', '', 'Offene Wertung'),
   line('WERTUNG', '2', 'Z', '2', 'JG', '2008', '', 'W', 'Jahrgang 2008'),
   line('WERTUNG', '3', 'F', '3', 'AK', '100', '120', 'M', 'Masters 100 bis 120'),
-  line('WERTUNG', '4', 'E', '4', 'AK', '100', '', 'D', 'Masters 100'),
+  line('WERTUNG', '4', 'E', '4', 'AK', '100+', '', 'D', 'Masters 100'),
   // Zweite Wertung desselben Wettkampfes: Erst dadurch kann ein Start zwei
   // Platzierungen tragen, ohne dass dieselbe Wertung zweimal vergeben wird.
   line('WERTUNG', '4', 'E', '8', 'JG', '2008', '2010', 'X', 'Jahrgangswertung'),
@@ -1099,7 +1099,7 @@ schreibe('vereinsergebnis.dsv8', [
   // 9003 schwimmt denselben Wettkampf wie 9001 und wird disqualifiziert; sie
   // trägt damit den Disqualifikationsfall, der nicht an 9001 hängen darf.
   line('STAFFEL', '1', '9001', 'JG', '2008', '2010'),
-  line('STAFFEL', '2', '9002', 'AK', '100', ''),
+  line('STAFFEL', '2', '9002', 'AK', '100+', ''),
   line('STAFFEL', '3', '9003', 'JG', '2008', '2010'),
   line(
     'STAFFELPERSON',
