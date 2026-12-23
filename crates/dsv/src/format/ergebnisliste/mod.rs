@@ -8,7 +8,7 @@ pub(crate) use write::write;
 
 use alloc::vec::Vec;
 
-use super::common::MitWertungen;
+use super::common::{self, MitWertungen};
 use crate::model::ergebnisliste::Wettkampf;
 use crate::model::{Wertung, WettkampfKey};
 use crate::schema::codes::Geschlecht;
@@ -42,43 +42,12 @@ macro_rules! result_rows {
 /// Zeile gehört; `None`, wenn das Feld nur ein Verweis auf diese Stelle ist.
 pub(crate) fn model_field(element: &str, field: &str) -> Option<&'static str> {
     Some(match (element, field) {
-        ("ERZEUGER", "software") => "software",
-        ("ERZEUGER", "version") => "version",
-        ("ERZEUGER", "kontakt") => "kontakt",
-        ("VERANSTALTUNG", "veranstaltungsbezeichnung") => "bezeichnung",
-        ("VERANSTALTUNG", "veranstaltungsort") => "ort",
-        ("VERANSTALTUNG", "bahnlaenge") => "bahnlaenge",
-        ("VERANSTALTUNG", "zeitmessung") => "zeitmessung",
-        ("VERANSTALTER", _) => "veranstalter",
-        ("AUSRICHTER", "nameDesAusrichters") => "name",
-        ("AUSRICHTER", "name") => "kontakt.name",
-        ("AUSRICHTER", "strasse") => "kontakt.strasse",
-        ("AUSRICHTER", "plz") => "kontakt.plz",
-        ("AUSRICHTER", "ort") => "kontakt.ort",
-        ("AUSRICHTER", "land") => "kontakt.land",
-        ("AUSRICHTER", "telefon") => "kontakt.telefon",
-        ("AUSRICHTER", "fax") => "kontakt.fax",
-        ("AUSRICHTER", "email") => "kontakt.email",
-        ("WETTKAMPF", "wettkampfnr") | ("ABSCHNITT", "abschnittsnr") => "nummer",
-        ("ABSCHNITT", "abschnittsdatum") => "datum",
-        ("ABSCHNITT", "anfangszeit") => "anfangszeit",
-        ("ABSCHNITT", "relativeAngabe") => "relativ",
-        ("KAMPFGERICHT" | "WETTKAMPF", "abschnittsnr") => "abschnitt",
+        ("KAMPFGERICHT", "abschnittsnr") => "abschnitt",
         ("KAMPFGERICHT", "nameKampfrichter") => "name",
         ("KAMPFGERICHT", "vereinDesKampfrichters") => "verein",
-        ("WETTKAMPF", "wettkampfart") => "art",
-        ("WETTKAMPF", "anzahlStarter") => "strecke.starter",
-        ("WETTKAMPF", "einzelstrecke") => "strecke.meter",
-        ("WETTKAMPF", "technik") => "technik",
-        ("WETTKAMPF", "ausuebung") => "ausuebung",
-        ("WETTKAMPF", "zuordnungBestenliste") => "bestenliste",
-        ("WETTKAMPF", "qualifikationswettkampfnr") => "qualifikation.nummer",
-        ("WETTKAMPF", "qualifikationswettkampfart") => "qualifikation.art",
-        ("WERTUNG", "wertungsId") => "id",
-        ("WERTUNG", "wertungsname") => "name",
-        ("WERTUNG" | "STAFFEL", "wertungsklasseTyp") => "klasse.typ",
-        ("WERTUNG" | "STAFFEL", "mindestJgAk") => "klasse.von",
-        ("WERTUNG" | "STAFFEL", "maximalJgAk") => "klasse.bis",
+        ("STAFFEL", "wertungsklasseTyp") => "klasse.typ",
+        ("STAFFEL", "mindestJgAk") => "klasse.von",
+        ("STAFFEL", "maximalJgAk") => "klasse.bis",
         ("VEREIN", "vereinsbezeichnung") => "name",
         ("VEREIN", "vereinskennzahl") => "kennzahl",
         ("VEREIN", "landesschwimmverband") => "landesverband",
@@ -114,13 +83,13 @@ pub(crate) fn model_field(element: &str, field: &str) -> Option<&'static str> {
         ("PERSON" | "STAFFELPERSON", "nationalitaet1" | "nationalitaet2" | "nationalitaet3") => {
             "nationen"
         }
-        ("WETTKAMPF" | "WERTUNG" | "PERSON" | "STAFFELPERSON", "geschlecht") => "geschlecht",
+        ("PERSON" | "STAFFELPERSON", "geschlecht") => "geschlecht",
         ("STAFFELPERSON" | "STZWISCHENZEIT" | "STABLOESE", "startnummer")
         | ("KAMPFGERICHT", "position") => "position",
         ("PNZWISCHENZEIT" | "STZWISCHENZEIT", "distanz") => "meter",
         ("PNZWISCHENZEIT" | "STZWISCHENZEIT", "zwischenzeit")
         | ("PNREAKTION" | "STABLOESE", "reaktionszeit") => "zeit",
         ("PNREAKTION" | "STABLOESE", "art") => "vorSignal",
-        _ => return None,
+        _ => return common::model_field(element, field),
     })
 }

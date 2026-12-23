@@ -6,6 +6,7 @@ export interface Bridge {
   read(data: Uint8Array, options: string): string;
   check(liste: string, options: string): string;
   write(liste: string, options: string): string;
+  convert(liste: string, options: string): string;
   pack(name: string, text: string): string;
   unpack(data: Uint8Array, options: string): string;
   document(data: Uint8Array, options: string): string;

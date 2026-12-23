@@ -1,4 +1,9 @@
-import type { Ergebnisliste, Vereinsmeldeliste } from '../generated/types.js';
+import type {
+  Change,
+  Ergebnisliste,
+  Vereinsmeldeliste,
+  Wettkampfdefinitionsliste,
+} from '../generated/types.js';
 import { call, toBytes } from './bridge.js';
 import { DsvError } from './errors.js';
 import type { Diagnostic } from './errors.js';
@@ -12,18 +17,25 @@ export type Language = 'de' | 'en';
 
 /** Die Modelle nach ihrem Namen. */
 export interface Modelle {
+  /** Die Ausschreibung. */
+  Wettkampfdefinitionsliste: Wettkampfdefinitionsliste;
+  /** Die Meldung eines Vereins. */
   Vereinsmeldeliste: Vereinsmeldeliste;
+  /** Das Protokoll des Wettkampfs oder die Ergebnisse eines Vereins. */
   Ergebnisliste: Ergebnisliste;
 }
 /** Eine Liste beliebiger Art, unterscheidbar über `listenart`. */
 export type Liste = Modelle[keyof Modelle];
 
-/** Einstellungen für gepackte Dateien. */
+/** Einstellungen zum Entpacken und für `DsvDocument.parse`. */
 export interface UnpackOptions {
   /** Sprache von `message`; Vorgabe `en`. */
   language?: Language;
-  /** Wie viele Bytes der Inhalt einer gepackten Datei höchstens haben darf; Vorgabe 16 MiB. */
-  maxUnpackedBytes?: number;
+  /**
+   * Wie viele Bytes eine Datei höchstens haben darf, bei einer gepackten ihr Inhalt; Vorgabe
+   * 16 MiB. Das Modell braucht ein Vielfaches davon an Speicher.
+   */
+  maxBytes?: number;
 }
 
 /** Einstellungen zum Lesen. */
@@ -31,7 +43,7 @@ export type ReadOptions = UnpackOptions;
 
 /** Eine gelesene Datei: das Modell und was beim Lesen auffiel. */
 export interface Reading<L extends Liste = Liste> {
-  /** Name der Datei, die in einer gepackten steckt; fehlt bei einer ungepackten. */
+  /** Name der Datei, die in einer gepackten steckt; fehlt bei einer ungepackten. Siehe `unpack`. */
   name?: string;
   /** Version der Datei. */
   version: Version;
@@ -123,7 +135,11 @@ export function read(
 
 /** Eine Datei, wie `unpack` sie liefert. */
 export interface UnpackedFile {
-  /** Der Name der Datei im Archiv, ohne Pfad; fehlt, wenn sie nicht gepackt war. */
+  /**
+   * Der Name der Datei im Archiv, ohne Pfad; fehlt, wenn sie nicht gepackt war.
+   *
+   * Er kommt von außen. Nie ungeprüft als HTML ausgeben oder als Dateiname verwenden.
+   */
   name?: string;
   /** Der Inhalt. */
   text: string;
@@ -136,8 +152,9 @@ export interface UnpackedFile {
  * nachzusehen, was er bekommen hat. `read` und `DsvDocument.parse` entpacken selbst.
  *
  * Wirft einen `DsvError`: `archive-damaged`, `archive-encrypted` (Kennwort),
- * `archive-file-count` (nicht genau eine Datei), `archive-file-name` (in einem Ordner),
- * `archive-unsupported` (aufgeteilt oder ungewöhnlich gepackt) oder `too-large`.
+ * `archive-file-count` (nicht genau eine Datei), `archive-file-name` (in einem Ordner oder mit
+ * unzulässigem Namen), `archive-nested` (noch einmal gepackt), `archive-unsupported` (aufgeteilt
+ * oder ungewöhnlich gepackt) oder `too-large`, auch bei einer ungepackten Datei.
  */
 export function unpack(
   data: Uint8Array | ArrayBuffer | string,
@@ -150,8 +167,9 @@ export function unpack(
  * Prüft ein Modell, ohne es zu schreiben: dieselben Befunde wie bei `write`.
  *
  * Hat eine Angabe die falsche Form, folgt ein `DsvError` mit dem Code `invalid-input`. Seine
- * `diagnostics` nennen alle solchen Stellen, höchstens 50, und dazu, was an den übrigen Angaben
- * falsch ist.
+ * `diagnostics` nennen alle solchen Stellen, höchstens 50, und dazu Fehler an einzelnen anderen
+ * Angaben. Verweise, doppelte Einträge und Regeln über mehrere Angaben prüft erst der nächste
+ * Aufruf; darauf weist der Hinweis `checks-skipped` hin.
  */
 export function check(liste: Input<Liste>, options: CheckOptions): Diagnostic[] {
   return submit(liste, options, (bridge, json, settings) => bridge.check(json, settings));
@@ -167,6 +185,32 @@ export function write(liste: Input<Liste>, options: WriteOptions): DsvFile {
   return new WrittenFile(
     submit(liste, options, (bridge, json, settings) => bridge.write(json, settings)),
   );
+}
+
+/** Ein umgewandeltes Modell und was sich dabei geändert hat. */
+export interface Conversion<L extends Liste = Liste> {
+  /** Das Modell für die andere Version. */
+  liste: L;
+  /** Alles, was sich geändert hat oder noch offen ist. */
+  changes: Change[];
+}
+
+/** Das Modell zu einer Listenart. */
+type ModellZu<Listenart> = {
+  [M in keyof Modelle]: Listenart extends Modelle[M]['listenart'] ? Modelle[M] : never;
+}[keyof Modelle];
+
+/**
+ * Bereitet ein Modell für eine andere Version vor und nennt jede Änderung.
+ *
+ * Geraten wird nichts: Was die Zielversion verlangt oder nicht ausdrücken kann, bleibt offen und
+ * steht als `input-needed` unter `changes`. `write` lehnt das Modell ab, bis es behoben ist.
+ */
+export function convert<L extends Input<Liste>>(
+  liste: L,
+  options: { version: Version; language?: Language },
+): Conversion<ModellZu<L['listenart']>> {
+  return submit(liste, options, (bridge, json, settings) => bridge.convert(json, settings));
 }
 
 /** Eine Zeile einer Datei. */

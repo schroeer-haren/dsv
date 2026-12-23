@@ -113,7 +113,7 @@ mod tests {
     #[test]
     fn jedes_feld_hat_eine_bezeichnung() {
         for listenart in Listenart::ALL {
-            for occurrence in list_def(listenart).map_or(&[][..], |list| list.elements) {
+            for occurrence in list_def(listenart).elements {
                 for def in occurrence.def.fields {
                     assert_ne!(field(def.name), def.name, "{}", occurrence.def.name);
                 }

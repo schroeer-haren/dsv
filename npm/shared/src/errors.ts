@@ -1,56 +1,32 @@
-import type { DiagnosticCode as RustDiagnosticCode } from '../generated/types.js';
+import type {
+  Diagnostic as RustDiagnostic,
+  DiagnosticCode as RustDiagnosticCode,
+  DsvErrorCode as RustErrorCode,
+} from '../generated/types.js';
 
-/** Stabile Kennung eines Befunds. */
-export type DiagnosticCode = RustDiagnosticCode | 'invalid-input';
+// `Diagnostic` und die Kennungen entstehen aus Rust. Hier steht nur, was es dort nicht gibt.
+
+/**
+ * Stabile Kennung eines Befunds. `invalid-input`: Die Eingabe hat nicht die Form des Modells.
+ * `checks-skipped`: Ein Teil der Prüfungen steht deshalb noch aus.
+ */
+export type DiagnosticCode = RustDiagnosticCode | 'invalid-input' | 'checks-skipped';
 
 /** Ein Befund beim Lesen, Prüfen oder Schreiben. */
-export interface Diagnostic {
+export interface Diagnostic extends Omit<RustDiagnostic, 'code'> {
   /** Stabile Kennung, etwa `missing-required-field`. */
   code: DiagnosticCode;
-  /** Schwere. Ein `error` verhindert beim Schreiben die Datei. */
-  severity: 'error' | 'warning' | 'info';
-  /** Ob die Angabe im Modell fehlt und deshalb unter `losses` steht. */
-  dataLost: boolean;
-  /** Der Befund als Satz. Der Wortlaut darf sich jederzeit ändern. */
+  /** Der Befund als Satz. Der Wortlaut darf sich jederzeit ändern. Kann Namen enthalten. */
   message: string;
-  /** Zeile der gelesenen Datei, ab 1. */
-  line?: number;
-  /** Stelle im Modell, etwa `personen[3].starts[0].endzeit`. */
-  path?: string;
-  /** Element der Norm, etwa `PNERGEBNIS`. */
-  element?: string;
-  /** Feld des Elements, etwa `endzeit`. */
-  field?: string;
-  /** Der beanstandete Wert. */
-  value?: string;
-  /** Was erwartet war. */
-  expected?: string;
 }
 
 /** Stabile Kennung eines Fehlers. */
 export type DsvErrorCode =
-  | 'empty'
-  | 'not-dsv'
-  | 'invalid-encoding'
-  | 'unsupported-version'
-  | 'unknown-listenart'
-  | 'not-yet-supported'
-  | 'wrong-listenart'
-  | 'too-large'
-  | 'archive-damaged'
-  | 'archive-encrypted'
-  | 'archive-unsupported'
-  | 'archive-file-count'
-  | 'archive-file-name'
-  | 'not-packable'
-  | 'invalid-list'
+  | RustErrorCode
   | 'invalid-input'
-  | 'no-element'
-  | 'unknown-field'
-  | 'forbidden-character'
-  | 'not-representable'
   | 'not-initialized'
   | 'wasm-blocked'
+  | 'unsupported-platform'
   | 'load-failed'
   | 'internal';
 
@@ -64,8 +40,15 @@ interface ErrorDetails extends ErrorOptions {
   expected?: string | undefined;
 }
 
-/** Der einzige Fehler, den die Bibliothek wirft. */
+/**
+ * Der einzige Fehler, den die Bibliothek wirft.
+ *
+ * `message`, `value` und `diagnostics` können Text aus der Datei enthalten, auch Namen und
+ * DSV-IDs. Unbedenklich für Protokolle sind nur `code`, `line` und je Befund `code`, `path` und
+ * `line`.
+ */
 export class DsvError extends Error {
+  /** Immer `DsvError`. */
   override readonly name = 'DsvError';
   /** Stabile Kennung. */
   readonly code: DsvErrorCode;
@@ -73,7 +56,7 @@ export class DsvError extends Error {
   readonly diagnostics: Diagnostic[];
   /** Zeile der Datei, ab 1, etwa bei `invalid-encoding`. */
   readonly line: number | undefined;
-  /** Was in der Datei steht, etwa die Version bei `unsupported-version`. */
+  /** Was in der Datei steht, etwa die Version bei `unsupported-version`; höchstens 200 Zeichen. */
   readonly value: string | undefined;
   /** Was erwartet war. */
   readonly expected: string | undefined;
@@ -99,4 +82,11 @@ export class DsvError extends Error {
 /** Ob ein gefangener Wert ein Fehler dieser Bibliothek ist. */
 export function isDsvError(error: unknown): error is DsvError {
   return typeof error === 'object' && error !== null && MARK in error;
+}
+
+/** Fremder Text in einem Satz: höchstens 40 Zeichen. Zerlegte Zeichenpaare bleiben ganz. */
+export function shorten(text: string): string {
+  if (text.length <= 40) return text;
+  const characters = Array.from(text.slice(0, 82));
+  return characters.length <= 40 ? characters.join('') : `${characters.slice(0, 39).join('')}…`;
 }

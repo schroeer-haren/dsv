@@ -10,10 +10,10 @@ use dsv::vereinsmeldeliste::{
     Trainer, Verein, Wettkampf,
 };
 use dsv::{
-    Altersklasse, Ausuebung, Bahnlaenge, DiagnosticCode, Erzeuger, Geschlecht, Kampfrichtergruppe,
-    Kampfrichterposition, Kennzahl, Kontakt, Language, Reading, Severity, Startklasse,
-    StartklasseBrust, StartklasseLagen, Strecke, Technik, Veranstaltung, Vereinsmeldeliste,
-    Version, Wertungsklasse, Wettkampfart, Zeitmessung,
+    Altersklasse, Ausuebung, Bahnlaenge, ChangeKind, DiagnosticCode, Erzeuger, Geschlecht,
+    Kampfrichtergruppe, Kampfrichterposition, Kennzahl, Kontakt, Language, Reading, Severity,
+    Startklasse, StartklasseBrust, StartklasseLagen, Strecke, Technik, Veranstaltung,
+    Vereinsmeldeliste, Version, Wertungsklasse, Wettkampfart, Zeitmessung,
 };
 
 const MELDUNG: &str = include_str!("../../../test/fixtures/synth/vereinsmeldung.dsv8");
@@ -637,7 +637,24 @@ fn kommentar(ende: &str) -> Option<String> {
     let zeile = MELDUNG.lines().find(|zeile| zeile.starts_with("WETTKAMPF:")).unwrap();
     let text = MELDUNG.replacen(zeile, &format!("{zeile}{ende}"), 1);
     let gelesen = dsv::read_as::<Vereinsmeldeliste>(&text).unwrap();
-    assert!(gelesen.is_complete());
+    assert!(gelesen.is_complete() && !gelesen.has_errors());
+    let mut warnungen =
+        gelesen.diagnostics.iter().filter(|d| d.code == DiagnosticCode::ForbiddenCharacter);
+    let ersetzt = warnungen.next();
+    assert_eq!(
+        ersetzt.is_some(),
+        ende.contains([';', '\t'])
+            || ende.matches("*)").count() > 1
+            || ende.matches("(*").count() > 1,
+        "{ende:?}"
+    );
+    if let Some(warnung) = ersetzt {
+        assert_eq!(warnung.path.as_deref(), Some("wettkaempfe[0].kommentar"));
+        assert!(warnung.message(Language::De).contains("ersetzt"));
+    }
+    // Gelesenes lässt sich immer schreiben, und der Kommentar bleibt.
+    let datei = dsv::write(&gelesen.liste, Version::Dsv8).unwrap();
+    assert_eq!(read(datei.text()).liste, gelesen.liste);
     gelesen.liste.wettkaempfe.into_iter().next()?.kommentar
 }
 
@@ -650,11 +667,37 @@ fn kommentar_am_wettkampf() {
         (" (**)", None),
         (" (* a *) (* b *)", Some("a b")),
         (" (* a (* b *)", Some("a b")),
-        (" (* a; b *)", Some("a; b")),
+        (" (* a; b *)", Some("a, b")),
+        (" (* a\tb;*)", Some("a b,")),
+        (" (*(*)*)", Some(")")),
+        (" (*;*)", Some(",")),
         // Eine eigene Zeile gehört zu keinem Wettkampf.
         ("\r\n(* Mittagspause *)", None),
     ];
     for (ende, erwartet) in cases {
         assert_eq!(kommentar(ende).as_deref(), erwartet, "{ende:?}");
     }
+}
+
+#[test]
+fn nach_dsv7_und_zurueck() {
+    let alt = read(MELDUNG).liste;
+    let neu = dsv::convert(alt.clone(), Version::Dsv7);
+    let dropped: Vec<_> = neu
+        .changes
+        .iter()
+        .filter(|c| c.kind == ChangeKind::Dropped)
+        .map(|c| (c.path.as_str(), c.before.as_deref().unwrap()))
+        .collect();
+    assert_eq!(dropped[0], ("verein.lastschrift", "true"));
+    assert!(dropped.contains(&("kampfrichter[0].geschlecht", "weiblich")), "{dropped:?}");
+    assert!(dropped.iter().any(|(path, _)| path.starts_with("trainer[0]")), "{dropped:?}");
+    assert_eq!(neu.liste.verein.lastschrift, None);
+    assert!(neu.liste.kampfrichter.iter().all(|k| k.geschlecht.is_none()));
+    assert!(neu.liste.trainer.iter().all(|t| t.geschlecht.is_none()));
+
+    // DSV8 verlangt nichts davon.
+    let wieder = dsv::convert(neu.liste.clone(), Version::Dsv8);
+    assert_eq!((wieder.liste, wieder.changes), (neu.liste, vec![]));
+    assert_eq!(dsv::convert(alt.clone(), Version::Dsv8).liste, alt);
 }

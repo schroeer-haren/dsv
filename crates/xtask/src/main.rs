@@ -13,8 +13,9 @@ use std::fmt::Write as _;
 use std::path::Path;
 
 use dsv::ergebnisliste as erg;
-use dsv::tooling::{CodeRow, Codes, LISTENARTEN, code_types};
+use dsv::tooling::{CodeRow, Codes, LISTENARTEN, code_types, error_codes};
 use dsv::vereinsmeldeliste as meld;
+use dsv::wettkampfdefinitionsliste as def;
 use ts_rs::{Config, TS};
 
 const HEADER: &str = "\
@@ -69,7 +70,26 @@ fn types() -> String {
     declare::<dsv::WettkampfKey>(&mut out);
 
     declare::<dsv::DiagnosticCode>(&mut out);
+    declare::<dsv::Severity>(&mut out);
+    declare::<dsv::Diagnostic>(&mut out);
+    let codes: Vec<_> = error_codes().iter().map(|code| format!("'{code}'")).collect();
+    let _ = writeln!(out, "/** Stabile Kennung eines Fehlers. */");
+    let _ = writeln!(out, "export type DsvErrorCode = {};\n", codes.join(" | "));
     declare::<dsv::Loss>(&mut out);
+    declare::<dsv::ChangeKind>(&mut out);
+    declare::<dsv::Change>(&mut out);
+
+    declare::<dsv::Wettkampfdefinitionsliste>(&mut out);
+    out.push_str("export namespace Wettkampfdefinitionsliste {\n");
+    declare::<def::Schwimmhalle>(&mut out);
+    declare::<def::Meldeschluss>(&mut out);
+    declare::<def::Bankverbindung>(&mut out);
+    declare::<def::Nachweis>(&mut out);
+    declare::<def::Abschnitt>(&mut out);
+    declare::<def::Wettkampf>(&mut out);
+    declare::<def::Pflichtzeit>(&mut out);
+    declare::<def::Meldegeld>(&mut out);
+    out.push_str("}\n");
 
     declare::<erg::Ergebnisart>(&mut out);
     declare::<dsv::Ergebnisliste>(&mut out);

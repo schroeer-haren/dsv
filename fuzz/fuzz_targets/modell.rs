@@ -5,6 +5,7 @@
 //! Leser nie liefert und der Schreiber still umdeutet.
 #![no_main]
 
+mod ausschreibung;
 mod meldung;
 
 use arbitrary::{Arbitrary, Result, Unstructured};
@@ -30,12 +31,11 @@ struct Eingabe {
 impl<'a> Arbitrary<'a> for Eingabe {
     fn arbitrary(u: &mut Unstructured<'a>) -> Result<Self> {
         let version = if u.ratio(1, 3)? { Version::Dsv7 } else { Version::Dsv8 };
-        let ist_meldung = u.arbitrary()?;
         let mut bauer = Bauer { u, version };
-        let liste = if ist_meldung {
-            Liste::Vereinsmeldeliste(bauer.meldung()?)
-        } else {
-            Liste::Ergebnisliste(bauer.liste()?)
+        let liste = match bauer.u.int_in_range(0..=2)? {
+            0 => Liste::Wettkampfdefinitionsliste(bauer.ausschreibung()?),
+            1 => Liste::Vereinsmeldeliste(bauer.meldung()?),
+            _ => Liste::Ergebnisliste(bauer.ergebnisliste()?),
         };
         Ok(Self { liste, version })
     }
@@ -140,7 +140,7 @@ impl Bauer<'_, '_> {
         Ok(kontakt)
     }
 
-    fn liste(&mut self) -> Result<Ergebnisliste> {
+    fn ergebnisliste(&mut self) -> Result<Ergebnisliste> {
         let art = if self.u.arbitrary()? {
             Ergebnisart::Wettkampfergebnisliste
         } else {
@@ -422,7 +422,7 @@ fuzz_target!(|eingabe: Eingabe| {
     };
     let gelesen = dsv::read(datei.text()).unwrap();
     assert!(!gelesen.has_errors(), "{:?}\n{}", gelesen.diagnostics, datei.text());
-    assert!(gelesen.is_complete(), "{}", datei.text());
+    assert!(gelesen.is_complete(), "{:?}\n{}", gelesen.diagnostics, datei.text());
 
     let mut wieder = gelesen.liste;
     if let Some(unterschied) = unterschied("", &bedeutung(&mut liste), &bedeutung(&mut wieder)) {

@@ -6,7 +6,7 @@ import type {
   Wertungsklasse as WertungsklasseWert,
   Zeit as ZeitWert,
 } from '../generated/types.js';
-import { DsvError } from './errors.js';
+import { DsvError, shorten } from './errors.js';
 
 // Dieselben Regeln wie in `crates/dsv/src/value`. Beide Seiten prüft dieselbe Tabelle,
 // `crates/dsv/tests/werte.json`.
@@ -17,7 +17,7 @@ const pad = (value: number): string => String(value).padStart(2, '0');
 function match(text: string, pattern: RegExp, expected: string): RegExpExecArray {
   const found = typeof text === 'string' ? pattern.exec(text) : null;
   if (found === null) {
-    throw new DsvError('invalid-input', `"${String(text)}" is not ${expected}`);
+    throw new DsvError('invalid-input', `"${shorten(String(text))}" is not ${expected}`);
   }
   return found;
 }

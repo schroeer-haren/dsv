@@ -11,7 +11,7 @@ use dsv::Language;
 use serde::de::DeserializeOwned;
 
 use crate::explain::explain;
-use crate::json_path::{Path, Step, locate, misplaced_list, path_of};
+use crate::json_path::{Path, Step, locate, path_of, scan};
 
 /// So viele Stellen nennt ein Fehler höchstens, wie in `npm/shared/src/stringify.ts`.
 pub(crate) const LIMIT: usize = 50;
@@ -50,15 +50,26 @@ enum Stage {
 }
 
 impl<T> Repaired<T> {
-    /// Ob die Eingabe die richtige Form hat.
-    pub(crate) fn is_sound(&self) -> bool {
-        self.places.is_empty() && self.problems.is_empty()
-    }
-
     /// Ob ein Befund zu diesem Pfad von einem Ersatzwert herrühren kann.
     pub(crate) fn touches(&self, path: &str) -> bool {
-        self.places.iter().any(|p| is_within(path, &p.path) || is_within(&p.path, path))
+        self.places.iter().any(|place| {
+            is_within(path, &place.path)
+                || is_within(&place.path, path)
+                || depends(path, &place.path)
+        })
     }
+}
+
+/// Angaben, deren Prüfung von einer anderen im selben Eintrag abhängt: erst die andere, dann die
+/// abhängige. Ein Test der Brücke findet, was hier fehlt.
+const DEPENDENT: [(&str, &str); 3] =
+    [("technik", "ausuebung"), ("nichtwertung", "endzeit"), ("nichtwertung", "platz")];
+
+/// Ob die Angabe `path` an der kaputten Angabe `broken` hängt.
+fn depends(path: &str, broken: &str) -> bool {
+    let (entry, broken) = broken.rsplit_once('.').unwrap_or(("", broken));
+    let field = path.rsplit('.').next().unwrap_or(path);
+    is_within(path, entry) && DEPENDENT.contains(&(broken, field))
 }
 
 /// Ob `path` die Stelle `outer` ist oder darin liegt.
@@ -117,7 +128,7 @@ fn next_error<T: DeserializeOwned>(json: &str) -> Result<T, (Path, String)> {
     // `start: […]` soll nicht dastehen, dass dort keine Liste hingehört.
     match result {
         Err((path, message)) if message.starts_with("unknown field ") => Err((path, message)),
-        result => match misplaced_list(json) {
+        result => match scan(json).misplaced_list {
             Some(path) => Err((path, "invalid type: sequence, expected struct ".to_owned())),
             None => result,
         },

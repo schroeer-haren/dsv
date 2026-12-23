@@ -5,10 +5,10 @@
 
 use std::path::{Path, PathBuf};
 
-use dsv::ergebnisliste::{Disqualifiziert, Ergebnisart};
+use dsv::ergebnisliste::{Disqualifiziert, Ergebnisart, Vereinsbezug};
 use dsv::{
-    DiagnosticCode, Document, Ergebnisliste, Language, Listenart, ReadError, Reading, Severity,
-    Version, Wertungsklasse, Zeit,
+    DiagnosticCode, Document, Ergebnisliste, Kennzahl, Language, Listenart, ReadError, Reading,
+    Severity, Version, Wertungsklasse, Zeit,
 };
 
 const VEREIN: &str = include_str!("../../../test/fixtures/synth/vereinsergebnis.dsv8");
@@ -54,7 +54,7 @@ fn rundreise_ueber_alle_fixtures() {
                 assert_eq!(found, "6", "{name}");
                 continue;
             }
-            Err(ReadError::NotYetSupported { .. } | ReadError::WrongListenart { .. }) => continue,
+            Err(ReadError::WrongListenart { .. }) => continue,
             Err(error) => panic!("{name}: {error}"),
         };
 
@@ -782,4 +782,203 @@ mod beliebige_eingabe {
             let _ = dsv::write(&gelesen.liste, gelesen.version);
         }
     }
+}
+
+/// Jedes Ergebnis eines Protokolls steht danach bei genau einem Verein, und jede Liste lässt sich
+/// schreiben, soweit das Protokoll selbst es zulässt.
+#[test]
+fn fuer_verein_ueber_alle_protokolle() {
+    let (mut listen, mut ohne_klasse, mut neue_kennung, mut geteilt) = (0, 0, 0, 0);
+    for path in fixtures() {
+        let Ok(gelesen) = dsv::read_as::<Ergebnisliste>(std::fs::read(&path).unwrap()) else {
+            continue;
+        };
+        let Reading { version, liste, .. } = gelesen;
+        let name = path.display();
+        let mut kennzahlen: Vec<_> = liste.vereine.iter().filter_map(|v| v.kennzahl).collect();
+        kennzahlen.sort_unstable();
+        kennzahlen.dedup();
+        let (mut personen, mut staffeln) = (0, 0);
+        for &kennzahl in &kennzahlen {
+            let auszug = liste.fuer_verein(kennzahl, None).unwrap();
+            geteilt += auszug.diagnostics.len();
+            let eigene = auszug.liste;
+            listen += 1;
+            personen += eigene.personen.len();
+            staffeln += eigene.staffeln.len();
+            assert_eq!(eigene.listenart, Ergebnisart::Vereinsergebnisliste);
+            assert_eq!(eigene.wettkaempfe, liste.wettkaempfe);
+            assert!(eigene.losses.len() <= liste.losses.len(), "{name}");
+            ohne_klasse += eigene.staffeln.iter().filter(|s| s.klasse.is_none()).count();
+            neue_kennung += eigene
+                .staffeln
+                .iter()
+                .filter(|s| liste.staffeln.iter().all(|alt| alt.id != s.id))
+                .count();
+
+            // Noch einmal ändert sich nichts.
+            let noch_einmal = eigene.fuer_verein(kennzahl, None).unwrap();
+            assert_eq!(noch_einmal.liste, eigene, "{name}");
+            assert_eq!(noch_einmal.diagnostics, []);
+            let befunde = dsv::check(&eigene, version);
+            for code in [DiagnosticCode::NotInListenart, DiagnosticCode::AmbiguousReference] {
+                let found = befunde.iter().find(|d| d.code == code);
+                assert_eq!(found, None, "{name} {kennzahl}");
+            }
+        }
+        let known = |v: &Vereinsbezug| {
+            v.kennzahl.map_or_else(
+                || liste.vereine.iter().any(|w| w.name == v.name && w.kennzahl.is_some()),
+                |kennzahl| kennzahlen.contains(&kennzahl),
+            )
+        };
+        assert_eq!(personen, liste.personen.iter().filter(|p| known(&p.verein)).count(), "{name}");
+        assert_eq!(staffeln, liste.staffeln.iter().filter(|s| known(&s.verein)).count(), "{name}");
+    }
+    println!("{listen} Listen, {ohne_klasse} Staffeln ohne Klasse, {neue_kennung} neu nummeriert");
+    assert!(listen > 100);
+    // In einem Protokoll teilen sich zwei Vereine eine Kennzahl.
+    assert_eq!(geteilt, 1);
+}
+
+#[test]
+fn fuer_verein_trennt_startgemeinschaften() {
+    let text = "FORMAT:Wettkampfergebnisliste;7;\r\n\
+        ERZEUGER:Test;1;test@example.org;\r\n\
+        VERANSTALTUNG:Test;Haren;25;HANDZEIT;\r\n\
+        VERANSTALTER:SV Eins;\r\n\
+        AUSRICHTER:SV Eins;Muster, Mia;;;;;;;mia@example.org;\r\n\
+        ABSCHNITT:1;10.01.2027;09:00;N;\r\n\
+        WETTKAMPF:1;E;1;1;50;F;GL;W;SW;;;\r\n\
+        WETTKAMPF:2;E;1;4;50;F;GL;W;SW;;;\r\n\
+        WETTKAMPF:3;E;1;4;50;R;GL;W;SW;;;\r\n\
+        WERTUNG:1;E;1;JG;0;9999;W;Offen;\r\n\
+        WERTUNG:2;E;2;JG;2012;2013;W;Jugend;\r\n\
+        WERTUNG:2;E;3;JG;0;9999;W;Offen;\r\n\
+        WERTUNG:3;E;4;JG;2012;2013;W;Jugend;\r\n\
+        VEREIN:SV Eins;1001;9;GER;\r\n\
+        VEREIN:SG Eins und Zwei;1002;9;GER;\r\n\
+        PNERGEBNIS:1;E;1;1;;Eins, Eva;100001;1;W;2012;;SV Eins e.V.;1001;00:00:40,00;;;GER;;;\r\n\
+        PNERGEBNIS:1;E;1;2;;Zwei, Zoe;100002;2;W;2012;;SG Eins und Zwei;1002;00:00:41,00;;;GER;;;\r\n\
+        STERGEBNIS:2;E;2;1;;1;7;SG Eins und Zwei;1002;00:02:40,00;;;;\r\n\
+        STERGEBNIS:2;E;3;1;;1;7;SG Eins und Zwei;1002;00:02:40,00;;;;\r\n\
+        STERGEBNIS:3;E;4;1;;2;7;SG Eins und Zwei;1002;00:03:00,00;;;;\r\n\
+        DATEIENDE\r\n";
+    let nummer = |nummer| Kennzahl::new(nummer).unwrap();
+    let protokoll = read(text).liste;
+    assert_eq!(protokoll.losses, []);
+    assert_eq!(protokoll.fuer_verein(nummer(0), None), None);
+    assert_eq!(protokoll.fuer_verein(nummer(4711), None), None);
+
+    // Der Verein bekommt nur, was unter seinem Namen gestartet ist.
+    let verein = protokoll.fuer_verein(nummer(1001), None).unwrap().liste;
+    assert_eq!(verein.personen.iter().map(|p| p.id).collect::<Vec<_>>(), [1]);
+    assert_eq!(verein.staffeln, []);
+    // Die Schreibweise am Ergebnis hätte in der Vereinsliste keinen Platz.
+    assert_eq!(verein.personen[0].verein.name, "SV Eins");
+    let datei = dsv::write(&verein, Version::Dsv7).unwrap();
+    assert_eq!(read(datei.text()).liste, verein);
+
+    // Verluste kommen mit, außer sie betreffen erkennbar nur einen anderen Verein.
+    let mut mit_verlusten = protokoll.clone();
+    let loss = read(&text.replacen("ABSCHNITT:1;", "ABSCHNITT:x;", 1)).liste.losses[0].clone();
+    let paths = [None, Some("personen[1].dsvId"), Some("personen[1].verein.kennzahl")];
+    mit_verlusten.losses = paths
+        .into_iter()
+        .chain([Some("veranstaltung.ort")])
+        .map(|path| {
+            let mut loss = loss.clone();
+            loss.path = path.map(str::to_owned);
+            loss
+        })
+        .collect();
+    let paths = |kennzahl| -> Vec<_> {
+        let losses = mit_verlusten.fuer_verein(nummer(kennzahl), None).unwrap().liste.losses;
+        losses.into_iter().map(|loss| loss.path.unwrap_or_default()).collect()
+    };
+    assert_eq!(paths(1001), ["", "", "veranstaltung.ort"]);
+    let eigene = ["", "personen[0].dsvId", "personen[0].verein.kennzahl", "veranstaltung.ort"];
+    assert_eq!(paths(1002), eigene);
+
+    let mut sg = protokoll.fuer_verein(nummer(1002), None).unwrap().liste;
+    assert_eq!(sg.personen.iter().map(|p| p.id).collect::<Vec<_>>(), [2]);
+    // Zwei Mannschaften mit derselben Kennung; die Vereinsliste braucht zwei.
+    assert_eq!(
+        sg.staffeln.iter().map(|s| (s.id, s.mannschaft)).collect::<Vec<_>>(),
+        [(7, 1), (1, 2)]
+    );
+    // Die erste steht in zwei Klassen; welche gilt, sagt niemand.
+    assert_eq!(sg.staffeln[0].klasse, None);
+    let jugend = protokoll.wettkaempfe[1].wertungen[0].klasse.clone();
+    assert_eq!(sg.staffeln[1].klasse.as_ref(), Some(&jugend));
+    assert!(dsv::write(&sg, Version::Dsv7).is_err());
+    sg.staffeln[0].klasse = Some(jugend);
+    let datei = dsv::write(&sg, Version::Dsv7).unwrap();
+    assert_eq!(read(datei.text()).liste, sg);
+}
+
+/// Ein Protokoll, in dem sich zwei Vereine die Kennzahl 1001 teilen.
+fn geteilte_kennzahl() -> Ergebnisliste {
+    let ergebnis = |id: u32, verein: &str| {
+        format!(
+            "PNERGEBNIS:1;E;1;{id};;Test, T{id};0;{id};W;2012;;{verein};00:00:4{id},00;;;GER;;;\r\n"
+        )
+    };
+    let text = format!(
+        "FORMAT:Wettkampfergebnisliste;7;\r\n\
+         WETTKAMPF:1;E;1;1;50;F;GL;W;SW;;;\r\n\
+         WERTUNG:1;E;1;JG;0;9999;W;Offen;\r\n\
+         VEREIN:SV Eins;1001;9;GER;\r\n\
+         VEREIN:SV Zwei;1001;9;GER;\r\n\
+         {}{}{}{}DATEIENDE\r\n",
+        ergebnis(1, "SV Eins;1001"),
+        ergebnis(2, "SV Zwei;1001"),
+        ergebnis(3, "SV Zwo;1001"),
+        ergebnis(4, "SV Zwei;0"),
+    );
+    read(&text).liste
+}
+
+#[test]
+fn fuer_verein_bei_geteilter_kennzahl() {
+    let protokoll = geteilte_kennzahl();
+    let kennzahl = Kennzahl::new(1001).unwrap();
+    let auszug = |name| {
+        let auszug = protokoll.fuer_verein(kennzahl, name)?;
+        let ids: Vec<_> = auszug.liste.personen.iter().map(|p| p.id).collect();
+        let befunde: Vec<_> = auszug
+            .diagnostics
+            .iter()
+            .map(|d| (d.code, d.path.clone().unwrap(), d.message(Language::De)))
+            .collect();
+        Some((ids, befunde))
+    };
+    // Ohne Namen alle zusammen, mit Warnung.
+    let (ids, befunde) = auszug(None).unwrap();
+    assert_eq!(ids, [1, 2, 3]);
+    let satz = "vereine[1].kennzahl: VEREIN, Vereinskennzahl: „1001“ ist mehrfach vergeben, \
+                erwartet: SV Eins | SV Zwei.";
+    let pfad = "vereine[1].kennzahl".to_owned();
+    assert_eq!(befunde, [(DiagnosticCode::AmbiguousReference, pfad, satz.to_owned())]);
+
+    let satz = "personen[2].verein.name: PNERGEBNIS, Verein: Der Verein „SV Zwo“ steht nicht in der \
+                Liste der Vereine.";
+    let pfad = "personen[2].verein.name".to_owned();
+    let unbekannt = [(DiagnosticCode::UnknownVerein, pfad, satz.to_owned())];
+    assert_eq!(auszug(Some("SV Eins")), Some((vec![1], unbekannt.to_vec())));
+    assert_eq!(auszug(Some("SV Zwei")), Some((vec![2, 4], unbekannt.to_vec())));
+    assert_eq!(auszug(Some("SV Zwo")), None);
+}
+
+#[test]
+fn befunde_kuerzen_lange_werte() {
+    let name = "Mustermann, Max ".repeat(1000);
+    let text =
+        format!("FORMAT:Vereinsergebnisliste;8;\r\nPERSON:{name};x;1;W;2010;;;;;\r\nDATEIENDE");
+    let gelesen = read(&text.replace(";x;", &format!(";{name};")));
+    let befund = gelesen.diagnostics.iter().find(|d| d.field.as_deref() == Some("dsvId")).unwrap();
+    assert_eq!(befund.value.as_ref().unwrap().chars().count(), 200);
+    assert!(befund.message(Language::De).chars().count() < 200);
+    // Im Verlust bleibt der ganze Text, damit er sich nachtragen lässt.
+    assert_eq!(gelesen.liste.losses[0].value.len(), name.trim().len());
 }

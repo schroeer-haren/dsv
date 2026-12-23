@@ -9,7 +9,7 @@ use std::ops::Range;
 
 /// Felder des Modells, die Listen sind. Jede andere Liste im JSON ist ein Irrtum: `serde`
 /// nähme sie als Struktur an, deren Felder der Reihe nach dastehen.
-const LIST_FIELDS: [&[u8]; 17] = [
+const LIST_FIELDS: [&[u8]; 19] = [
     b"abloesen",
     b"abschnitte",
     b"besetzung",
@@ -17,8 +17,10 @@ const LIST_FIELDS: [&[u8]; 17] = [
     b"kampfgericht",
     b"kampfrichter",
     b"losses",
+    b"meldegelder",
     b"nationen",
     b"personen",
+    b"pflichtzeiten",
     b"platzierungen",
     b"staffeln",
     b"starts",
@@ -68,17 +70,32 @@ pub(crate) fn path_of(json: &str, error: &serde_json::Error) -> Path {
     cursor.path()
 }
 
-/// Der Pfad der ersten Liste, die dort steht, wo das Modell ein Objekt hat.
-pub(crate) fn misplaced_list(json: &str) -> Option<Path> {
+/// Was sich über ein Modell sagen lässt, bevor feststeht, welches es ist.
+#[derive(Debug, Default)]
+pub(crate) struct Scan<'a> {
+    /// Der Pfad der ersten Liste, die dort steht, wo das Modell ein Objekt hat.
+    pub(crate) misplaced_list: Option<Path>,
+    /// Der Text unter `listenart`; mit maskierten Zeichen passt er zu keiner Liste.
+    pub(crate) listenart: Option<&'a [u8]>,
+}
+
+/// Geht den JSON-Text einmal durch. Beides zusammen, weil große Listen Megabytes haben.
+pub(crate) fn scan(json: &str) -> Scan<'_> {
     let mut cursor = Cursor::new(json.as_bytes());
+    let mut scan = Scan::default();
     loop {
         // Der Text ist lang und Listen sind selten: Erst bei einer Klammer nachsehen.
-        if cursor.rest.first() == Some(&b'[')
+        if scan.misplaced_list.is_none()
+            && cursor.rest.first() == Some(&b'[')
             && !matches!(cursor.steps.last(), Some(Open::Key(key)) if LIST_FIELDS.contains(key))
         {
-            return Some(cursor.path());
+            scan.misplaced_list = Some(cursor.path());
         }
-        cursor.advance()?;
+        let at_top = cursor.steps.len() == 1 && !cursor.expects_key;
+        let Some(byte) = cursor.advance() else { return scan };
+        if at_top && byte == b'"' && matches!(cursor.steps.last(), Some(Open::Key(b"listenart"))) {
+            scan.listenart = Some(cursor.text);
+        }
     }
 }
 
@@ -147,13 +164,15 @@ enum Open<'a> {
 struct Cursor<'a> {
     rest: &'a [u8],
     steps: Vec<Open<'a>>,
+    /// Der zuletzt gelesene Text.
+    text: &'a [u8],
     /// Ob als Nächstes ein Schlüssel kommt.
     expects_key: bool,
 }
 
 impl<'a> Cursor<'a> {
     const fn new(json: &'a [u8]) -> Self {
-        Self { rest: json, steps: Vec::new(), expects_key: false }
+        Self { rest: json, steps: Vec::new(), text: b"", expects_key: false }
     }
 
     /// Liest das nächste Zeichen, bei einem Text gleich den ganzen.
@@ -176,10 +195,10 @@ impl<'a> Cursor<'a> {
                 None => {}
             },
             b'"' => {
-                let text = self.string();
+                self.text = self.string();
                 if self.expects_key {
                     if let Some(Open::Key(key)) = self.steps.last_mut() {
-                        *key = text;
+                        *key = self.text;
                     }
                     self.expects_key = false;
                 }
@@ -254,8 +273,8 @@ mod tests {
     #[test]
     fn findet_listen_an_der_falschen_stelle() {
         let good = r#"{"erzeuger":{"software":"["},"personen":[{"starts":[{}]}],"losses":[]}"#;
-        assert!(misplaced_list(good).is_none());
-        let find = |json| misplaced_list(json).unwrap().to_string();
+        assert!(scan(good).misplaced_list.is_none());
+        let find = |json| scan(json).misplaced_list.unwrap().to_string();
         assert_eq!(find(r#"{"personen":[],"erzeuger":["a","b","c"]}"#), "erzeuger");
         assert_eq!(find(r#"{"personen":[{"id":1},[2,"b"]]}"#), "personen[1]");
         assert_eq!(find(r#"{"personen":[{"verein":["a"]}]}"#), "personen[0].verein");
@@ -279,5 +298,15 @@ mod tests {
         assert_eq!(find(&[key("b"), Step::Index(3)]), None);
         assert_eq!(find(&[key("b"), Step::Index(1), key("c"), key("d"), Step::Index(0)]), None);
         assert_eq!(find(&[key("z")]), None);
+    }
+
+    #[test]
+    fn findet_die_listenart() {
+        let find = |json| scan(json).listenart;
+        assert_eq!(find(r#"{"losses":[],"listenart": "A","x":"B"}"#), Some(&b"A"[..]));
+        // Nur ganz oben, und nur als Text.
+        assert_eq!(find(r#"{"verein":{"listenart":"A"},"x":"listenart"}"#), None);
+        assert_eq!(find(r#"{"listenart":7,"x":"B"}"#), None);
+        assert_eq!(find(r#"{"listenart":{"a":"B"}}"#), None);
     }
 }

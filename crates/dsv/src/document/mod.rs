@@ -55,13 +55,15 @@ pub struct Document {
 
 impl Document {
     /// Nimmt eine Datei an, auch eine gepackte (`.DSV8z`); dann geht es um die Datei darin. Eine
-    /// andere Grenze für deren Größe setzt [`ReadOptions::document`](crate::ReadOptions::document).
+    /// andere Grenze für die Größe setzt
+    /// [`ReadOptions::read_document`](crate::ReadOptions::read_document).
     ///
     /// # Errors
     ///
-    /// Wenn die Eingabe leer oder nicht in UTF-8 geschrieben ist oder sich nicht entpacken lässt.
+    /// Wenn die Eingabe leer oder nicht in UTF-8 geschrieben ist oder sich nicht entpacken lässt
+    /// oder größer als 16 MiB ist.
     pub fn parse(data: impl AsRef<[u8]>) -> Result<Self, ReadError> {
-        ReadOptions::new().document(data)
+        ReadOptions::new().read_document(data)
     }
 
     pub(crate) fn new(name: Option<String>, text: &str) -> Self {
@@ -153,7 +155,7 @@ fn field_names(
 ) -> impl Iterator<Item = &'static str> + use<> {
     let is_format = element.eq_ignore_ascii_case("FORMAT");
     let format = is_format.then_some(FORMAT_FIELDS).into_iter().flatten();
-    let def = schema.and_then(|s| Some((s.version, list_def(s.listenart)?.find(element)?)));
+    let def = schema.and_then(|s| Some((s.version, list_def(s.listenart).find(element)?)));
     let listed = def.into_iter().flat_map(|(version, def)| {
         def.fields.iter().filter(move |f: &&FieldDef| f.exists_in(version)).map(|f| f.name)
     });

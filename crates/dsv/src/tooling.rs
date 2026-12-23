@@ -3,7 +3,10 @@
 use std::string::String;
 use std::vec::Vec;
 
-use crate::diagnostic::{Diagnostic, Direction, Loss, ReadError, Report};
+use crate::diagnostic::{
+    ArchiveProblem, Diagnostic, Direction, Loss, PackError, ReadError, Report, WriteError,
+};
+use crate::document::EditError;
 use crate::file::FileName;
 use crate::format::reader::Header;
 use crate::format::{RowSource, RowWriter, header, model_field};
@@ -69,6 +72,57 @@ fn table<T: CodeTable>() -> Codes {
         rows: T::ROWS,
         aliases: T::ALIASES,
     }
+}
+
+/// Die Kennungen aller Fehler, die der Kern kennt, für den Typ `DsvErrorCode`.
+///
+/// Die `match`-Blöcke tun nichts. Sie lassen den Compiler melden, wenn eine Variante dazukommt,
+/// die unten in der Liste fehlt.
+#[must_use]
+pub fn error_codes() -> Vec<&'static str> {
+    const fn read(error: &ReadError) -> &'static str {
+        match error {
+            ReadError::Empty
+            | ReadError::NotDsv
+            | ReadError::InvalidEncoding { .. }
+            | ReadError::UnsupportedVersion { .. }
+            | ReadError::UnknownListenart { .. }
+            | ReadError::WrongListenart { .. }
+            | ReadError::TooLarge { .. }
+            | ReadError::InvalidArchive { .. } => error.code(),
+        }
+    }
+    const fn edit(error: &EditError) -> &'static str {
+        match error {
+            EditError::NoElement { .. }
+            | EditError::UnknownField { .. }
+            | EditError::ForbiddenCharacter { .. }
+            | EditError::NotRepresentable { .. } => error.code(),
+        }
+    }
+    let (found, field, line) = (String::new, String::new(), 1);
+    let listenart = Listenart::Vereinsmeldeliste;
+    std::vec![
+        read(&ReadError::Empty),
+        read(&ReadError::NotDsv),
+        read(&ReadError::InvalidEncoding { line }),
+        read(&ReadError::UnsupportedVersion { found: found() }),
+        read(&ReadError::UnknownListenart { found: found() }),
+        read(&ReadError::WrongListenart { expected: "", found: listenart }),
+        read(&ReadError::TooLarge { limit: 0 }),
+        read(&ReadError::InvalidArchive { reason: ArchiveProblem::Damaged }),
+        read(&ReadError::InvalidArchive { reason: ArchiveProblem::Encrypted }),
+        read(&ReadError::InvalidArchive { reason: ArchiveProblem::Unsupported }),
+        read(&ReadError::InvalidArchive { reason: ArchiveProblem::Nested }),
+        read(&ReadError::InvalidArchive { reason: ArchiveProblem::WrongFileCount }),
+        read(&ReadError::InvalidArchive { reason: ArchiveProblem::InvalidName }),
+        WriteError { diagnostics: Vec::new() }.code(),
+        PackError::NotDsv8.code(),
+        edit(&EditError::NoElement { line }),
+        edit(&EditError::UnknownField { line, field }),
+        edit(&EditError::ForbiddenCharacter { line, character: ';' }),
+        edit(&EditError::NotRepresentable { line }),
+    ]
 }
 
 /// Alle öffentlichen Code-Typen.
@@ -168,7 +222,7 @@ pub struct CodeInfo {
 /// Die Elemente einer Listenart, ohne den Rahmen aus `FORMAT` und `DATEIENDE`.
 #[must_use]
 pub fn elements(listenart: Listenart) -> Vec<ElementInfo> {
-    let elements = list_def(listenart).map(|list| list.elements).unwrap_or_default();
+    let elements = list_def(listenart).elements;
     elements.iter().map(|occurrence| element(occurrence, listenart)).collect()
 }
 
@@ -216,13 +270,13 @@ pub fn field_position(
     element: &str,
     field: &str,
 ) -> Option<usize> {
-    let def = list_def(listenart)?.find(element)?;
+    let def = list_def(listenart).find(element)?;
     let mut fields = def.fields.iter().filter(|f| f.exists_in(version));
     fields.position(|f| f.name == field).map(|index| index + 1)
 }
 
 /// Was sich ohne Modell über eine Datei sagen lässt: die Prüfungen von Rahmen, Feldern und
-/// Zeilen. Damit sind sie auch für Listen erreichbar, deren Modell noch fehlt.
+/// Zeilen. So lassen sie sich auch ohne das Modell prüfen.
 #[derive(Debug, Clone)]
 pub struct RowCheck {
     /// Listenart der Datei.
@@ -292,7 +346,7 @@ enum AnyRow<'a> {
 /// Wie [`read`](fn@crate::read).
 pub fn check_rows(text: &str) -> Result<RowCheck, ReadError> {
     let Header { version, listenart } = header(text)?;
-    let source = RowSource::new(text, listenart)?;
+    let source = RowSource::new(text, listenart);
     let mut report = Report::new(Direction::Read, version, listenart, model_field);
     let mut rows = Vec::new();
     source.for_each(&mut report, |source, report| {
@@ -312,8 +366,7 @@ pub fn check_rows(text: &str) -> Result<RowCheck, ReadError> {
     for loss in &losses {
         report.push_loss(loss);
     }
-    let list = list_def(listenart).ok_or(ReadError::NotYetSupported { found: listenart })?;
-    let mut writer = RowWriter::new(list, &mut report);
+    let mut writer = RowWriter::new(list_def(listenart), &mut report);
     for row in &rows {
         match row {
             AnyRow::Definition(row) => row.write(&mut writer),

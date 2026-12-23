@@ -241,7 +241,7 @@ bietet es erst für einen vorhandenen Crate an.
   `"dsv-1": "npm:@schroeer-haren/dsv@1.2.0"`. Es kann nicht versehentlich
   mitgeändert werden.
 - npm-Marken: `latest` bleibt bis 2.0.0 auf 1.x, Vorversionen erscheinen unter
-  `beta`. Danach erscheinen Korrekturen an 1.x unter `v1`.
+  `next`. Danach erscheinen Korrekturen an 1.x unter `v1`.
 - 1.x endet sechs Monate nach 2.0.0, frühestens wenn SwimDesk umgestellt ist.
 
 ### 3.4 Stabilitätsregeln
@@ -447,8 +447,8 @@ unbekannte Codes (sie stehen im Modell), leere Pflichttexte, Kommentare, Leerzei
 
 `write` und `check` melden je Eintrag `data-lost` als Fehler. Wer die Verluste
 geprüft hat, sagt es ausdrücklich: `liste.losses.clear()`. Funktionen, die aus einem
-Modell ein neues machen, nehmen die Verluste mit: `convert` und `fuer_verein` alle,
-`neue_meldung` die der übernommenen Teile. Offen bleibt nur, wer einzelne Werte von Hand
+Modell ein neues machen, nehmen die Verluste mit: `convert` alle, `fuer_verein` und
+`neue_meldung` die der übernommenen Teile, mit dem Pfad im neuen Modell. Offen bleibt nur, wer einzelne Werte von Hand
 in ein anderes Modell überträgt; dafür ist `is_complete()` da. Zur Abfrage gleich nach
 dem Lesen gibt es zusätzlich `reading.is_complete()` und an jedem Befund
 `data_lost`; beide sagen dasselbe wie `losses` und können ihm nicht widersprechen,
@@ -632,7 +632,17 @@ struct Wettkampf {
 ```
 
 Was die Norm verlangt, eine kaputte Datei aber weglassen kann, ist hier `Option`.
-`write` verlangt es.
+`write` verlangt es. Nur Pflichtzeit und Meldegeld gibt es ganz oder gar nicht: Ist
+Tag, Uhrzeit, Zeit oder Betrag nicht lesbar, steht die Zeile in `losses`.
+
+`index()` schlägt nach: `wettkampf(key)`, `wertung(id)` mit ihrem Wettkampf, `abschnitt(nummer)`
+und `wettkaempfe(abschnitt)`.
+
+**Regeln, die erst das Modell sieht:** Der Nachweiszeitraum endet nicht vor seinem Beginn;
+Masters stehen bei Staffeln mit Pluszeichen und einzeln ohne, und ein Jahrgang ist keine
+Altersklasse; ein gemischter Wettkampf nennt die
+Zahl der Teilnehmenden, und sei es 1. All das ist beim Lesen eine Warnung und beim Schreiben ein
+Fehler. Vertauschte Jahrgänge ergeben einen Hinweis je Datei.
 
 ### 6.5 `Vereinsmeldeliste`
 
@@ -743,12 +753,23 @@ enum Disqualifiziert { Staffel, Position(u8) }
 - **Die `id` einer Staffel** ist in der Wettkampfergebnisliste nur je Wettkampf
   eindeutig. Zusammengefasst wird über Kennung, Verein und Mannschaftsnummer.
 
-**Von der einen Datei zur anderen.** `ergebnisse.fuer_verein(1234)` liefert die
+**Von der einen Datei zur anderen.** `ergebnisse.fuer_verein(kennzahl)` liefert die
 Vereinsergebnisliste eines Vereins aus einem Protokoll: seine Personen und Staffeln,
 dazu alle Wettkämpfe und Wertungen. Die Wertungsklasse einer Staffel steht im
 Protokoll nicht; sie wird aus der Wertung übernommen, wenn alle Platzierungen der
-Staffel dieselbe Klasse haben. Sonst bleibt sie leer, und `write` verlangt sie. Wer
-stattdessen `listenart` von Hand umstellt, bekommt je Angabe ohne Platz in der
+Staffel dieselbe Klasse haben. Sonst bleibt sie leer, und `write` verlangt sie. Tragen
+mehrere Staffeln dieselbe Kennung, bekommen die späteren eine freie.
+
+**Startgemeinschaften** sind eigene Vereine mit eigener Kennzahl. Ihre Starts liefert nur
+`fuer_verein` mit dieser Kennzahl. Welche Vereine dahinterstehen, steht nicht in der Datei; wer es
+weiß, ruft die Funktion für jede Kennzahl auf. Vereine ohne Kennzahl, etwa aus dem Ausland, lassen
+sich so nicht auswählen.
+
+**Dieselbe Kennzahl für zwei Vereine** kommt in einem echten Protokoll vor. Ohne Angabe kommen beide
+zusammen, mit der Warnung `ambiguous-reference`; der Name trennt sie. Ergebnisse, deren Vereinsname
+zu keinem von beiden passt, fehlen dann, mit der Warnung `unknown-verein`.
+
+Wer stattdessen `listenart` von Hand umstellt, bekommt je Angabe ohne Platz in der
 Zieldatei einen Fehler:
 
 | Nach                   | Ohne Platz (`not-in-listenart`)                        | Zusätzlich nötig     |
@@ -761,8 +782,8 @@ Zieldatei einen Fehler:
 - `start.gueltige_zeit()`: die Endzeit, sofern gewertet.
 - `ergebnisse.index()`: Wettkampf zum Schlüssel, Starts und Staffeln zum Wettkampf,
   Wertung und Person zur ID.
-- `ausschreibung.neue_meldung(…)`: eine Meldung mit Veranstaltung, Abschnitten und
-  Wettkämpfen der Ausschreibung.
+- `ausschreibung.neue_meldung(…)`: eine Meldung mit Veranstaltung, Abschnitten, Vorläufen und
+  Entscheidungen der Ausschreibung.
 
 Nicht enthalten bleiben Meldegeldsumme, Bestzeitenlogik und Altersklassenrechnung.
 
@@ -786,15 +807,22 @@ Werte, `PauschaleJeMeldung` und `PauschaleJeVerein`. Welcher gelesen wird, besti
 Version der Datei. Eine DSV7-Ausschreibung ohne Umwandlung als DSV8 zu schreiben,
 scheitert mit `not-in-version`; niemand verlangt versehentlich etwas anderes.
 
-| Richtung | Angabe                                                                           | Ergebnis                                                          |
-| -------- | -------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| 7 → 8    | Meldegeldpauschale                                                               | `MeaningChanged`: wird zur Pauschale je Verein, der Betrag bleibt |
-| 7 → 8    | Bankverbindung ohne Kontoinhaber                                                 | `InputNeeded`                                                     |
-| 8 → 7    | Meldegeldpauschale                                                               | `MeaningChanged`                                                  |
-| 8 → 7    | Kontoinhaber, Lastschrift, Geschlecht von Kampfrichter und Trainer               | `Dropped`                                                         |
-| 8 → 7    | Kicks, Wettkampf oder Wertung `divers`, Teilnehmermeldegeld, Abschnittspauschale | `InputNeeded`: bleibt stehen, `write` verweigert                  |
+| Richtung | Angabe                                                                      | Ergebnis                                                          |
+| -------- | --------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| 7 → 8    | Meldegeldpauschale                                                          | `MeaningChanged`: wird zur Pauschale je Verein, der Betrag bleibt |
+| 7 → 8    | Bankverbindung ohne Kontoinhaber                                            | `InputNeeded`                                                     |
+| 8 → 7    | Meldegeldpauschale                                                          | `MeaningChanged`                                                  |
+| 8 → 7    | Kontoinhaber, erteilte Lastschrift, Geschlecht von Kampfrichter und Trainer | `Dropped`                                                         |
+| 8 → 7    | Lastschrift „nein“                                                          | keine Änderung: Ohne Angabe gilt in DSV7 dasselbe                 |
+| 8 → 7    | Kicks, Teilnehmermeldegeld, Abschnittspauschale                             | `InputNeeded`: bleibt stehen, `write` verweigert                  |
+| 8 → 7    | Wettkampf `divers`, außer im Protokoll                                      | `InputNeeded`                                                     |
+| 8 → 7    | Wertung `divers`, außer in der Ausschreibung                                | `InputNeeded`                                                     |
 
-`convert` errät nichts. Was offen ist, bleibt offen, und `write` besteht darauf.
+`convert` errät nichts. Was offen ist, bleibt offen, und `write` besteht darauf. Was
+`InputNeeded` nennt, bestimmt der Schreiber der Zielversion: jede Stelle, die er mit
+`not-in-version` ablehnt, und jedes Pflichtfeld, das es erst mit ihr gibt. So kann dem Bericht
+nichts fehlen, was `write` beanstandet. `before` und `after` heißen wie in JSON; bei `InputNeeded`
+fehlen sie, denn der Wert steht noch im Modell.
 
 ## 7. Fehler und Befunde
 
@@ -876,6 +904,7 @@ pub struct Diagnostic {
 | `dangling-reference`, `ambiguous-reference`, `duplicate-entry`                        | warning  | error     |
 | `start-type-mismatch`                                                                 | warning  | error     |
 | `implausible-value`                                                                   | warning  | error²    |
+| `contradictory-value`                                                                 | warning  | warning   |
 | `replaced-in-file-name`                                                               | –        | warning   |
 | `incomplete-relay`                                                                    | warning  | error     |
 | `unknown-verein`                                                                      | warning  | warning   |
@@ -886,8 +915,10 @@ pub struct Diagnostic {
 | `malformed-comment`, `unexpected-line-ending`                                         | warning  | –         |
 | `element-after-comment`                                                               | info     | –         |
 | `repeated-row`, `reference-before-target`                                             | info³    | –         |
-| `unlisted-code`                                                                       | info     | info      |
-| `forbidden-character`, `invalid-input`, `unknown-field`                               | –        | error     |
+| `unlisted-code`, `swapped-bounds`                                                     | info     | info      |
+| `forbidden-character`                                                                 | warning  | error     |
+| `invalid-input`, `unknown-field`                                                      | –        | error     |
+| `checks-skipped`                                                                      | –        | info      |
 | `missing-dsv-id`                                                                      | –        | info      |
 
 ¹ Einzelne Regeln und Werte weichen ab, wie heute im Schema vermerkt. Ein `tolerated`-Code
@@ -897,7 +928,9 @@ Kennung (`unlisted-code`). Teilen sich zwei Vereine mit verschiedenem Namen eine
 Gemischte Wettkämpfe ohne Zuordnung `SW` sind in echten Dateien häufig und bleiben
 in beiden Richtungen eine Warnung.
 
-² Nur in der Vereinsmeldeliste, wo schon 1.2.0 ablehnte; sonst eine Warnung.
+² In Ausschreibung und Vereinsmeldeliste, dort außer bei Pflichtzeiten von 0 und Jahrgängen mit
+weniger als vier Ziffern. In den Ergebnislisten eine Warnung, denn echte Protokolle
+verstoßen dagegen.
 
 ³ Beide zählen ihre Fälle, statt jeden zu nennen: Eine echte Datei wiederholt Tausende Zeilen.
 Einen Bezug vor seinem Ziel rät die Norm nur ab, die Datei bleibt eindeutig.
@@ -936,7 +969,7 @@ impl Liste { pub fn listenart(&self) -> Listenart; }      // die vier Arten der 
 pub struct ReadOptions { /* … */ }                         // Vorgabe: 16 MiB entpackt
 impl ReadOptions {
     pub fn new() -> Self;
-    pub fn max_unpacked_bytes(self, bytes: usize) -> Self;
+    pub fn max_bytes(self, bytes: usize) -> Self;
     pub fn read(&self, data: impl AsRef<[u8]>) -> Result<Reading, ReadError>;
     pub fn read_as<L: Model>(&self, data: impl AsRef<[u8]>) -> Result<Reading<L>, ReadError>;
 }
@@ -974,7 +1007,6 @@ pub enum ReadError {
     InvalidEncoding { line: u32 },
     UnsupportedVersion { found: String },                  // DSV6 und älter, Unbekanntes
     UnknownListenart { found: String },
-    NotYetSupported { found: Listenart },                  // nur bis Paket 6
     WrongListenart { expected: &'static str, found: Listenart },
     TooLarge { limit: usize },
     InvalidArchive { reason: ArchiveProblem },
@@ -1015,9 +1047,11 @@ impl<'a> Element<'a> {
 // Helfer
 impl Ergebnisliste {
     pub fn index(&self) -> ErgebnisIndex<'_>;              // wettkampf(), starts(), staffeln(), wertung(), person()
-    pub fn fuer_verein(&self, kennzahl: Kennzahl) -> Option<Ergebnisliste>;
+    /// Teilen sich mehrere Vereine die Kennzahl, wählt `name` einen; ohne ihn folgt eine Warnung.
+    pub fn fuer_verein(&self, kennzahl: Kennzahl, name: Option<&str>) -> Option<Vereinsauszug>;
 }
 impl Wettkampfdefinitionsliste {
+    pub fn index(&self) -> DefinitionsIndex<'_>;           // wettkampf(), wertung(), abschnitt(), wettkaempfe()
     pub fn neue_meldung(&self, erzeuger: Erzeuger, verein: Verein, ansprechpartner: Kontakt) -> Vereinsmeldeliste;
 }
 
@@ -1059,8 +1093,8 @@ use dsv::{Geschlecht, Wettkampfdefinitionsliste};
 let bytes = std::fs::read("ausschreibung.dsv8")?;
 let ausschreibung = dsv::read_as::<Wettkampfdefinitionsliste>(&bytes)?.liste;
 
-if let Some(schluss) = &ausschreibung.meldeschluss {
-    println!("Meldeschluss: {} um {} Uhr", schluss.datum, schluss.uhrzeit);
+if let Some(datum) = ausschreibung.meldeschluss.as_ref().and_then(|schluss| schluss.datum) {
+    println!("Meldeschluss: {datum}");
 }
 
 // Was kann eine Schwimmerin des Jahrgangs 2012 schwimmen?
@@ -1255,6 +1289,22 @@ if let Some(bank) = &mut neu.liste.bankverbindung {
 let datei = dsv::write(&neu.liste, Version::Dsv8)?;
 ```
 
+### 8.8 Ergebnisse eines Vereins aus dem Protokoll
+
+```rust
+use dsv::{Ergebnisliste, Version};
+
+let protokoll = dsv::read_as::<Ergebnisliste>(&bytes)?.liste;
+let Some(auszug) = protokoll.fuer_verein("1234".parse()?, None) else {
+    return Err("Der Verein hat nicht teilgenommen".into());
+};
+// Teilen sich mehrere Vereine die Kennzahl, steht hier eine Warnung; dann wählt der Name einen aus.
+for befund in &auszug.diagnostics {
+    println!("{befund}");
+}
+let datei = dsv::write(&auszug.liste, Version::Dsv8)?;
+```
+
 ## 9. Schnittstelle in TypeScript
 
 Sie gilt für beide Pakete, `@schroeer-haren/dsv` und `@schroeer-haren/dsv-web`. Im
@@ -1268,8 +1318,8 @@ export function read<M extends keyof Modelle>(
 ): Reading<Modelle[M]>;
 
 export interface ReadOptions {
-  /** Höchstgröße einer entpackten .DSV8z in Bytes; Vorgabe 16 MiB. */
-  maxUnpackedBytes?: number;
+  /** Höchstgröße einer Datei in Bytes, bei einer .DSV8z ihres Inhalts; Vorgabe 16 MiB. */
+  maxBytes?: number;
   /** Sprache von `message`; Vorgabe `en`. */
   language?: Language;
 }
@@ -1294,10 +1344,10 @@ export interface Modelle {
 
 export function check(liste: Input<Liste>, options: CheckOptions): Diagnostic[];
 export function write(liste: Input<Liste>, options: WriteOptions): DsvFile;
-export function convert<L extends Liste>(
-  liste: Input<L>,
+export function convert<L extends Input<Liste>>(
+  liste: L,
   options: { version: Version },
-): Conversion<L>;
+): Conversion<ModellZu<L['listenart']>>; // das Modell zu dieser Listenart
 export interface CheckOptions {
   version: Version;
   language?: Language;
@@ -1327,7 +1377,7 @@ export interface DsvFile {
 /** Name und Text der Datei in einer .DSV8z; eine ungepackte kommt ohne Namen zurück. */
 export function unpack(
   data: Uint8Array | ArrayBuffer | string,
-  options?: UnpackOptions, // language, maxUnpackedBytes
+  options?: UnpackOptions, // language, maxBytes
 ): { name?: string; text: string };
 
 export class DsvDocument {
@@ -1415,7 +1465,12 @@ export function gueltigeZeit(
 ): Zeit | undefined;
 export function umfasst(klasse: Wertungsklasse, jahrgang: number): boolean | undefined;
 export function index(liste: Ergebnisliste): ErgebnisIndex; // wettkampf(), starts(), staffeln(), wertung(), person()
-export function fuerVerein(liste: Ergebnisliste, kennzahl: Kennzahl): Ergebnisliste | undefined;
+export function index(liste: Wettkampfdefinitionsliste): DefinitionsIndex; // wettkampf(), wertung(), abschnitt(), wettkaempfe()
+export function fuerVerein(
+  liste: Ergebnisliste,
+  kennzahl: Kennzahl,
+  options?: { name?: string; language?: Language }, // name, wenn mehrere sich die Kennzahl teilen
+): { liste: Ergebnisliste; diagnostics: Diagnostic[] } | undefined;
 export function neueMeldung(
   ausschreibung: Wettkampfdefinitionsliste,
   angaben: Input<Pick<Vereinsmeldeliste, 'erzeuger' | 'verein' | 'ansprechpartner'>>,
@@ -1711,6 +1766,16 @@ Alles nach `init()` ist synchron und gleich wie in Node.js. Ein Aufruf davor wir
 einen `DsvError` mit dem Code `not-initialized`. Werttypen, Klartexte und Helfer
 brauchen kein `init`; sie sind reines TypeScript.
 
+### 9.9 Ergebnisse eines Vereins aus dem Protokoll
+
+```ts
+import { fuerVerein, read, write } from '@schroeer-haren/dsv';
+
+const { liste, version } = read(bytes, { expect: 'Ergebnisliste' });
+const auszug = fuerVerein(liste, '1234'); // undefined, wenn der Verein nicht teilnahm
+if (ergebnisse) write(ergebnisse, { version });
+```
+
 ## 10. Hüllen für Node.js und Browser
 
 `dsv-bridge` enthält sieben Funktionen und keine Fachlogik: `read`, `check`,
@@ -1818,7 +1883,7 @@ Quelle als die geladene ist ein Fehler, und auf dem Server lädt `init()` ohne Q
 **Nach einem Absturz** entsteht vor dem nächsten Aufruf aus demselben Modul eine neue Instanz.
 
 **Größe.** Grenze: **350 KB (gzip)** für alles, was `init()` lädt, und 20 KB für den
-Teil davor. Was die Größe treibt, steht in Abschnitt 13.5. Die CI bricht darüber ab. Übersetzt wird mit `opt-level = "z"`. `wasm-opt`
+Teil davor. Was die Größe treibt, steht in Abschnitt 13.6. Die CI bricht darüber ab. Übersetzt wird mit `opt-level = "z"`. `wasm-opt`
 entfällt: Es verkleinert die Datei, vergrößert aber, was gepackt übertragen wird.
 
 **Voraussetzungen.** Aktuelle Fassungen von Chrome, Edge, Firefox und Safari. Der
@@ -1845,11 +1910,11 @@ mit dem verständlichen Code `wasm-blocked` scheitern.
 | `x86_64-pc-windows-msvc`     | `windows-latest`                       | ebenda                                 |
 | `aarch64-pc-windows-msvc`    | `windows-11-arm`                       | ebenda                                 |
 | `x86_64-apple-darwin`        | `macos-15-intel`                       | ebenda                                 |
-| `aarch64-apple-darwin`       | `macos-15`                             | ebenda                                 |
-| `x86_64-unknown-linux-gnu`   | `ubuntu-24.04`, `--use-napi-cross`     | ebenda und in Debian mit älterer glibc |
-| `aarch64-unknown-linux-gnu`  | `ubuntu-24.04-arm`, `--use-napi-cross` | ebenda und in Debian mit älterer glibc |
-| `x86_64-unknown-linux-musl`  | `ubuntu-24.04`, `--cross-compile`      | dort per `docker run node:22-alpine`   |
-| `aarch64-unknown-linux-musl` | `ubuntu-24.04-arm`, `--cross-compile`  | dort per `docker run node:22-alpine`   |
+| `aarch64-apple-darwin`       | `macos-15-intel`                       | `macos-15`, `macos-26` oder `macos-14` |
+| `x86_64-unknown-linux-gnu`   | `ubuntu-24.04`, `--use-napi-cross`     | ebenda und in AlmaLinux 8 (glibc 2.28) |
+| `aarch64-unknown-linux-gnu`  | `ubuntu-24.04-arm`, `--use-napi-cross` | ebenda und in AlmaLinux 8 (glibc 2.28) |
+| `x86_64-unknown-linux-musl`  | `ubuntu-24.04`, `--cross-compile`      | dort in `node:22-`, `24-`, `26-alpine` |
+| `aarch64-unknown-linux-musl` | `ubuntu-24.04-arm`, `--cross-compile`  | dort in `node:22-`, `24-`, `26-alpine` |
 
 - **glibc**: `--use-napi-cross` baut gegen 2.17. Zugesagt wird 2.28, die
   Untergrenze der offiziellen Node-22-Pakete; ein Schritt liest die verlangten
@@ -1896,11 +1961,11 @@ Megabyte wiegen acht zusätzliche Pakete nicht auf. Die Forderung aus #15, dass
 niemand eine Version ohne ihre Binärdatei installiert, ist so von selbst erfüllt.
 
 **Grenze:** 8 MB gepackt und 16 MB entpackt, für alle acht zusammen; `messen.yml` prüft sie. Zuerst
-galten 5 und 12 MB, mit drei von vier Listenarten sind es 5,4 und 12,4. Entschieden ist: Die
+galten 5 und 12 MB, mit allen vier Listenarten sind es 5,6 und 13,1. Entschieden ist: Die
 Grenze steigt, es bleibt bei **einem** Paket. Acht Plattformpakete müsste der Inhaber einzeln
 bei npm einrichten, und ein paar Megabyte mehr stören eine Serveranwendung nicht. Ein späterer
-Wechsel bliebe möglich, ohne dass Nutzer etwas ändern: Der von napi-rs erzeugte Lader sucht erst
-die Datei neben sich, dann das Plattformpaket.
+Wechsel bliebe möglich, ohne dass Nutzer etwas ändern: `lader.cjs` müsste dann statt der Datei
+neben sich das Plattformpaket nennen.
 
 ### 11.4 Was einmalig von Hand nötig ist
 
@@ -1914,7 +1979,9 @@ npm trust github @schroeer-haren/dsv-web --file release.yml --repo schroeer-hare
 ```
 
 Danach muss innerhalb von zwei Tagen eine Vorversion über GitHub Actions
-erscheinen. Den Platzhalter (leeres Paket mit README) erzeugt ein `xtask`. Bei
+erscheinen, und zwar mit der Repository-Variablen `DSV_WEB` auf `ja`; vorher überspringt
+`release.yml` das Paket. Der Platzhalter ist ein Ordner mit einer `package.json` und einer
+README. Bei
 `@schroeer-haren/dsv` ist nur nachzusehen, dass die bestehende Verknüpfung
 `npm publish` erlaubt; die Releases 1.1.0 und 1.2.0 liefen darüber.
 
@@ -1923,8 +1990,7 @@ Schleife über acht weitere Namen: ein Skript statt acht Rundgänge auf npmjs.co
 
 ### 11.5 Ablauf eines Releases
 
-1. Ein Pull Request setzt die Version in `Cargo.toml` und `package.json` und
-   schreibt das Changelog.
+1. Ein Pull Request setzt die Version überall mit `node npm/scripts/version.mjs 2.0.0-beta.2`.
 2. Ein GitHub-Release mit Tag `vX.Y.Z` startet `release.yml`. Der Dateiname bleibt,
    weil die Verknüpfung bei npm an ihm hängt.
 3. Tag und Versionen vergleichen, alle Prüfungen des Kerns.
@@ -1932,7 +1998,7 @@ Schleife über acht weitere Namen: ein Skript statt acht Rundgänge auf npmjs.co
 5. Genau diese Tarballs installieren, laden und testen: auf allen acht Systemen und
    in drei Browsern.
 6. Erst wenn alles grün ist, beide über OIDC mit Provenance veröffentlichen,
-   Vorversionen mit `--tag beta`. Bricht es zwischen beiden ab, lässt sich der
+   Vorversionen mit `--tag next`. Bricht es zwischen beiden ab, lässt sich der
    Schritt wiederholen; er überspringt, was schon da ist.
 
 ## 12. Nachweis: Gleichheit, Norm, Robustheit, Leistung
@@ -2028,17 +2094,6 @@ verstehen: klein (S), mittel (M), groß (L).
 
 Aus der Prüfung der Pakete 1 und 2 kommt hinzu:
 
-- **P6, Regeln:** Verweise, Kennungen, Formen und Bedingungen innerhalb einer Zeile
-  gelten schon (Abschnitt 13.3). Das Modell ruft nur `check::check_klasse` für seine
-  Wertungsklassen auf, und die Liste verlässt `PENDING` in `format/mod.rs`.
-- **P6, Ausschreibung und Umwandlung:**
-  - Beide Meldegeldpauschalen überstehen die Rundreise über JSON.
-  - `convert` behandelt Pauschale, `LASTSCHRIFT` und Kontoinhaber.
-  - `ABSCHNITT` hat hier zwei Felder mehr als in den anderen Listen: Einlass und
-    Kampfrichtersitzung. `WETTKAMPF` und `WERTUNG` sind dieselben Zeilentypen wie dort.
-- **P6:** die eigene Liste aus `PENDING` (`format/mod.rs`) und dem Zweig
-  `NotYetSupported` (`api.rs`) streichen, ebenso das `allow(dead_code)` in `schema/mod.rs`, und
-  die Pfade der Felder in `model_field` ergänzen.
 - **P7:** `read`, `check` und `write` weisen falsche Eingabetypen als `invalid-input` ab, etwa
   `null`; `ArrayBuffer` wird angenommen. Heute endet beides als `internal`. `Diagnostic` und
   `DsvErrorCode` entstehen aus Rust, und eine gemeinsame Wertetabelle prüft, was es in beiden
@@ -2229,22 +2284,86 @@ und das Lesen beginnt von vorn (`dsv-bridge/src/repair.rs`). Was von einem Ersat
 kann, etwa ein Verweis ins Leere, bleibt weg. Ein Test setzt an jede Stelle zweier Modelle neun
 falsche Werte und verlangt, dass ein zweiter Fehler sichtbar bleibt. Doppelte Einträge nennen den Start oder die Stelle in der Besetzung.
 
+Verweise, doppelte Einträge und Regeln über mehrere Angaben warten bis zum nächsten Aufruf; das
+sagt der Hinweis `checks-skipped`.
+
 **Ein Kommentar am Wettkampf** steht als `kommentar` im Modell. Für den Namen einer Sonderform hat
 die Norm kein Feld; 24 der 31 echten Ausschreibungen beschreiben ihre Wettkämpfe hinter der Zeile.
-Die Norm erlaubt Kommentare „innerhalb einer Datei“, solange sie in einer Zeile bleiben; wo in der Zeile,
-sagt sie nicht. Geschrieben wird er nur, wenn er angegeben ist. Ein Semikolon, `(*`, `*)` und
-Steuerzeichen lehnt `write` ab, weil sie die Zeile für andere Programme verändern könnten.
+Die Norm erlaubt Kommentare „innerhalb einer Datei“, solange sie in einer Zeile bleiben; wo in der
+Zeile, sagt sie nicht. Geschrieben wird er nur, wenn er angegeben ist. Ein Semikolon, `(*`, `*)` und
+Steuerzeichen lehnt `write` ab, weil sie die Zeile für andere Programme verändern könnten. Beim
+Lesen werden sie mit der Warnung `forbidden-character` ersetzt: Was gelesen ist, soll nicht an
+einer Bemerkung scheitern. `neue_meldung` übernimmt den Kommentar nicht.
 
 **Gepackte Dateien** erkennen `read` und `Document` am Inhalt; `unpack` gibt Namen und Text heraus.
 Jeder Grund, aus dem das scheitert, hat seinen eigenen Code: `archive-damaged`,
-`archive-encrypted`, `archive-unsupported`, `archive-file-count`, `archive-file-name` und
-`too-large`. Einzelheiten stehen am `DsvError` in denselben Feldern wie an einem Befund: `line`,
-`value` und `expected`, etwa die gefundene Version. Entpackt werden höchstens 16 MiB, gezählt nach der
-Angabe und nach der tatsächlichen Menge. Pfade, mehrere Dateien, Verschlüsselung und falsche
-Prüfsummen sind ein `ReadError`. Gelesen wird auch eine gepackte DSV7-Datei, geschrieben nicht: Die
-Norm erlaubt das Packen erst seit DSV8.
+`archive-encrypted`, `archive-unsupported`, `archive-file-count`, `archive-file-name`,
+`archive-nested` und `too-large`. Einzelheiten stehen am `DsvError` in denselben Feldern wie an einem
+Befund: `line`, `value` und `expected`, etwa die gefundene Version. Gelesen wird auch eine gepackte
+DSV7-Datei, geschrieben nicht: Die Norm erlaubt das Packen erst seit DSV8. Der Name darf höchstens
+255 Bytes haben und keine Zeichen, die die Schreibrichtung ändern.
 
-### 13.5 Was Paket 8 ergeben hat
+**Größe.** Jede Datei darf höchstens 16 MiB haben, bei einer gepackten zählt der Inhalt, nach der
+Angabe und nach der tatsächlichen Menge. `maxBytes` ändert die Grenze.
+
+**Datenschutz.** Werte aus der Datei können Namen und DSV-IDs enthalten. `value` hat höchstens 200
+Zeichen, ein Satz nennt höchstens 40 davon. Für Protokolle unbedenklich sind nur `code`, `path` und
+`line`.
+
+### 13.5 Was Paket 6 ergeben hat
+
+**`convert` errät nichts.** Je Liste stehen nur die Angaben im Code, die eine Version anders
+versteht oder nicht kennt. Alles Übrige fragt es beim Schreiber der Zielversion ab. Ein neuer Code
+erscheint so von selbst im Bericht.
+
+**Entschieden:**
+
+- `neue_meldung` übernimmt Vorläufe und Entscheidungen, denn auf Zwischenläufe und Finals meldet
+  niemand. Ist die Art unbekannt, kommt der Wettkampf mit, und `write` verlangt sie. Verluste gehen
+  mit über, außer sie betreffen nur einen Lauf, der fehlt.
+- Ein Meldeschluss mit unlesbarer Uhrzeit behält sein Datum, etwa bei `24:00`.
+- Beträge wie `5`, `5,0` und `5.00` werden mit Warnung gelesen und immer als `5,00` geschrieben.
+  `1.234` bleibt ein Verlust, denn der Punkt kann Tausender trennen.
+- Unwahrscheinliches ist in beiden Richtungen eine Warnung: ein Jahrgang `12`, Klassen von `E` bis
+  `A`, eine Pflichtzeit von 0, eine Wertung für Frauen in einem Wettkampf für Männer und ein
+  Meldeschluss nach dem letzten Abschnitt. Fehlt die Zahl der Teilnehmenden, obwohl eine Wertung auf
+  eine Staffel deutet, gibt es einen Hinweis. Keine der 31 echten Ausschreibungen ist betroffen.
+- Vertauschte Jahrgänge gelten und werden so geschrieben, wie sie dastehen. Echte Ausschreibungen
+  tun das hundertfach; gemeldet wird es einmal je Liste (`swapped-bounds`).
+- Eine Altersklasse ab 1000 ist ein Jahrgang, und eine gemischte Strecke ohne Zahl der
+  Teilnehmenden ist unklar. Beides ist beim Lesen eine Warnung und beim Schreiben ein Fehler.
+- Eine Zeile `BESONDERES` ohne Text ergibt beim Lesen einen Befund und entfällt beim Schreiben.
+- `not-yet-supported` gibt es nicht mehr: Jede Listenart hat ihr Modell.
+- `fuer_verein` rechnet Starts einer Startgemeinschaft nie den Vereinen dahinter zu
+  (Abschnitt 6.6).
+
+**Verglichen mit 1.2.0** (`npm/tests/ausschreibung.ts`, in jedem Lauf): dieselben Werte für alle 31
+echten Ausschreibungen. 28 davon lassen sich wieder schreiben und ergeben beim Lesen dasselbe
+Modell. Die übrigen drei verstoßen gegen die Norm: ein Verweis auf einen Wettkampf, den es nicht
+gibt, eine Wertung ohne ihren Wettkampf und eine doppelte Kennung.
+
+**Prüfprogramm:** Bei der Ausschreibung bestehen in DSV8 261 von 272 Regeln, in DSV7 251 von 262.
+1.2.0 bestand 247 und 237. Die elf übrigen sind in beiden Versionen dieselben und so gewollt:
+
+- Aus- und Nachschwimmen nimmt auch die Ausschreibung an, mit Hinweis (drei Regeln).
+- Vertauschte Jahrgänge bleiben stehen (zwei Regeln).
+- Ein Finale ohne Qualifikation ist nur eine Warnung (Abschnitt 13.3).
+- Eine leere Zahl der Teilnehmenden wird nicht zu 1. Sie könnte auch bei einer Staffel fehlen.
+- Fehlt die Pflichtzeile `AUSSCHREIBUNGIMNETZ`, ergänzt der Schreiber sie leer.
+- Eine leere Zeile `BESONDERES` entfällt, statt das Schreiben zu verhindern.
+- Die Warnung, dass eine Wertung nicht zum Geschlecht des Wettkampfs passt, zählt zweimal: Das
+  Programm probiert jedes Geschlecht in nur einer der beiden Zeilen aus. Gelesen und geschrieben
+  wird richtig.
+
+**Fuzzing** fand einen stillen Fehler: `Technik::Unbekannt(" R")` wurde als `R` geschrieben und kam
+als Rücken zurück. Das lehnt der Schreiber jetzt ab.
+
+**Gemessen** (`messen.yml`), mit allen vier Listenarten: Die acht nativen Dateien haben 13,1 MB,
+gepackt 5,6 MB. Im Browser lädt `init()` 267 KB. Eine Ausschreibung von 90 KB liest Version 2 in
+0,72 bis 0,89 der Zeit von 1.2.0 und schreibt sie in 0,70 bis 0,85. Das ist weniger Vorsprung als
+bei Protokollen, weil 1.2.0 hier schneller ist; `probes/bench.mjs` hat deshalb eigene Grenzen.
+
+### 13.6 Was Paket 8 ergeben hat
 
 **Größe.** Zwei Einsparungen ohne Verlust, jeweils einzeln gemessen am Stand mit den beiden
 Ergebnislisten (WebAssembly mit gzip, vorher 239 KB):
@@ -2263,6 +2382,7 @@ Zusammen lädt `init()`:
 | ----------------------------- | ------- | ------- |
 | beide Ergebnislisten          | 247 KB  | 177 KB  |
 | dazu die Meldeliste (Paket 5) | 303 KB  | 235 KB  |
+| alle vier Listen (Paket 6)    | 331 KB  | 267 KB  |
 | acht native Dateien, entpackt | 12,4 MB | 11,6 MB |
 | acht native Dateien, mit gzip | 5,4 MB  | 5,0 MB  |
 
@@ -2274,12 +2394,31 @@ Zusammen lädt `init()`:
 - **Was bleibt,** wächst mit jeder Listenart: das Lesen des Modells aus JSON (bei zwei Listen rund
   100 KB entpackt), Leser und Schreiber. `npm/scripts/wasm-groesse.mjs` schlüsselt es auf.
 
-**Geprüft** in Chromium 161, Firefox 162 und WebKit 27 auf GitHub: 172 Dateien ergeben dasselbe wie
-nativ, darunter 44, deren Listenart noch nicht gelesen wird und denselben Fehler ergibt. `init()`
+**Geprüft** in Chromium 161, Firefox 162 und WebKit 27 auf GitHub: 173 Dateien ergeben dasselbe wie
+nativ, auch beim Umwandeln und beim Anlegen einer Meldung. `init()`
 dauert dort 27 bis 48 ms ohne Netz.
 
 **Vite und Worker:** Vite baut Worker ohne `worker: { format: 'es' }` laut seiner Dokumentation in
 einem Format, das keine nachgeladenen Teile kennt. Das steht in der LIESMICH und im Beispiel.
+
+### 13.7 Was Paket 7 ergeben hat
+
+- **Ein eigener Lader** (`npm/dsv/lader.cjs`) statt des von napi-rs erzeugten: acht wörtliche
+  `require`, damit Next.js die Dateien findet. Fehlt das System, sagt schon der Import mit
+  `unsupported-platform`, welche acht es gibt und dass `dsv-web` überall läuft.
+- **`pakete.yml`** baut acht Dateien, vergleicht ihren Commit, packt einmal und prüft genau diesen
+  Tarball: Windows, macOS und Linux je x64 und ARM64 mit Node.js 22, 24 und 26, dazu Alpine und
+  glibc 2.28. Überall ergeben 173 Dateien dieselben Prüfsummen für Lesen, Prüfen, Schreiben und
+  Packen. Für macOS mit ARM fragt ein zweiter und dritter Versuch eine andere Fassung an; ohne
+  bestandenen Versuch bleibt der Lauf rot.
+- **Windows** bindet die C-Laufzeit fest ein. Ohne das verlangte die Datei eine Bibliothek, die auf
+  einem frischen Windows fehlt.
+- **Größe mit allen vier Listenarten:** 5,9 MB gepackt, 13,4 MB entpackt; erlaubt sind 8 und 16.
+- **Gleichheit:** Beide Ergebnislisten liefern in 82 Dateien dieselben 93.373 Angaben wie 1.2.0
+  (`npm/tests/ergebnisse.ts`). Einzige Abweichung: Wörtlich wiederholte Zwischenzeiten stehen nur
+  noch einmal da.
+- **Anleitungen:** `npm/tests/doku.ts` führt jedes Beispiel aus, die alten gegen 1.2.0, und
+  verlangt für jede der 420 exportierten Angaben eine Beschreibung.
 
 ## 14. Risiken
 

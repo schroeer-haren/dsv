@@ -25,6 +25,7 @@ use crate::schema::{FieldType, JgAk, Version};
 #[non_exhaustive]
 pub enum Wertungsklasse {
     /// Offene Klasse.
+    #[cfg_attr(feature = "serde", serde(deserialize_with = "no_fields"))]
     Offen,
     /// Jahrgänge vom ältesten bis zum jüngsten. Mindestens eine Grenze ist angegeben, und
     /// für „ohne Grenze“ steht `None`, nie 0 oder 9999; sonst scheitert das Schreiben.
@@ -54,6 +55,18 @@ pub enum Wertungsklasse {
         /// Obere Grenze.
         bis: String,
     },
+}
+
+/// Lehnt Grenzen an der offenen Klasse ab. `deny_unknown_fields` übergeht Varianten ohne Felder,
+/// und die Grenzen fielen still weg.
+#[cfg(feature = "serde")]
+fn no_fields<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<(), D::Error> {
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct NoFields {}
+
+    let NoFields {} = serde::Deserialize::deserialize(deserializer)?;
+    Ok(())
 }
 
 /// Eine Angabe zur Klasse, die in der Datei etwas anderes hieße.

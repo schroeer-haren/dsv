@@ -8,8 +8,8 @@ fn ausschreibung_lesen() -> Test {
     let bytes = include_bytes!("../../../../test/fixtures/synth/ausschreibung.dsv8");
     let ausschreibung = dsv::read_as::<Wettkampfdefinitionsliste>(bytes)?.liste;
 
-    let schluss = ausschreibung.meldeschluss.as_ref().ok_or("kein Meldeschluss")?;
-    assert_eq!(format!("{} um {} Uhr", schluss.datum, schluss.uhrzeit), "2027-01-03 um 18:00 Uhr");
+    let schluss = ausschreibung.meldeschluss.as_ref().and_then(|schluss| schluss.datum);
+    assert_eq!(schluss.ok_or("kein Meldeschluss")?.to_string(), "2027-01-03");
 
     for wettkampf in &ausschreibung.wettkaempfe {
         let klassen: Vec<Option<bool>> = wettkampf

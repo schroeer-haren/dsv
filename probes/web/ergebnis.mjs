@@ -35,12 +35,41 @@ export function ergebnis(dsv, bytes) {
       dsv.check({ ...kaputt, wettkaempfe: [{}, ...wettkaempfe] }, { version, language: 'de' });
     });
   const entpacken = versuch(() => dsv.unpack(bytes));
+  const umwandeln =
+    liste && versuch(() => [7, 8].map((version) => dsv.convert(liste, { version })));
+  const melden =
+    liste?.listenart === 'Wettkampfdefinitionsliste' &&
+    versuch(() => {
+      const meldung = dsv.neueMeldung(liste, {
+        erzeuger: { software: 'Probe', version: '1', kontakt: 'info@example.org' },
+        verein: { name: 'SV Musterstadt', kennzahl: '1234', landesverband: 9, nation: 'GER' },
+        ansprechpartner: { name: 'Muster, Mia', email: 'mia@example.org' },
+      });
+      return { meldung, text: versuch(() => dsv.write(meldung, { version }).text) };
+    });
+  const auszuege =
+    liste?.vereine &&
+    versuch(() =>
+      liste.vereine
+        .slice(0, 3)
+        .map(({ name, kennzahl = '0' }) => dsv.fuerVerein(liste, kennzahl, { name })),
+    );
   const dokument = versuch(() => {
     const document = dsv.DsvDocument.parse(bytes);
     const { text, listenart } = document;
     return { text, listenart, zeilen: document.lines(), elemente: document.elements() };
   });
-  return JSON.stringify({ lesen, schreiben, pruefen, formfehler, entpacken, dokument });
+  return JSON.stringify({
+    lesen,
+    schreiben,
+    pruefen,
+    formfehler,
+    entpacken,
+    umwandeln,
+    melden,
+    auszuege,
+    dokument,
+  });
 }
 
 export async function summe(text) {

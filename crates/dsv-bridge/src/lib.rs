@@ -13,28 +13,30 @@ mod repair;
 use std::collections::BTreeMap;
 
 use dsv::{
-    Diagnostic, DiagnosticCode, Document, EditError, Ergebnisliste, FieldEdit, Language, LineKind,
-    Liste, Model, PackError, PackedFile, ReadError, ReadOptions, Reading, Severity,
-    Vereinsmeldeliste, Version, WriteError, WriteOptions,
+    Change, Diagnostic, DiagnosticCode, Document, EditError, Ergebnisliste, FieldEdit, Language,
+    LineKind, Liste, Model, PackError, PackedFile, ReadError, ReadOptions, Reading, Severity,
+    Vereinsmeldeliste, Version, Wettkampfdefinitionsliste, WriteError, WriteOptions,
 };
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use explain::explain;
 
-/// Liest eine Datei. `options`: `{ expect?, language?, maxUnpackedBytes? }`.
+/// Liest eine Datei. `options`: `{ expect?, language?, maxBytes? }`.
 #[must_use]
 pub fn read(data: &[u8], options: &str) -> String {
     respond(|| {
-        let ReadInput { expect, language, max_unpacked_bytes } =
-            parse("options", options, Language::En)?;
+        let ReadInput { expect, language, max_bytes } = parse("options", options, Language::En)?;
         let language = language.into();
         let mut options = ReadOptions::new();
-        if let Some(bytes) = max_unpacked_bytes {
-            options = options.max_unpacked_bytes(bytes);
+        if let Some(bytes) = max_bytes {
+            options = options.max_bytes(bytes);
         }
         match expect {
             None => reading(options.read(data), language),
+            Some(Expect::Wettkampfdefinitionsliste) => {
+                reading(options.read_as::<Wettkampfdefinitionsliste>(data), language)
+            }
             Some(Expect::Vereinsmeldeliste) => {
                 reading(options.read_as::<Vereinsmeldeliste>(data), language)
             }
@@ -45,7 +47,7 @@ pub fn read(data: &[u8], options: &str) -> String {
     })
 }
 
-/// Holt die Datei aus einer gepackten. `options`: `{ language?, maxUnpackedBytes? }`.
+/// Holt die Datei aus einer gepackten. `options`: `{ language?, maxBytes? }`.
 #[must_use]
 pub fn unpack(data: &[u8], options: &str) -> String {
     respond(|| {
@@ -88,6 +90,17 @@ pub fn write(liste: &str, options: &str) -> String {
     })
 }
 
+/// Bereitet ein Modell für eine andere Version vor. `options`: `{ version, language?, broken? }`.
+#[must_use]
+pub fn convert(liste: &str, options: &str) -> String {
+    respond(|| {
+        let options: WriteInput = parse("options", options, Language::En)?;
+        let liste = model(liste, &options)?;
+        let conversion = dsv::convert(liste, options.version()?);
+        Ok(ok(&ConversionOutput { liste: conversion.liste, changes: conversion.changes }))
+    })
+}
+
 /// Packt eine geschriebene DSV8-Datei. Der Inhalt steht als Base64 in der Antwort, weil sie
 /// JSON ist.
 #[must_use]
@@ -100,12 +113,12 @@ pub fn pack(name: &str, text: &str) -> String {
 
 /// Zerlegt eine Datei, ohne sie zu deuten. Den Text selbst schickt die Antwort nur bei einer
 /// gepackten zurück, und Zeilen ohne Element zählt sie nicht auf: Beides hat die andere Seite
-/// sonst schon. `options`: `{ language?, maxUnpackedBytes? }`.
+/// sonst schon. `options`: `{ language?, maxBytes? }`.
 #[must_use]
 pub fn document(data: &[u8], options: &str) -> String {
     respond(|| {
         let input: UnpackInput = parse("options", options, Language::En)?;
-        let document = input.options().document(data).map_err(|e| input.failure(&e))?;
+        let document = input.options().read_document(data).map_err(|e| input.failure(&e))?;
         let text = document.name().map(|_| document.as_str());
         Ok(ok(&DocumentOutput::new(&document, text)))
     })
@@ -117,7 +130,10 @@ pub fn document(data: &[u8], options: &str) -> String {
 pub fn document_set_fields(data: &[u8], edits: &str) -> String {
     respond(|| {
         let edits: Vec<EditInput> = parse("edits", edits, Language::En)?;
-        let mut document = Document::parse(data).map_err(|e| Failure::read(&e, Language::En))?;
+        // Wie groß die Datei sein darf, hat sich beim Einlesen entschieden.
+        let options = ReadOptions::new().max_bytes(usize::MAX);
+        let document = options.read_document(data);
+        let mut document = document.map_err(|e| Failure::read(&e, Language::En))?;
         document
             .set_fields(edits.into_iter().map(|e| FieldEdit::new(e.line, e.field, e.value)))
             .map_err(|error| Failure::edit(&error))?;
@@ -146,7 +162,7 @@ struct ReadInput {
     expect: Option<Expect>,
     #[serde(default)]
     language: LanguageInput,
-    max_unpacked_bytes: Option<usize>,
+    max_bytes: Option<usize>,
 }
 
 #[derive(Deserialize)]
@@ -154,13 +170,13 @@ struct ReadInput {
 struct UnpackInput {
     #[serde(default)]
     language: LanguageInput,
-    max_unpacked_bytes: Option<usize>,
+    max_bytes: Option<usize>,
 }
 
 impl UnpackInput {
     fn options(&self) -> ReadOptions {
         let options = ReadOptions::new();
-        self.max_unpacked_bytes.map_or(options, |bytes| options.max_unpacked_bytes(bytes))
+        self.max_bytes.map_or(options, |bytes| options.max_bytes(bytes))
     }
 
     fn failure(&self, error: &ReadError) -> Failure {
@@ -170,6 +186,7 @@ impl UnpackInput {
 
 #[derive(Deserialize)]
 enum Expect {
+    Wettkampfdefinitionsliste,
     Vereinsmeldeliste,
     Ergebnisliste,
 }
@@ -246,6 +263,12 @@ struct UnpackedOutput<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     name: Option<&'a str>,
     text: &'a str,
+}
+
+#[derive(Serialize)]
+struct ConversionOutput {
+    liste: Liste,
+    changes: Vec<Change>,
 }
 
 #[derive(Serialize)]
@@ -366,7 +389,7 @@ enum Problem {
     #[serde(rename_all = "camelCase")]
     Input {
         code: &'static str,
-        severity: &'static str,
+        severity: Severity,
         data_lost: bool,
         #[serde(skip_serializing_if = "Option::is_none")]
         path: Option<String>,
@@ -380,6 +403,12 @@ struct Failed<'a> {
 }
 
 impl Failure {
+    /// Von dieser Eingabe ist sonst nichts geprüft.
+    fn unchecked(mut self, language: Language) -> Self {
+        self.diagnostics.push(Problem::skipped(false, language));
+        self
+    }
+
     fn read(error: &ReadError, language: Language) -> Self {
         let (line, value, expected) = match error {
             ReadError::InvalidEncoding { line } => (Some(*line), None, None),
@@ -390,7 +419,7 @@ impl Failure {
             ReadError::WrongListenart { expected, found } => {
                 (None, Some(found.to_string()), Some((*expected).to_owned()))
             }
-            ReadError::TooLarge { limit } => (None, None, Some(format!("0..{limit}"))),
+            ReadError::TooLarge { limit } => (None, None, Some(format!("<= {limit} bytes"))),
             _ => (None, None, None),
         };
         let (code, message) = (error.code(), error.message(language));
@@ -426,10 +455,21 @@ impl Failure {
 }
 
 impl Problem {
+    /// Der Hinweis, dass ein Teil der Prüfungen noch aussteht.
+    fn skipped(is_checked: bool, language: Language) -> Self {
+        Self::Input {
+            code: "checks-skipped",
+            severity: Severity::Info,
+            data_lost: false,
+            path: None,
+            message: skipped(is_checked, language).to_owned(),
+        }
+    }
+
     const fn input(path: String, message: String) -> Self {
         Self::Input {
             code: "invalid-input",
-            severity: "error",
+            severity: Severity::Error,
             data_lost: false,
             path: Some(path),
             message,
@@ -440,16 +480,19 @@ impl Problem {
 /// Liest ein Modell.
 fn model(json: &str, options: &WriteInput) -> Result<Liste, Failure> {
     let language = options.language.into();
+    let scan = json_path::scan(json);
     if json.starts_with('[') {
         let message = explain("invalid type: sequence, expected struct ", "liste", language);
-        return Err(Failure::input("liste", &message));
+        return Err(Failure::input("liste", &message).unchecked(language));
     }
-    // Zuerst nur die Art: Sie entscheidet, welche Felder es geben darf.
-    let Head { listenart } = parse("liste", json, language)?;
-    match listenart.as_deref() {
-        Some("Vereinsmeldeliste") => sound(json, options, Liste::Vereinsmeldeliste),
-        Some("Wettkampfergebnisliste" | "Vereinsergebnisliste") => {
-            sound(json, options, Liste::Ergebnisliste)
+    // Die Art entscheidet, welche Felder es geben darf.
+    match scan.listenart {
+        Some(b"Wettkampfdefinitionsliste") => {
+            sound(json, &scan, options, Liste::Wettkampfdefinitionsliste)
+        }
+        Some(b"Vereinsmeldeliste") => sound(json, &scan, options, Liste::Vereinsmeldeliste),
+        Some(b"Wettkampfergebnisliste" | b"Vereinsergebnisliste") => {
+            sound(json, &scan, options, Liste::Ergebnisliste)
         }
         _ => Err(Failure::input(
             "listenart",
@@ -457,7 +500,8 @@ fn model(json: &str, options: &WriteInput) -> Result<Liste, Failure> {
                 Language::De => "Erwartet ist der Name einer Liste, etwa Vereinsmeldeliste",
                 _ => "expected the name of a list such as Vereinsmeldeliste",
             },
-        )),
+        )
+        .unchecked(language)),
     }
 }
 
@@ -465,21 +509,24 @@ fn model(json: &str, options: &WriteInput) -> Result<Liste, Failure> {
 /// an den übrigen Angaben falsch ist.
 fn sound<L: Model + DeserializeOwned>(
     json: &str,
+    scan: &json_path::Scan<'_>,
     options: &WriteInput,
     wrap: fn(L) -> Liste,
 ) -> Result<Liste, Failure> {
     let language = options.language.into();
     let version = options.version()?;
-    let mut repaired = repair::read::<L>(json, options.broken.clone(), language);
-    if repaired.is_sound()
-        && let Some(liste) = repaired.model.take()
+    if scan.misplaced_list.is_none()
+        && options.broken.is_empty()
+        && let Ok(liste) = serde_json::from_str(json)
     {
         return Ok(wrap(liste));
     }
+    let repaired = repair::read::<L>(json, options.broken.clone(), language);
     let mut diagnostics = Vec::new();
     for problem in &repaired.problems {
         diagnostics.push(Problem::input(problem.path.clone(), problem.message.clone()));
     }
+    let is_checked = repaired.model.is_some();
     let findings = repaired.model.as_ref().map(|liste| dsv::check(liste, version));
     let findings: Vec<_> = findings
         .into_iter()
@@ -496,7 +543,7 @@ fn sound<L: Model + DeserializeOwned>(
     if more {
         diagnostics.push(Problem::Input {
             code: "too-many-diagnostics",
-            severity: "warning",
+            severity: Severity::Warning,
             data_lost: false,
             path: None,
             message: match language {
@@ -506,6 +553,7 @@ fn sound<L: Model + DeserializeOwned>(
             .to_owned(),
         });
     }
+    diagnostics.push(Problem::skipped(is_checked, language));
     // Den Satz bildet die andere Seite, sie kennt auch ihre eigenen Stellen.
     let message = repaired.problems.first().map(|problem| problem.message.clone());
     Err(Failure {
@@ -516,10 +564,35 @@ fn sound<L: Model + DeserializeOwned>(
     })
 }
 
+/// Was neben den genannten Fehlern noch offen ist.
+const fn skipped(is_checked: bool, language: Language) -> &'static str {
+    match (is_checked, language) {
+        (true, Language::De) => {
+            "Verweise, doppelte Einträge und Regeln über mehrere Angaben werden erst danach geprüft"
+        }
+        (true, _) => {
+            "references, duplicates and rules across several fields are only checked after that"
+        }
+        (false, Language::De) => "Alles Übrige wird erst danach geprüft",
+        (false, _) => "everything else is only checked after that",
+    }
+}
+
 /// Ob ein Fehler nur an seinem Feld liegt. Alles andere, etwa ein Verweis ins Leere, könnte auch von
 /// einem Ersatzwert an anderer Stelle herrühren.
 fn is_local(diagnostic: &Diagnostic) -> bool {
+    // Viele Zeilen wiederholen Nummer, Art oder Kennung des Eintrags, zu dem sie gehören, etwa eine
+    // Wertung die Art ihres Wettkampfs. Im Modell steht die Angabe nur dort; der Pfad nennt dann den
+    // Eintrag statt des Felds.
+    let is_key = matches!(
+        diagnostic.field.as_deref(),
+        Some("wettkampfnr" | "wettkampfart" | "veranstaltungsId" | "veranstaltungsIdStaffel")
+    );
+    let last = diagnostic.path.as_deref().and_then(|path| path.rsplit('.').next());
+    let is_repeated =
+        is_key && !matches!(last, Some("nummer" | "art" | "id" | "person" | "wettkampf"));
     diagnostic.severity == Severity::Error
+        && !is_repeated
         && matches!(
             diagnostic.code,
             DiagnosticCode::MissingRequiredField
@@ -529,12 +602,6 @@ fn is_local(diagnostic: &Diagnostic) -> bool {
                 | DiagnosticCode::ImplausibleValue
                 | DiagnosticCode::ForbiddenCharacter
         )
-}
-
-/// Was ein Modell über sich selbst sagt; alles andere bleibt hier außer Acht.
-#[derive(Deserialize)]
-struct Head {
-    listenart: Option<String>,
 }
 
 fn base64(bytes: &[u8]) -> String {
@@ -631,12 +698,115 @@ mod tests {
     fn stellen(liste: &serde_json::Value, options: &str) -> Vec<String> {
         let antwort = json(&write(&liste.to_string(), options));
         let befunde = antwort["error"]["diagnostics"].as_array().cloned().unwrap_or_default();
-        befunde.iter().map(|d| d["path"].as_str().unwrap_or("-").to_owned()).collect()
+        // Dass etwas offen bleibt, steht genau dann da, wenn die Form nicht stimmt.
+        let offen = befunde.iter().filter(|d| d["code"] == "checks-skipped").count();
+        assert_eq!(offen, usize::from(antwort["error"]["code"] == "invalid-input"), "{antwort}");
+        befunde
+            .iter()
+            .filter(|d| d["code"] != "checks-skipped")
+            .map(|d| d["path"].as_str().unwrap_or("-").to_owned())
+            .collect()
+    }
+
+    #[test]
+    fn grosse_dateien_brauchen_eine_groessere_grenze() {
+        for antwort in [read(DATEI, r#"{"maxBytes":10}"#), unpack(DATEI, r#"{"maxBytes":10}"#)] {
+            let error = &json(&antwort)["error"];
+            assert_eq!(error["code"], "too-large");
+            assert_eq!(error["expected"], "<= 10 bytes");
+        }
+        // Ändern lässt sich, was sich einlesen ließ.
+        let mut gross = DATEI.to_vec();
+        gross.resize(17 << 20, b'\n');
+        assert_eq!(json(&document(&gross, "{}"))["error"]["code"], "too-large");
+        let edits = r#"[{"line":2,"field":"software","value":"x"}]"#;
+        assert!(json(&document_set_fields(&gross, edits))["ok"].is_object());
+    }
+
+    #[test]
+    fn saetze_kuerzen_fremden_text() {
+        let zeile = format!("FORMAT:Mustermann, Max geb. 2012{};8;", " x".repeat(5000));
+        let error = &json(&read(zeile.as_bytes(), r#"{"language":"de"}"#))["error"];
+        assert_eq!(error["code"], "unknown-listenart");
+        assert!(error["message"].as_str().unwrap().chars().count() < 100, "{error}");
+        assert_eq!(error["value"].as_str().unwrap().chars().count(), 200);
+
+        let mut liste = json(&read(DATEI, "{}"))["ok"]["liste"].clone();
+        liste["wettkaempfe"][0]["nummer"] = "Mustermann, Max ".repeat(500).into();
+        liste["y".repeat(500)] = 1.into();
+        let antwort = json(&write(&liste.to_string(), r#"{"version":8}"#));
+        for befund in antwort["error"]["diagnostics"].as_array().unwrap() {
+            let message = befund["message"].as_str().unwrap();
+            assert!(!message.contains(&"Mustermann, Max ".repeat(3)), "{message}");
+            assert!(!message.contains(&"y".repeat(41)), "{message}");
+        }
+    }
+
+    /// An einem fehlerfreien Modell ist genau die eine Stelle falsch, die kaputt ist.
+    #[test]
+    fn ein_kaputtes_feld_zieht_keine_folgefehler_nach_sich() {
+        let mut gefunden = Vec::new();
+        for datei in [AUSSCHREIBUNG, MELDUNG, DATEI] {
+            let mut gut = json(&read(datei, "{}"))["ok"]["liste"].clone();
+            gut["wettkaempfe"][0]["technik"] = "schmetterling".into();
+            gut["wettkaempfe"][0]["ausuebung"] = "kicks-bauchlage".into();
+            assert!(json(&write(&gut.to_string(), r#"{"version":8}"#))["ok"].is_object());
+            for pfad in alle_pfade(&gut) {
+                // Ein ersetzter Eintrag hat wirklich alles verloren, was er enthielt.
+                if gut.pointer(&pfad).is_some_and(|v| v.is_object() || v.is_array()) {
+                    continue;
+                }
+                for wert in ["{}", "true"] {
+                    let mut liste = gut.clone();
+                    *liste.pointer_mut(&pfad).unwrap() = json(wert);
+                    let antwort = json(&write(&liste.to_string(), r#"{"version":8}"#));
+                    if antwort["error"]["code"] != "invalid-input" {
+                        continue;
+                    }
+                    let befunde = antwort["error"]["diagnostics"].as_array().unwrap();
+                    let folge = befunde
+                        .iter()
+                        .find(|d| d["severity"] == "error" && d["code"] != "invalid-input");
+                    if let Some(folge) = folge {
+                        gefunden
+                            .push(format!("{pfad} {wert}: {} {}", folge["path"], folge["field"]));
+                    }
+                }
+            }
+        }
+        assert!(gefunden.is_empty(), "{gefunden:#?}");
+    }
+
+    const MELDUNG: &[u8] = include_bytes!("../../../test/fixtures/synth/vereinsmeldung.dsv8");
+    const AUSSCHREIBUNG: &[u8] = include_bytes!("../../../test/fixtures/synth/ausschreibung.dsv8");
+
+    /// Die Stellen eines Modells, in der Schreibweise von `pointer`, ohne das Ganze und seine Art.
+    fn alle_pfade(liste: &serde_json::Value) -> Vec<String> {
+        fn sammeln(value: &serde_json::Value, pfad: &str, alle: &mut Vec<String>) {
+            alle.push(pfad.to_owned());
+            match value {
+                serde_json::Value::Object(fields) => {
+                    for (name, value) in fields {
+                        sammeln(value, &format!("{pfad}/{name}"), alle);
+                    }
+                }
+                serde_json::Value::Array(items) => {
+                    for (index, value) in items.iter().enumerate() {
+                        sammeln(value, &format!("{pfad}/{index}"), alle);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut alle = Vec::new();
+        sammeln(liste, "", &mut alle);
+        assert!(alle.len() > 100, "{}", alle.len());
+        alle.retain(|pfad| !pfad.is_empty() && pfad != "/listenart");
+        alle
     }
 
     #[test]
     fn nennt_alle_formfehler_auf_einmal() {
-        const MELDUNG: &[u8] = include_bytes!("../../../test/fixtures/synth/vereinsmeldung.dsv8");
         let mut liste = json(&read(MELDUNG, "{}"))["ok"]["liste"].clone();
         liste["verein"]["kennzahl"] = "12".into();
         liste["erzeuger"] = serde_json::json!(["a"]);
@@ -692,42 +862,66 @@ mod tests {
     /// zu sehen, was auch davor steht.
     #[test]
     fn kein_kaputtes_feld_verdeckt_ein_anderes() {
-        fn pfade(value: &serde_json::Value, pfad: &str, alle: &mut Vec<String>) {
-            alle.push(pfad.to_owned());
-            match value {
-                serde_json::Value::Object(fields) => {
-                    for (name, value) in fields {
-                        pfade(value, &format!("{pfad}/{name}"), alle);
-                    }
-                }
-                serde_json::Value::Array(items) => {
-                    for (index, value) in items.iter().enumerate() {
-                        pfade(value, &format!("{pfad}/{index}"), alle);
-                    }
-                }
-                _ => {}
-            }
-        }
-        const MELDUNG: &[u8] = include_bytes!("../../../test/fixtures/synth/vereinsmeldung.dsv8");
         for (datei, zuletzt) in [(MELDUNG, "verein"), (DATEI, "vereine[0]")] {
             let gut = json(&read(datei, "{}"))["ok"]["liste"].clone();
-            let mut alle = Vec::new();
-            pfade(&gut, "", &mut alle);
-            assert!(alle.len() > 100, "{}", alle.len());
-            for pfad in alle.iter().filter(|p| !p.is_empty() && *p != "/listenart") {
+            for pfad in alle_pfade(&gut) {
                 for wert in ["{}", "[]", "[[]]", "-1", "1.5", "true", "null", "\"\"", "{\"x\":1}"] {
                     let mut liste = gut.clone();
                     let verein = if zuletzt == "verein" { "/verein" } else { "/vereine/0" };
                     if pfad.starts_with(&verein[..7]) {
                         continue;
                     }
-                    *liste.pointer_mut(pfad).unwrap() = json(wert);
+                    *liste.pointer_mut(&pfad).unwrap() = json(wert);
                     liste.pointer_mut(verein).unwrap()["name"] = 5.into();
                     let gefunden = stellen(&liste, r#"{"version":8}"#);
                     let name = format!("{zuletzt}.name");
                     assert!(gefunden.contains(&name), "{pfad} {wert}: {gefunden:?}");
                 }
             }
+        }
+    }
+
+    /// Beide Pauschalen schreiben sich gleich. In JSON behalten sie ihre Bedeutung.
+    #[test]
+    fn pauschale_uebersteht_json_und_umwandlung() {
+        let datei = include_bytes!("../../../test/fixtures/synth/bankverbindung-dsv7.dsv7");
+        let gelesen = json(&read(datei, r#"{"expect":"Wettkampfdefinitionsliste"}"#));
+        let liste = &gelesen["ok"]["liste"];
+        assert_eq!(liste["listenart"], "Wettkampfdefinitionsliste");
+        assert_eq!(liste["meldegelder"][0]["art"], "pauschale-je-meldung");
+        let geschrieben = json(&write(&liste.to_string(), r#"{"version":7}"#));
+        let text = geschrieben["ok"]["text"].as_str().unwrap();
+        assert_eq!(json(&read(text.as_bytes(), "{}"))["ok"]["liste"], *liste);
+        let abgelehnt = json(&write(&liste.to_string(), r#"{"version":8}"#));
+        let befunde = abgelehnt["error"]["diagnostics"].as_array().unwrap();
+        assert!(
+            befunde
+                .iter()
+                .any(|b| { b["code"] == "not-in-version" && b["path"] == "meldegelder[0].art" })
+        );
+
+        let neu = json(&convert(&liste.to_string(), r#"{"version":8}"#));
+        assert_eq!(neu["ok"]["liste"]["meldegelder"][0]["art"], "pauschale-je-verein");
+        assert_eq!(
+            neu["ok"]["changes"],
+            json(
+                r#"[{"kind":"meaning-changed","path":"meldegelder[0].art",
+                "before":"pauschale-je-meldung","after":"pauschale-je-verein"},
+                {"kind":"input-needed","path":"bankverbindung.kontoinhaber"}]"#
+            )
+        );
+        let mut neu = neu["ok"]["liste"].clone();
+        neu["bankverbindung"]["kontoinhaber"] = "SV Musterstadt".into();
+        let geschrieben = json(&write(&neu.to_string(), r#"{"version":8}"#));
+        let text = geschrieben["ok"]["text"].as_str().unwrap();
+        assert_eq!(json(&read(text.as_bytes(), "{}"))["ok"]["liste"], neu);
+    }
+
+    #[test]
+    fn unbekannte_listenart() {
+        for liste in ["{}", r#"{"listenart":"Meldung"}"#] {
+            let antwort = json(&write(liste, r#"{"version":8}"#));
+            assert_eq!(antwort["error"]["diagnostics"][0]["path"], "listenart");
         }
     }
 
@@ -759,7 +953,7 @@ mod tests {
             (&dokument["ok"]["name"], &dokument["ok"]["text"]),
             (&"a.DSV8".into(), &text.into())
         );
-        let antwort = json(&read(&gepackt, r#"{"maxUnpackedBytes":10}"#));
+        let antwort = json(&read(&gepackt, r#"{"maxBytes":10}"#));
         assert_eq!(antwort["error"]["code"], "too-large");
     }
 

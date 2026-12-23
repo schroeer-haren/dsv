@@ -33,7 +33,10 @@ export function submit<T>(
 ): T {
   const { language = 'en' } = options;
   const { json, problems } = inspectInput(liste, language);
-  if (problems.length > LIMIT) throw invalidInput(problems, language);
+  if (problems.length > LIMIT) {
+    const skipped = note('checks-skipped', 'info', SKIPPED[language]);
+    throw invalidInput([...problems, skipped], language);
+  }
   // Dort steht jetzt `null`. Rust prüft alles Übrige und übergeht, was daraus folgt.
   const broken = problems.map(({ path = '' }) => path);
   try {
@@ -115,12 +118,7 @@ function inspect(value: unknown, inspection: Inspection): void {
   const problem = reject(value, parents);
   if (problem !== undefined) {
     if (problems.length === LIMIT) {
-      problems.push({
-        code: 'too-many-diagnostics',
-        severity: 'warning',
-        dataLost: false,
-        message: MORE[language],
-      });
+      problems.push(note('too-many-diagnostics', 'warning', MORE[language]));
       return;
     }
     problems.push({
@@ -160,6 +158,18 @@ function pathOf(path: Inspection['path']): string {
     .replace(/^\./, '');
 }
 
+function note(
+  code: Diagnostic['code'],
+  severity: Diagnostic['severity'],
+  message: string,
+): Diagnostic {
+  return { code, severity, dataLost: false, message };
+}
+
+const SKIPPED: Text = {
+  de: 'Alles Übrige wird erst danach geprüft',
+  en: 'everything else is only checked after that',
+};
 const MORE: Text = {
   de: 'Weitere Fehler sind nicht aufgeführt',
   en: 'more errors are not listed',

@@ -7,6 +7,7 @@ export const VERSION: string;
 export function read(data: Uint8Array, options: string): string;
 export function check(liste: string, options: string): string;
 export function write(liste: string, options: string): string;
+export function convert(liste: string, options: string): string;
 export function pack(name: string, text: string): string;
 export function unpack(data: Uint8Array, options: string): string;
 export function document(data: Uint8Array, options: string): string;

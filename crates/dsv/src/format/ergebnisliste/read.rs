@@ -603,6 +603,7 @@ impl Builder {
                 qualifikation,
             } = kern;
             let index = self.liste.wettkaempfe.len();
+            let place = Place::ROOT.at("wettkaempfe", index);
             self.liste.wettkaempfe.push(Wettkampf {
                 nummer: key.nummer,
                 art: key.art.clone(),
@@ -613,10 +614,10 @@ impl Builder {
                 geschlecht,
                 bestenliste: bestenliste.value().unwrap_or_else(Bestenliste::missing),
                 qualifikation,
-                kommentar: source.kommentar(),
+                kommentar: source.kommentar(place, report),
                 wertungen: Vec::new(),
             });
-            report.locate(source.line, Place::ROOT.at("wettkaempfe", index));
+            report.locate(source.line, place);
             self.lines.wettkaempfe.insert(key.clone(), source.line);
             self.wettkaempfe.entry(key).or_insert(index);
         }

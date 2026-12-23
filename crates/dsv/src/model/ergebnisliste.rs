@@ -4,10 +4,18 @@
 //! nur anders auf Zeilen verteilt. Für beide gibt es deshalb ein Modell; `listenart` sagt,
 //! welche Datei es ist.
 
-use alloc::{collections::BTreeMap, string::String, vec::Vec};
+use alloc::{
+    borrow::ToOwned,
+    collections::{BTreeMap, BTreeSet},
+    format,
+    string::{String, ToString},
+    vec::Vec,
+};
 
-use super::{Ausrichter, Erzeuger, Qualifikation, Veranstaltung, Wertung, WettkampfKey};
-use crate::diagnostic::Loss;
+use super::{
+    Ausrichter, Erzeuger, Qualifikation, Veranstaltung, Wertung, WettkampfKey, moved, positions,
+};
+use crate::diagnostic::{Diagnostic, DiagnosticCode, Loss, MAX_VALUE, Severity, shorten};
 use crate::schema::Listenart;
 use crate::schema::codes::{
     Ausuebung, Bestenliste, Enm, Geschlecht, Kampfrichterposition, Nichtwertung, Technik,
@@ -100,6 +108,182 @@ impl Ergebnisliste {
             personen: Vec::new(),
             staffeln: Vec::new(),
             losses: Vec::new(),
+        }
+    }
+}
+
+impl Ergebnisliste {
+    /// Die Vereinsergebnisliste eines Vereins: seine Personen und Staffeln mit allen Starts,
+    /// dazu Abschnitte, Kampfgericht, Wettkämpfe und Wertungen vollständig. `None`, wenn kein
+    /// Verein der Liste diese Kennzahl hat.
+    ///
+    /// - Es zählt der Verein, den die Datei beim Ergebnis nennt, nach seiner Kennzahl. Fehlt sie
+    ///   dort, zählt der Name.
+    /// - Eine Startgemeinschaft ist ein eigener Verein mit eigener Kennzahl. Ihre Starts gehören
+    ///   nur ihr, nicht den Vereinen dahinter: Welche das sind, steht nicht in der Datei.
+    /// - Eine Staffel bekommt die Klasse ihrer Wertungen, wenn alle dieselbe haben. Sonst bleibt
+    ///   `klasse` leer, und `write` verlangt sie.
+    /// - Tragen mehrere Staffeln dieselbe Kennung, was nur im Protokoll geht, bekommen die
+    ///   späteren eine freie.
+    ///
+    /// `losses` kommen mit, außer sie betreffen erkennbar nur einen anderen Verein.
+    ///
+    /// **Teilen sich mehrere Vereine eine Kennzahl**, was in echten Protokollen vorkommt, wählt
+    /// `name` einen davon, so geschrieben wie unter `vereine`. Ohne `name` kommen alle zusammen, mit
+    /// der Warnung `ambiguous-reference`. Ein Ergebnis, dessen Vereinsname zu keinem von ihnen
+    /// passt, fehlt in der Auswahl nach Namen, mit der Warnung `unknown-verein`.
+    #[must_use]
+    pub fn fuer_verein(&self, kennzahl: Kennzahl, name: Option<&str>) -> Option<Vereinsauszug> {
+        // „0“ heißt „keine Kennzahl“ und bezeichnet niemanden.
+        let kennzahl = Some(kennzahl).filter(|kennzahl| kennzahl.is_some())?;
+        let gleiche = || self.vereine.iter().filter(|verein| verein.kennzahl == Some(kennzahl));
+        let verein = gleiche().find(|verein| name.is_none_or(|name| verein.name == name))?;
+        let geteilt = gleiche().any(|other| other.name != verein.name);
+        // Die Vereinsliste nennt den Verein nur einmal; eine abweichende Schreibweise am Ergebnis
+        // hat dort keinen Platz.
+        let bezug = Vereinsbezug::new(verein.name.as_str(), verein.kennzahl);
+        let gehoert_dazu = |other: &Vereinsbezug| {
+            let nummer = other.kennzahl.filter(|nummer| nummer.is_some());
+            let nach_namen = nummer.is_none() || (geteilt && name.is_some());
+            nummer.is_none_or(|nummer| nummer == kennzahl)
+                && (!nach_namen || other.name == verein.name)
+        };
+        let personen = self.personen.iter().filter(|person| gehoert_dazu(&person.verein));
+        let staffeln = self.staffeln.iter().filter(|staffel| gehoert_dazu(&staffel.verein));
+
+        let mut klassen = BTreeMap::new();
+        for wertung in self.wettkaempfe.iter().flat_map(|wettkampf| &wettkampf.wertungen) {
+            klassen.entry(wertung.id).or_insert(&wertung.klasse);
+        }
+        let mut staffeln: Vec<_> = staffeln
+            .map(|staffel| Staffel {
+                verein: bezug.clone(),
+                klasse: staffel.klasse.clone().or_else(|| klasse_der_starts(staffel, &klassen)),
+                ..staffel.clone()
+            })
+            .collect();
+        eigene_kennungen(&mut staffeln);
+
+        let gewaehlt = |other: &Verein| core::ptr::eq(other, verein);
+        let lists = [
+            ("vereine", positions(self.vereine.iter().map(gewaehlt))),
+            ("personen", positions(self.personen.iter().map(|p| gehoert_dazu(&p.verein)))),
+            ("staffeln", positions(self.staffeln.iter().map(|s| gehoert_dazu(&s.verein)))),
+        ];
+        let losses = self.losses.iter().filter_map(|loss| {
+            lists
+                .iter()
+                .try_fold(loss.clone(), |loss, (list, positions)| moved(loss, list, positions))
+        });
+        let losses = losses.collect();
+        let liste = Self {
+            listenart: Ergebnisart::Vereinsergebnisliste,
+            erzeuger: self.erzeuger.clone(),
+            veranstaltung: self.veranstaltung.clone(),
+            veranstalter: self.veranstalter.clone(),
+            ausrichter: self.ausrichter.clone(),
+            abschnitte: self.abschnitte.clone(),
+            kampfgericht: self.kampfgericht.clone(),
+            wettkaempfe: self.wettkaempfe.clone(),
+            vereine: Vec::from([verein.clone()]),
+            personen: personen
+                .map(|person| Person { verein: bezug.clone(), ..person.clone() })
+                .collect(),
+            staffeln,
+            losses,
+        };
+        let diagnostics =
+            if geteilt { self.geteilte_kennzahl(kennzahl, name.is_some()) } else { Vec::new() };
+        Some(Vereinsauszug { liste, diagnostics })
+    }
+
+    /// Was bei einer Kennzahl unklar bleibt, die mehrere Vereine tragen.
+    fn geteilte_kennzahl(&self, kennzahl: Kennzahl, nach_namen: bool) -> Vec<Diagnostic> {
+        let mut namen: Vec<&str> = Vec::new();
+        let mut zweiter = 0;
+        for (index, verein) in self.vereine.iter().enumerate() {
+            if verein.kennzahl == Some(kennzahl) && !namen.contains(&verein.name.as_str()) {
+                namen.push(&verein.name);
+                if namen.len() == 2 {
+                    zweiter = index;
+                }
+            }
+        }
+        let warning = |code, path, element: &str, field: &str, value: &str, expected| Diagnostic {
+            code,
+            severity: Severity::Warning,
+            data_lost: false,
+            line: None,
+            path: Some(path),
+            element: Some(element.to_owned()),
+            field: Some(field.to_owned()),
+            value: Some(shorten(value, MAX_VALUE).into_owned()),
+            expected,
+        };
+        if !nach_namen {
+            return Vec::from([warning(
+                DiagnosticCode::AmbiguousReference,
+                format!("vereine[{zweiter}].kennzahl"),
+                "VEREIN",
+                "vereinskennzahl",
+                &kennzahl.to_string(),
+                Some(namen.join(" | ")),
+            )]);
+        }
+        let personen = self.personen.iter().map(|person| &person.verein).enumerate();
+        let staffeln = self.staffeln.iter().map(|staffel| &staffel.verein).enumerate();
+        personen
+            .map(|(index, verein)| ("personen", "PNERGEBNIS", index, verein))
+            .chain(staffeln.map(|(index, verein)| ("staffeln", "STERGEBNIS", index, verein)))
+            .filter_map(|(list, element, index, verein)| {
+                let name = verein.name.as_str();
+                // Jede Schreibweise einmal.
+                if verein.kennzahl != Some(kennzahl) || namen.contains(&name) {
+                    return None;
+                }
+                namen.push(name);
+                let path = format!("{list}[{index}].verein.name");
+                let code = DiagnosticCode::UnknownVerein;
+                Some(warning(code, path, element, "verein", name, None))
+            })
+            .collect()
+    }
+}
+
+/// Was [`Ergebnisliste::fuer_verein`] liefert.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Vereinsauszug {
+    /// Die Vereinsergebnisliste.
+    pub liste: Ergebnisliste,
+    /// Warnungen, wenn sich mehrere Vereine die Kennzahl teilen.
+    pub diagnostics: Vec<Diagnostic>,
+}
+
+/// Die Klasse, in der eine Staffel überall gewertet wurde.
+fn klasse_der_starts(
+    staffel: &Staffel,
+    klassen: &BTreeMap<u32, &Wertungsklasse>,
+) -> Option<Wertungsklasse> {
+    let mut found = staffel
+        .starts
+        .iter()
+        .flat_map(|start| &start.platzierungen)
+        .map(|platzierung| klassen.get(&platzierung.wertung).copied());
+    let first = found.next()??;
+    found.all(|klasse| klasse == Some(first)).then(|| first.clone())
+}
+
+/// Gibt Staffeln, deren Kennung schon eine frühere trägt, die nächste freie.
+fn eigene_kennungen(staffeln: &mut [Staffel]) {
+    let mut used: BTreeSet<_> = staffeln.iter().map(|staffel| staffel.id).collect();
+    let mut seen = BTreeSet::new();
+    let mut free = (1..=u32::MAX).filter(|id| used.insert(*id));
+    for staffel in staffeln {
+        if !seen.insert(staffel.id)
+            && let Some(id) = free.next()
+        {
+            staffel.id = id;
         }
     }
 }

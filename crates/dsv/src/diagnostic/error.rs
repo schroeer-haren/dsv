@@ -29,11 +29,6 @@ pub enum ReadError {
         /// Die Angabe aus der Datei.
         found: String,
     },
-    /// Eine Listenart der Norm, die diese Vorversion noch nicht liest.
-    NotYetSupported {
-        /// Die Listenart der Datei.
-        found: Listenart,
-    },
     /// Eine andere Liste als verlangt.
     WrongListenart {
         /// Das verlangte Modell.
@@ -41,9 +36,9 @@ pub enum ReadError {
         /// Die Listenart der Datei.
         found: Listenart,
     },
-    /// Der Inhalt einer gepackten Datei ist zu groß.
+    /// Die Datei ist zu groß, bei einer gepackten ihr Inhalt.
     TooLarge {
-        /// Die Grenze in Bytes, siehe `ReadOptions::max_unpacked_bytes`.
+        /// Die Grenze in Bytes, siehe `ReadOptions::max_bytes`.
         limit: usize,
     },
     /// Eine gepackte Datei, die sich nicht entpacken lässt.
@@ -63,9 +58,12 @@ pub enum ArchiveProblem {
     Encrypted,
     /// Mehrteilig, ZIP64 oder anders als mit Deflate gepackt.
     Unsupported,
+    /// Die Datei darin ist selbst gepackt.
+    Nested,
     /// Nicht genau eine Datei im Archiv.
     WrongFileCount,
-    /// Die Datei darin liegt in einem Ordner, oder ihr Name enthält Steuerzeichen.
+    /// Die Datei darin liegt in einem Ordner, oder ihr Name enthält Steuer- oder
+    /// Richtungszeichen oder ist länger als 255 Bytes.
     InvalidName,
 }
 
@@ -75,6 +73,7 @@ impl ArchiveProblem {
             Self::Damaged => "archive-damaged",
             Self::Encrypted => "archive-encrypted",
             Self::Unsupported => "archive-unsupported",
+            Self::Nested => "archive-nested",
             Self::WrongFileCount => "archive-file-count",
             Self::InvalidName => "archive-file-name",
         }
@@ -90,6 +89,8 @@ impl ArchiveProblem {
                 "Sie ist aufgeteilt, im Format ZIP64 oder ungewöhnlich gepackt"
             }
             (Self::Unsupported, Language::En) => "it is split, in ZIP64 format or packed unusually",
+            (Self::Nested, Language::De) => "Die Datei darin ist noch einmal gepackt",
+            (Self::Nested, Language::En) => "the file inside is packed as well",
             (Self::WrongFileCount, Language::De) => "Sie muss genau eine Datei enthalten",
             (Self::WrongFileCount, Language::En) => "it must contain exactly one file",
             (Self::InvalidName, Language::De) => {
@@ -159,7 +160,6 @@ impl ReadError {
             Self::InvalidEncoding { .. } => "invalid-encoding",
             Self::UnsupportedVersion { .. } => "unsupported-version",
             Self::UnknownListenart { .. } => "unknown-listenart",
-            Self::NotYetSupported { .. } => "not-yet-supported",
             Self::WrongListenart { .. } => "wrong-listenart",
             Self::TooLarge { .. } => "too-large",
             Self::InvalidArchive { reason } => reason.code(),

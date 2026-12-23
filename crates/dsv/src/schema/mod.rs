@@ -13,7 +13,6 @@ pub(crate) mod ergebnisliste;
 mod field;
 mod list;
 pub(crate) mod vereinsmeldeliste;
-#[allow(dead_code, reason = "die Zeilentypen benutzt erst das Modell aus Paket P6")]
 pub(crate) mod wettkampfdefinitionsliste;
 
 pub use field::Note;

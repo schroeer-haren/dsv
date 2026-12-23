@@ -1,12 +1,26 @@
 {
   "name": "@schroeer-haren/dsv",
-  "version": "2.0.0-alpha.0",
+  "version": "2.0.0-beta.1",
   "description": "DSV-Dateien des Deutschen Schwimm-Verbands (DSV7 und DSV8) lesen, prüfen und schreiben",
+  "keywords": [
+    "dsv",
+    "dsv7",
+    "dsv8",
+    "schwimmen",
+    "swimming",
+    "wettkampf",
+    "parser",
+    "native"
+  ],
   "license": "MIT",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/schroeer-haren/dsv.git",
     "directory": "npm/dsv"
+  },
+  "homepage": "https://github.com/schroeer-haren/dsv#readme",
+  "bugs": {
+    "url": "https://github.com/schroeer-haren/dsv/issues"
   },
   "type": "commonjs",
   "main": "./dist/index.cjs",
@@ -26,12 +40,18 @@
   },
   "files": [
     "dist",
-    "native",
+    "lader.cjs",
+    "native/*.node",
     "index.mjs",
-    "index.d.mts"
+    "index.d.mts",
+    "README.en.md"
   ],
   "engines": {
     "node": ">=22.12"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
   },
   "napi": {
     "binaryName": "dsv",

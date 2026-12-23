@@ -20,6 +20,12 @@ pub fn write(liste: &str, options: &str) -> String {
     dsv_bridge::write(liste, options)
 }
 
+/// Bereitet ein Modell für eine andere Version vor.
+#[wasm_bindgen]
+pub fn convert(liste: &str, options: &str) -> String {
+    dsv_bridge::convert(liste, options)
+}
+
 /// Packt eine geschriebene DSV8-Datei.
 #[wasm_bindgen]
 pub fn pack(name: &str, text: &str) -> String {

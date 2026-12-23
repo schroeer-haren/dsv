@@ -22,6 +22,12 @@ pub fn write(liste: String, options: String) -> String {
     dsv_bridge::write(&liste, &options)
 }
 
+/// Bereitet ein Modell für eine andere Version vor.
+#[napi(catch_unwind)]
+pub fn convert(liste: String, options: String) -> String {
+    dsv_bridge::convert(&liste, &options)
+}
+
 /// Packt eine geschriebene DSV8-Datei.
 #[napi(catch_unwind)]
 pub fn pack(name: String, text: String) -> String {

@@ -186,6 +186,7 @@ function restarting(glue: Glue): Bridge {
     read: (data, options) => run(() => glue.read(data, options)),
     check: (liste, options) => run(() => glue.check(liste, options)),
     write: (liste, options) => run(() => glue.write(liste, options)),
+    convert: (liste, options) => run(() => glue.convert(liste, options)),
     pack: (name, text) => run(() => glue.pack(name, text)),
     unpack: (data, options) => run(() => glue.unpack(data, options)),
     document: (data, options) => run(() => glue.document(data, options)),

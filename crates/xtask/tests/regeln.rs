@@ -156,7 +156,7 @@ fn zu_grosse_zahlen_nennen_die_grenze() {
     for (betrag, expected) in [
         ("42949672,96", "0,00..42949672,95"),
         ("99999999999999999999,00", "0,00..42949672,95"),
-        ("5.00", "Betrag 0,00"),
+        ("1.234", "Betrag 0,00"),
     ] {
         let text = append(&synth(DEFINITION), &format!("MELDEGELD:Mannschaftmeldegeld;{betrag};;"));
         let check = check_rows(&text).unwrap();

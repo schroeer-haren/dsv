@@ -203,8 +203,10 @@ await test('Packen und wieder lesen', () => {
 
   const packOld = (): unknown => write(meldung, { version: 7 }).pack();
   assert.equal(codeOf(packOld), 'not-packable');
-  const readLimited = (): unknown => read(bytes, { maxUnpackedBytes: 100 });
+  const readLimited = (): unknown => read(bytes, { maxBytes: 100 });
   assert.equal(codeOf(readLimited), 'too-large');
+  const readPlain = (): unknown => read(datei.text, { maxBytes: 100 });
+  assert.equal(codeOf(readPlain), 'too-large');
   const readPart = (): unknown => read(bytes.subarray(0, 200));
   assert.equal(codeOf(readPart), 'archive-damaged');
   // Das Kennzeichen für ein Kennwort steht im Verzeichnis am Ende, 8 Bytes hinter dessen Beginn.
@@ -217,7 +219,7 @@ await test('Packen und wieder lesen', () => {
       'archive-encrypted',
     );
     assert.equal(
-      codeOf(() => open(bytes, { maxUnpackedBytes: 100 })),
+      codeOf(() => open(bytes, { maxBytes: 100 })),
       'too-large',
     );
   }
@@ -251,6 +253,29 @@ await test('Fehler beim Lesen nennen Wert und Zeile als Feld', () => {
     code: 'invalid-encoding',
     line: 2,
   });
+});
+
+await test('Sätze nennen fremden Text nur gekürzt', () => {
+  const name = 'Mustermann, Max geb. 2012 '.repeat(100);
+  const found = (action: () => unknown): string => {
+    try {
+      action();
+    } catch (error) {
+      if (isDsvError(error)) return error.message;
+      throw error;
+    }
+    return '';
+  };
+  const [person] = meldung.personen;
+  const personen = [{ ...person, dsvId: name }] as unknown as typeof meldung.personen;
+  for (const message of [
+    found(() => read(`FORMAT:${name};8;`)),
+    found(() => Zeit.parse(name)),
+    found(() => write({ ...meldung, personen }, { version: 8 })),
+  ]) {
+    assert.match(message, /Mustermann/);
+    assert.ok(message.length < 200, message);
+  }
 });
 
 await test('Ein Kommentar am Wettkampf kommt hin und zurück', () => {
@@ -341,7 +366,13 @@ function rejected(liste: unknown): [DiagnosticCode, string | undefined][] {
   try {
     write(liste as Input<Vereinsmeldeliste>, { version: 8 });
   } catch (error) {
-    if (isDsvError(error)) return error.diagnostics.map(({ code, path }) => [code, path]);
+    if (isDsvError(error)) {
+      const codes = error.diagnostics.map(({ code }) => code);
+      assert.equal(codes.includes('checks-skipped'), error.code === 'invalid-input');
+      return error.diagnostics
+        .filter(({ code }) => code !== 'checks-skipped')
+        .map(({ code, path }) => [code, path]);
+    }
     throw error;
   }
   return [];

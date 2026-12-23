@@ -55,5 +55,12 @@ test = false
 doc = false
 bench = false
 
+[[bin]]
+name = "auszug"
+path = "fuzz_targets/auszug.rs"
+test = false
+doc = false
+bench = false
+
 # Ein eigener Arbeitsbereich: Fuzzing braucht Nightly und soll den übrigen Bau nicht berühren.
 [workspace]

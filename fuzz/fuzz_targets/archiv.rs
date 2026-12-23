@@ -8,7 +8,7 @@ use libfuzzer_sys::fuzz_target;
 const LIMIT: usize = 1 << 20;
 
 fuzz_target!(|data: &[u8]| {
-    let options = ReadOptions::new().max_unpacked_bytes(LIMIT);
+    let options = ReadOptions::new().max_bytes(LIMIT);
     let _ = options.read(data);
     // Ein beliebiger Anfang ist selten ein Archiv.
     let _ = options.read([b"PK\x03\x04", data].concat());
@@ -25,6 +25,6 @@ fuzz_target!(|data: &[u8]| {
         reading
     });
     assert_eq!(ohne_namen, options.read(&text));
-    let short = ReadOptions::new().max_unpacked_bytes(text.len() - 1).read(&packed.bytes);
+    let short = ReadOptions::new().max_bytes(text.len() - 1).read(&packed.bytes);
     assert_eq!(short, Err(ReadError::TooLarge { limit: text.len() - 1 }));
 });

@@ -63,6 +63,8 @@ impl DsvFile {
 #[non_exhaustive]
 pub struct UnpackedFile {
     /// Der Name der Datei im Archiv, ohne Pfad. `None`, wenn sie nicht gepackt war.
+    ///
+    /// Er kommt von außen. Nie ungeprüft als HTML ausgeben oder als Dateiname verwenden.
     pub name: Option<String>,
     /// Der Inhalt.
     pub text: String,

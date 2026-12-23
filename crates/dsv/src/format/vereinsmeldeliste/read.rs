@@ -136,7 +136,8 @@ fn wettkaempfe(rows: Rows<'_, WettkampfRow<'_>>, report: &mut Report) -> Vec<Wet
             qualifikationswettkampfart,
         };
         let Some(kern) = cells.read(source, report) else { continue };
-        report.locate(source.line, Place::ROOT.at("wettkaempfe", wettkaempfe.len()));
+        let place = Place::ROOT.at("wettkaempfe", wettkaempfe.len());
+        report.locate(source.line, place);
         wettkaempfe.push(Wettkampf {
             nummer: kern.key.nummer,
             art: kern.key.art,
@@ -146,7 +147,7 @@ fn wettkaempfe(rows: Rows<'_, WettkampfRow<'_>>, report: &mut Report) -> Vec<Wet
             ausuebung: kern.ausuebung,
             geschlecht: kern.geschlecht,
             qualifikation: kern.qualifikation,
-            kommentar: source.kommentar(),
+            kommentar: source.kommentar(place, report),
         });
     }
     wettkaempfe

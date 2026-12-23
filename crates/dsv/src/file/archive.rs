@@ -100,6 +100,9 @@ pub(crate) fn unpack(data: &[u8], limit: usize) -> Result<Unpacked, ReadError> {
     if content.len() != size || crc32(&content) != entry.checksum {
         return Err(damaged());
     }
+    if is_archive(&content) {
+        return Err(problem(ArchiveProblem::Nested));
+    }
     Ok(Unpacked { name, content })
 }
 
@@ -192,10 +195,20 @@ fn decode_name(entry: &Entry<'_>) -> Option<String> {
     entry.name.iter().map(decode).collect()
 }
 
-/// Ein bloßer Dateiname: kein Pfad, keine Steuerzeichen, nicht `.` oder `..`.
+/// So viele Bytes fasst ein Dateiname auf jedem üblichen System.
+const MAX_NAME: usize = 255;
+
+/// Zeichen, die die Schreibrichtung ändern: `a\u{202e}exe.DSV8` sähe aus wie `a8VSD.exe`.
+const fn is_direction(c: char) -> bool {
+    matches!(c, '\u{61c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+}
+
+/// Ein bloßer Dateiname: kein Pfad, keine Steuer- oder Richtungszeichen, nicht `.` oder `..`.
 fn is_plain_name(name: &str) -> bool {
-    !matches!(name, "" | "." | "..")
-        && !name.contains(|c: char| matches!(c, '/' | '\\' | ':') || c.is_control())
+    name.len() <= MAX_NAME
+        && !matches!(name, "" | "." | "..")
+        && !name
+            .contains(|c: char| matches!(c, '/' | '\\' | ':') || c.is_control() || is_direction(c))
 }
 
 /// Sucht das Verzeichnisende; dahinter steht höchstens ein Kommentar des Archivs.
@@ -422,7 +435,17 @@ mod tests {
         let inside = stored(&[folder, file("x/a.DSV8", TEXT)]);
         assert_eq!(reason(&inside), ArchiveProblem::InvalidName);
         assert!(unpack(&stored(&[folder, file(NAME, TEXT)]), LIMIT).is_ok());
-        for name in ["../a.DSV8", "/a.DSV8", "x\\a.DSV8", "C:a.DSV8", "..", "a\0.DSV8"] {
+        let long = "a".repeat(251) + ".DSV8";
+        assert!(unpack(&stored(&[file(&long[1..], TEXT)]), LIMIT).is_ok());
+        let direction = ["a\u{202e}b.DSV8", "\u{2066}a.DSV8", "\u{200f}a.DSV8", &long];
+        for name in direction {
+            assert_eq!(pack(name, TEXT), Err(PackError::InvalidName), "{name:?}");
+        }
+        let nested =
+            stored(&[(NAME.as_bytes(), &packed(), u32::try_from(packed().len()).unwrap())]);
+        assert_eq!(reason(&nested), ArchiveProblem::Nested);
+        let names = ["../a.DSV8", "/a.DSV8", "x\\a.DSV8", "C:a.DSV8", "..", "a\0.DSV8"];
+        for name in names.into_iter().chain(direction) {
             assert_eq!(
                 reason(&stored(&[file(name, TEXT)])),
                 ArchiveProblem::InvalidName,

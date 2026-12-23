@@ -1,8 +1,13 @@
 //! Meldungstexte. Der Wortlaut ist nicht zugesichert.
 
-use alloc::{borrow::ToOwned, format, string::String};
+use alloc::{
+    borrow::{Cow, ToOwned},
+    format,
+    string::String,
+};
 
-use super::{Diagnostic, DiagnosticCode, Language, ReadError, Severity, label};
+use super::short::MAX_IN_MESSAGE;
+use super::{Diagnostic, DiagnosticCode, Language, ReadError, Severity, label, shorten};
 use crate::document::lexer::is_element_name;
 
 /// Wählt den Text der Sprache; ausgewertet wird nur der gewählte.
@@ -27,6 +32,13 @@ pub(super) fn diagnostic(d: &Diagnostic, language: Language) -> String {
         (None, _) => (element.to_owned(), element.to_owned()),
     };
     let value = d.value.as_deref().unwrap_or("");
+    // Der Satz landet auf dem Bildschirm und oft im Protokoll.
+    let short = match d.code {
+        // Zählt nur, was fehlt.
+        DiagnosticCode::TooManyDiagnostics => Cow::Borrowed(value),
+        _ => shorten(value, MAX_IN_MESSAGE),
+    };
+    let value = &*short;
     let expected = d.expected.as_deref().unwrap_or("");
 
     let one = value == "1";
@@ -59,6 +71,11 @@ pub(super) fn diagnostic(d: &Diagnostic, language: Language) -> String {
             format!("{subject}: „{value}“ hat nicht die übliche Form"),
             format!("{subject}: \"{value}\" does not have the usual form")
         ),
+        DiagnosticCode::ContradictoryValue => text!(
+            language,
+            format!("{subject}: „{value}“ passt nicht zu den übrigen Angaben"),
+            format!("{subject}: \"{value}\" does not fit the other values")
+        ),
         DiagnosticCode::ReplacedInFileName => text!(
             language,
             format!("Aus „{value}“ lässt sich kein Dateiname bilden; dort steht „{expected}“"),
@@ -70,6 +87,16 @@ pub(super) fn diagnostic(d: &Diagnostic, language: Language) -> String {
             language,
             format!("Die Meldung passt nicht zu Wettkampf {value}"),
             format!("the entry does not fit event {value}")
+        ),
+        DiagnosticCode::SwappedBounds if one => text!(
+            language,
+            format!("{element} nennt den jüngeren Jahrgang zuerst; die Klasse gilt trotzdem"),
+            format!("{element} names the younger year first; the class is still accepted")
+        ),
+        DiagnosticCode::SwappedBounds => text!(
+            language,
+            format!("{element}: {value} Klassen nennen den jüngeren Jahrgang zuerst; sie gelten"),
+            format!("{element}: {value} classes name the younger year first; they are accepted")
         ),
         DiagnosticCode::RepeatedRow if one => text!(
             language,
@@ -241,6 +268,11 @@ pub(super) fn diagnostic(d: &Diagnostic, language: Language) -> String {
             format!("Nicht alle Befunde sind aufgeführt ({value})"),
             format!("not all diagnostics are listed ({value})")
         ),
+        DiagnosticCode::ForbiddenCharacter if d.line.is_some() => text!(
+            language,
+            format!("{element}: Im Kommentar steht {value}; das ist ersetzt"),
+            format!("{element}: {value} in the comment has been replaced")
+        ),
         DiagnosticCode::ForbiddenCharacter => text!(
             language,
             format!("{subject}: Der Text enthält das unzulässige Zeichen {value}"),
@@ -288,28 +320,29 @@ pub(super) fn read_error(error: &ReadError, language: Language) -> String {
         ),
         ReadError::UnsupportedVersion { found } => text!(
             language,
-            format!("Die Version „{found}“ wird nicht unterstützt, nur DSV7 und DSV8."),
-            format!("Version \"{found}\" is not supported, only DSV7 and DSV8 are.")
+            format!(
+                "Die Version „{}“ wird nicht unterstützt, nur DSV7 und DSV8.",
+                shorten(found, MAX_IN_MESSAGE)
+            ),
+            format!(
+                "Version \"{}\" is not supported, only DSV7 and DSV8 are.",
+                shorten(found, MAX_IN_MESSAGE)
+            )
         ),
         ReadError::UnknownListenart { found } => text!(
             language,
-            format!("„{found}“ ist keine Listenart der Norm."),
-            format!("\"{found}\" is not a list type of the standard.")
+            format!("„{}“ ist keine Listenart der Norm.", shorten(found, MAX_IN_MESSAGE)),
+            format!("\"{}\" is not a list type of the standard.", shorten(found, MAX_IN_MESSAGE))
         ),
         ReadError::TooLarge { limit } => text!(
             language,
-            format!("Die entpackte Datei ist größer als {limit} Bytes."),
-            format!("The unpacked file is larger than {limit} bytes.")
+            format!("Die Datei ist größer als {limit} Bytes."),
+            format!("The file is larger than {limit} bytes.")
         ),
         ReadError::InvalidArchive { reason } => text!(
             language,
             format!("Die gepackte Datei ist nicht lesbar: {}.", reason.describe(Language::De)),
             format!("The packed file cannot be read: {}.", reason.describe(Language::En))
-        ),
-        ReadError::NotYetSupported { found } => text!(
-            language,
-            format!("Diese Vorversion liest noch keine {found}."),
-            format!("This preview does not read a {found} yet.")
         ),
         ReadError::WrongListenart { expected, found } => text!(
             language,
