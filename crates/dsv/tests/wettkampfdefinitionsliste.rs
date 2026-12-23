@@ -258,6 +258,12 @@ fn regeln_des_modells() {
     let found = errors(&|l| l.wettkaempfe[0].wertungen[0].klasse = jahrgang.clone());
     assert_eq!(found, invalid("wettkaempfe[0].wertungen[0].klasse.von"));
 
+    // Ein zweistelliger Jahrgang: lesen mit Warnung, schreiben nicht.
+    let kurz = Wertungsklasse::Jahrgang { von: Some(12), bis: None };
+    let found = errors(&|l| l.wettkaempfe[0].wertungen[0].klasse = kurz.clone());
+    let path = "wettkaempfe[0].wertungen[0].klasse.von".to_owned();
+    assert_eq!(found, [(DiagnosticCode::ImplausibleValue, path)]);
+
     let found = errors(&|l| l.schwimmhalle.as_mut().unwrap().land = "DE".into());
     assert_eq!(found, [(DiagnosticCode::ImplausibleValue, "schwimmhalle.land".to_owned())]);
 
@@ -274,8 +280,10 @@ fn regeln_des_modells() {
             wertung.klasse = Wertungsklasse::jahrgang(2013, 2012);
         }
     }
-    // `write` ordnet sie; beim Lesen ist es ein Hinweis für alle zusammen.
-    assert_eq!(written(&liste, Version::Dsv8, Severity::Info), []);
+    // `write` ordnet sie und sagt das; je Datei ein Hinweis für alle zusammen.
+    let path = "wettkaempfe[0].wertungen[0].klasse.von".to_owned();
+    let hinweise = written(&liste, Version::Dsv8, Severity::Info);
+    assert_eq!(hinweise, [(DiagnosticCode::SwappedBounds, path)]);
     let datei = dsv::write(&liste, Version::Dsv8).unwrap();
     assert!(!datei.text().contains(";JG;2013;2012;"));
     let gelesen = read(&datei.text().replace(";JG;2012;2013;", ";JG;2013;2012;"));
@@ -727,11 +735,6 @@ fn unwahrscheinliche_angaben() {
         |change: &dyn Fn(&mut Wettkampfdefinitionsliste)| found(change, Severity::Warning);
     let klasse = "wettkaempfe[0].wertungen[0]";
 
-    let kurz = warnings(&|l| {
-        l.wettkaempfe[0].wertungen[0].klasse =
-            Wertungsklasse::Jahrgang { von: Some(12), bis: None };
-    });
-    assert_eq!(kurz, [(ImplausibleValue, format!("{klasse}.klasse.von"))]);
     let buchstaben = |von, bis| {
         warnings(&|l: &mut Wettkampfdefinitionsliste| {
             l.wettkaempfe[0].wertungen[0].klasse =
@@ -741,6 +744,13 @@ fn unwahrscheinliche_angaben() {
     let path = format!("{klasse}.klasse.von");
     assert_eq!(buchstaben(Altersklasse::E, Altersklasse::A), [(ContradictoryValue, path)]);
     assert_eq!(buchstaben(Altersklasse::A, Altersklasse::E), []);
+    let path = format!("{klasse}.klasse.von");
+    let masters = Altersklasse::Masters;
+    assert_eq!(buchstaben(masters(30), masters(25)), [(ContradictoryValue, path.clone())]);
+    assert_eq!(buchstaben(masters(25), masters(30)), []);
+    assert_eq!(buchstaben(Altersklasse::J, Altersklasse::A), [(ContradictoryValue, path)]);
+    assert_eq!(buchstaben(Altersklasse::A, Altersklasse::J), []);
+    assert_eq!(buchstaben(Altersklasse::A, masters(20)), []);
 
     let geschlecht = warnings(&|l| {
         l.wettkaempfe[0].geschlecht = Geschlecht::Weiblich;

@@ -123,21 +123,34 @@ pub(super) const fn rank(klasse: Altersklasse) -> Option<u8> {
     })
 }
 
-/// Grenzen, die lesbar sind, aber kaum so gemeint: ein Jahrgang `12` und Klassen von `E` bis `A`.
+/// Art und Platz einer Altersklasse; vergleichen lassen sich nur Klassen derselben Art. `J` steht
+/// hinter den Buchstaben: `A` bis `J` kommt infrage, `J` bis `A` nicht. Ab 1000 ist es ein Jahrgang,
+/// den schon [`klasse`] beanstandet.
+fn order(klasse: Altersklasse) -> Option<(u8, u16)> {
+    match klasse {
+        Altersklasse::J => Some((0, u16::from(u8::MAX))),
+        Altersklasse::Masters(alter @ ..1000) => Some((1, alter)),
+        Altersklasse::MastersStaffel(alter @ ..1000) => Some((2, alter)),
+        letter => rank(letter).map(|rank| (0, rank.into())),
+    }
+}
+
+/// Grenzen, die lesbar sind, aber kaum so gemeint: ein Jahrgang `12` und Klassen, die mit der
+/// falschen Grenze beginnen, etwa `E` bis `A` oder `30` bis `25`.
 fn grenzen(klasse: &Wertungsklasse, place: Place, element: &'static str, report: &mut Report) {
-    let finding =
-        |code| Finding::new(code).severity(Severity::Warning).place(place).element(element);
+    let finding = |code| Finding::new(code).place(place).element(element);
     match klasse {
         Wertungsklasse::Jahrgang { von, bis } => {
             let short = |grenze: &Option<u16>| grenze.filter(|jahr| (1..1000).contains(jahr));
             let lower = short(von).map(|jahr| ("mindestJgAk", jahr));
             if let Some((field, jahr)) = lower.or(short(bis).map(|jahr| ("maximalJgAk", jahr))) {
                 let finding = finding(DiagnosticCode::ImplausibleValue).field(field);
+                let finding = finding.severity(strict(report));
                 report.push(finding.value(jahr.to_string()).expected("1000..9998"));
             }
         }
         Wertungsklasse::Altersklasse { von: Some(von), bis: Some(bis) }
-            if rank(*von).zip(rank(*bis)).is_some_and(|(von, bis)| von > bis) =>
+            if order(*von).zip(order(*bis)).is_some_and(|(a, b)| a.0 == b.0 && a.1 > b.1) =>
         {
             let finding = finding(DiagnosticCode::ContradictoryValue).field("mindestJgAk");
             report.push(finding.value(format!("{von};{bis}")).expected(format!("{bis};{von}")));
@@ -183,8 +196,8 @@ pub(super) fn klasse(
 }
 
 /// Klassen, die den jüngeren Jahrgang zuerst nennen. Echte Dateien tun das hundertfach, und
-/// gemeint ist immer dasselbe; deshalb ein Hinweis je Liste, und nur beim Lesen. Der Schreiber
-/// bringt sie in die Reihenfolge der Norm, siehe [`Wertungsklasse::ordered`].
+/// gemeint ist immer dasselbe; deshalb ein Hinweis je Liste. Der Schreiber bringt sie in die
+/// Reihenfolge der Norm, siehe [`Wertungsklasse::ordered`].
 #[derive(Default)]
 pub(super) struct Swapped {
     first: Option<(Place, &'static str)>,
@@ -201,7 +214,7 @@ impl Swapped {
     }
 
     pub(super) fn report(self, report: &mut Report) {
-        if let Some((place, element)) = self.first.filter(|_| report.is_reading()) {
+        if let Some((place, element)) = self.first {
             report.push(
                 Finding::new(DiagnosticCode::SwappedBounds)
                     .place(place)

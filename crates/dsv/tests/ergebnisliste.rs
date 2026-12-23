@@ -941,7 +941,7 @@ fn klassen_wie_in_der_ausschreibung() {
         (klasse(VEREIN, staffel, "AK", "100", ""), InvalidValue, true),
         (klasse(VEREIN, "STAFFEL:2;9002;", "AK", "100", ""), InvalidValue, true),
         (zeile(VEREIN, "WETTKAMPF:4;E;", 3, ""), ConditionalFieldRequired, true),
-        (klasse(VEREIN, staffel, "JG", "10", "12"), ImplausibleValue, false),
+        (klasse(VEREIN, staffel, "JG", "10", "12"), ImplausibleValue, true),
         (zeile(VEREIN, "WERTUNG:1;V;1;", 6, "M"), ContradictoryValue, false),
     ];
     let original = read(VEREIN);
@@ -989,11 +989,17 @@ fn landesverband_im_ausland() {
     };
     let found = gelesen.diagnostics.iter().find(is_landesverband).unwrap();
     assert_eq!(found.severity, Severity::Warning);
-    let found = dsv::check(&gelesen.liste, Version::Dsv8);
-    assert_eq!(found.iter().find(is_landesverband).unwrap().severity, Severity::Error);
+    // Echte Protokolle verstoßen dagegen, und oft ist die Nation falsch: Schreiben geht trotzdem.
+    assert!(found.message(Language::De).contains("oder die Nation ist falsch"));
+    let mut liste = gelesen.liste;
+    for listenart in [Ergebnisart::Vereinsergebnisliste, Ergebnisart::Wettkampfergebnisliste] {
+        liste.listenart = listenart;
+        let found = dsv::check(&liste, Version::Dsv8);
+        assert_eq!(found.iter().find(is_landesverband).unwrap().severity, Severity::Warning);
+    }
 }
 
-/// Beim Lesen ein Hinweis, beim Schreiben die Reihenfolge der Norm und kein Befund mehr.
+/// In beiden Richtungen ein Hinweis, und geschrieben wird die Reihenfolge der Norm.
 #[test]
 fn vertauschte_jahrgaenge_werden_geordnet() {
     let mut liste = read(VEREIN).liste;
@@ -1002,9 +1008,69 @@ fn vertauschte_jahrgaenge_werden_geordnet() {
     let swapped = |found: &[dsv::Diagnostic]| {
         found.iter().filter(|d| d.code == DiagnosticCode::SwappedBounds).count()
     };
-    assert_eq!(swapped(datei.diagnostics()), 0);
+    assert_eq!(swapped(datei.diagnostics()), 1);
     assert!(datei.text().contains(";JG;2012;2013;"));
     let gelesen = read(&datei.text().replace(";JG;2012;2013;", ";JG;2013;2012;"));
     assert_eq!(swapped(&gelesen.diagnostics), 1);
     assert_eq!(gelesen.liste.wettkaempfe, liste.wettkaempfe);
+}
+
+/// Eine Zwischenzeit liegt auf der geschwommenen Strecke; an ihrem Ende ist noch erlaubt.
+#[test]
+fn zwischenzeiten_liegen_auf_der_strecke() {
+    let original = read(VEREIN).liste;
+    let found = |change: &dyn Fn(&mut Ergebnisliste)| {
+        let mut liste = original.clone();
+        change(&mut liste);
+        let found = dsv::check(&liste, Version::Dsv8).into_iter();
+        found
+            .filter(|d| d.code == DiagnosticCode::ContradictoryValue)
+            .filter(|d| d.field.as_deref() == Some("distanz"))
+            .map(|d| (d.severity, d.expected.unwrap()))
+            .collect::<Vec<_>>()
+    };
+    let person = original.personen.iter().position(|p| !p.starts[0].zwischenzeiten.is_empty());
+    let staffel = original.staffeln.iter().position(|s| !s.starts[0].zwischenzeiten.is_empty());
+    let (person, staffel) = (person.unwrap(), staffel.unwrap());
+    let strecke = |starter, einzel| {
+        move |liste: &mut Ergebnisliste| {
+            for wettkampf in &mut liste.wettkaempfe {
+                wettkampf.strecke.starter = starter;
+                wettkampf.strecke.meter = einzel;
+            }
+        }
+    };
+    for (starter, einzel, meter, last) in [
+        (Some(1), 100, 0, Some("1..100")),
+        (Some(1), 100, 100, None),
+        (Some(1), 100, 101, Some("1..100")),
+        (Some(4), 100, 400, None),
+        (Some(4), 100, 401, Some("1..400")),
+        // Offen, wie weit es geht.
+        (None, 100, 500, None),
+        (Some(1), 0, 500, None),
+    ] {
+        let expected: Vec<_> =
+            last.into_iter().map(|last| (Severity::Warning, last.to_owned())).collect();
+        let einzeln = found(&|liste| {
+            strecke(starter, einzel)(liste);
+            liste.staffeln.clear();
+            liste.personen.drain(..person);
+            liste.personen.truncate(1);
+            liste.personen[0].starts.truncate(1);
+            liste.personen[0].starts[0].zwischenzeiten.truncate(1);
+            liste.personen[0].starts[0].zwischenzeiten[0].meter = meter;
+        });
+        assert_eq!(einzeln, expected, "{starter:?} {einzel} {meter}");
+        let als_staffel = found(&|liste| {
+            strecke(starter, einzel)(liste);
+            liste.personen.clear();
+            liste.staffeln.drain(..staffel);
+            liste.staffeln.truncate(1);
+            liste.staffeln[0].starts.truncate(1);
+            liste.staffeln[0].starts[0].zwischenzeiten.truncate(1);
+            liste.staffeln[0].starts[0].zwischenzeiten[0].meter = meter;
+        });
+        assert_eq!(als_staffel, expected, "{starter:?} {einzel} {meter}");
+    }
 }

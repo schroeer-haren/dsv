@@ -104,7 +104,7 @@ diagnostic_codes! {
     ContradictoryValue = "contradictory-value", read Warning, write Warning;
     /// Wertungsklassen nennen den jüngeren Jahrgang zuerst. Sie gelten trotzdem, und gemeldet
     /// wird es einmal je Liste. `write` ordnet sie.
-    SwappedBounds = "swapped-bounds", read Info, write Never;
+    SwappedBounds = "swapped-bounds", read Info, write Info;
     /// Eine Zeile wiederholt eine frühere wörtlich.
     RepeatedRow = "repeated-row", read Info, write Never;
     /// Ein Start passt nicht zum Wettkampf: einzeln zu einer Staffel, als Staffel zu einem

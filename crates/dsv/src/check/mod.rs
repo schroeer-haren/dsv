@@ -16,7 +16,7 @@ use alloc::{
     string::{String, ToString},
 };
 
-use crate::diagnostic::{DiagnosticCode, Finding, Place, Report};
+use crate::diagnostic::{DiagnosticCode, Finding, Place, Report, Severity};
 use crate::schema::Format;
 use crate::value::{Kennzahl, Wertungsklasse};
 
@@ -60,9 +60,13 @@ fn check_vereinsdaten(
     if !Format::Nation.matches(nation) {
         return;
     }
+    // Echte Protokolle nennen deutsche Vereine mit fremder Nation. Welche Angabe falsch ist, weiß
+    // dort niemand mehr; in der eigenen Meldung lässt es sich klären.
+    let severity = if report.rejects_wrong_form() { Severity::Error } else { Severity::Warning };
     let mut wrong = |field, value: String, expected: &str| {
         report.push(
             Finding::new(DiagnosticCode::ImplausibleValue)
+                .severity(severity)
                 .place(place)
                 .element("VEREIN")
                 .field(field)

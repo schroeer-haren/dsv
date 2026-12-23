@@ -912,8 +912,7 @@ pub struct Diagnostic {
 | `malformed-comment`, `unexpected-line-ending`                                         | warning  | –         |
 | `element-after-comment`                                                               | info     | –         |
 | `repeated-row`, `reference-before-target`                                             | info³    | –         |
-| `unlisted-code`                                                                       | info     | info      |
-| `swapped-bounds`                                                                      | info     | –         |
+| `unlisted-code`, `swapped-bounds`                                                     | info     | info      |
 | `forbidden-character`, `invalid-input`, `unknown-field`                               | –        | error     |
 | `missing-dsv-id`                                                                      | –        | info      |
 
@@ -924,9 +923,9 @@ Kennung (`unlisted-code`). Teilen sich zwei Vereine mit verschiedenem Namen eine
 Gemischte Wettkämpfe ohne Zuordnung `SW` sind in echten Dateien häufig und bleiben
 in beiden Richtungen eine Warnung.
 
-² In Ausschreibung und Vereinsmeldeliste, dort außer bei Pflichtzeiten von 0 und Jahrgängen mit
-weniger als vier Ziffern. In den Ergebnislisten eine Warnung, denn echte Protokolle
-verstoßen dagegen.
+² In Ausschreibung und Vereinsmeldeliste, dort außer bei Pflichtzeiten von 0. In den
+Ergebnislisten eine Warnung, denn echte Protokolle verstoßen dagegen; nur Jahrgänge mit weniger als
+vier Ziffern lehnt `write` in jeder Liste ab.
 
 ³ Beide zählen ihre Fälle, statt jeden zu nennen: Eine echte Datei wiederholt Tausende Zeilen.
 Einen Bezug vor seinem Ziel rät die Norm nur ab, die Datei bleibt eindeutig.
@@ -2262,16 +2261,20 @@ erscheint so von selbst im Bericht.
 - Ein Meldeschluss mit unlesbarer Uhrzeit behält sein Datum, etwa bei `24:00`.
 - Beträge wie `5`, `5,0` und `5.00` werden mit Warnung gelesen und immer als `5,00` geschrieben.
   `1.234` bleibt ein Verlust, denn der Punkt kann Tausender trennen.
-- Unwahrscheinliches ist in beiden Richtungen eine Warnung: ein Jahrgang `12`, Klassen von `E` bis
-  `A`, eine Pflichtzeit von 0, eine Wertung für Frauen in einem Wettkampf für Männer und ein
+- Ein Jahrgang `12` ist beim Lesen eine Warnung und beim Schreiben ein Fehler, in jeder Liste.
+- Unwahrscheinliches ist in beiden Richtungen eine Warnung: Klassen von `E` bis `A` oder `30` bis `25`, eine Pflichtzeit von 0, eine Wertung für Frauen in einem Wettkampf für Männer und ein
   Meldeschluss nach dem letzten Abschnitt. Fehlt die Zahl der Teilnehmenden, obwohl eine Wertung auf
   eine Staffel deutet, gibt es einen Hinweis. Keine der 31 echten Ausschreibungen ist betroffen.
 - Vertauschte Jahrgänge gelten und stehen im Modell, wie sie dastehen. Echte Dateien tun das
-  hundertfach; gemeldet wird es beim Lesen einmal je Liste (`swapped-bounds`). `write` nennt den
-  ältesten zuerst, die Bedeutung bleibt gleich.
+  hundertfach; gemeldet wird es einmal je Liste (`swapped-bounds`). `write` nennt den ältesten
+  zuerst, die Bedeutung bleibt gleich. Nur die Meldeliste lehnt sie bei Staffelklassen ab, wie schon
+  1.2.0.
 - Beide Ergebnislisten prüfen Wettkämpfe und Klassen mit demselben Code wie die Ausschreibung
-  (`check/wettkampf.rs`). Die Vereinsergebnisliste prüft ihren Verein wie die Meldeliste: Im Ausland
-  gibt es weder Kennzahl noch Landesverband.
+  (`check/wettkampf.rs`). Ein Verein im Ausland hat weder Kennzahl noch Landesverband. In
+  der Meldeliste ist das ein Fehler, in den Ergebnislisten eine Warnung: 13 Vereine in 8 echten
+  Protokollen verstoßen dagegen, und meist ist wohl die Nation falsch.
+- Zwischenzeiten liegen auf der geschwommenen Strecke, sonst gibt es eine Warnung. Keine echte
+  verstößt dagegen.
 - Eine Altersklasse ab 1000 ist ein Jahrgang, und eine gemischte Strecke ohne Zahl der
   Teilnehmenden ist unklar. Beides ist beim Lesen eine Warnung und beim Schreiben ein Fehler.
 - Eine Zeile `BESONDERES` ohne Text ergibt beim Lesen einen Befund und entfällt beim Schreiben.
@@ -2288,25 +2291,22 @@ gibt, eine Wertung ohne ihren Wettkampf und eine doppelte Kennung.
 
 | Liste                  | DSV8        | DSV7        |
 | ---------------------- | ----------- | ----------- |
-| Ausschreibung          | 262 von 272 | 252 von 262 |
+| Ausschreibung          | 265 von 272 | 255 von 262 |
 | Meldeliste             | 276 von 280 | 265 von 269 |
 | Vereinsergebnisliste   | 377 von 398 | 376 von 397 |
 | Wettkampfergebnisliste | 369 von 389 | 368 von 388 |
 
-Bei der Ausschreibung sind es in beiden Versionen dieselben zehn, und sie sind so gewollt:
+Bei der Ausschreibung sind es in beiden Versionen dieselben sieben, und sie sind so gewollt:
 
 - Aus- und Nachschwimmen nimmt auch die Ausschreibung an, mit Hinweis (drei Regeln).
 - Ein Finale ohne Qualifikation ist nur eine Warnung (Abschnitt 13.3).
 - Eine leere Zahl der Teilnehmenden wird nicht zu 1. Sie könnte auch bei einer Staffel fehlen.
 - Fehlt die Pflichtzeile `AUSSCHREIBUNGIMNETZ`, ergänzt der Schreiber sie leer.
 - Eine leere Zeile `BESONDERES` entfällt, statt das Schreiben zu verhindern.
-- Drei zählen nur wegen der Warnung, dass ein Geschlecht nicht zum Wettkampf passt: Das Programm
-  ändert es in Wettkampf und Wertung, aber nicht in der Pflichtzeit. Gelesen und geschrieben wird
-  richtig.
 
 Bei den Ergebnislisten bleiben vor allem Formen, die `write` nur anmahnt, weil echte Protokolle
-dagegen verstoßen: kurze DSV-IDs, Nationen und Landesverbände. Nicht geprüft werden Zwischenzeiten
-jenseits der Strecke und ob jede passende Wertung eine Zeile hat.
+dagegen verstoßen: kurze DSV-IDs, Nationen und Landesverbände. Ob jede passende
+Wertung eine Zeile hat, wird nicht geprüft; die Norm ist dort mehrdeutig.
 
 **Fuzzing** fand einen stillen Fehler: `Technik::Unbekannt(" R")` wurde als `R` geschrieben und kam
 als Rücken zurück. Das lehnt der Schreiber jetzt ab.
