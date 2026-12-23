@@ -24,7 +24,7 @@ export function init(source?: InitSource, options: InitOptions = {}): Promise<vo
   const key = typeof source === 'string' || isUrl(source) ? address(source) : source;
   if (attempt !== undefined && !(attempt.failed && options.retry === true)) {
     if (attempt.failed || source === undefined || key === attempt.key) return attempt.promise;
-    return refuse(key, 'it is already loaded from another source; call init() without one');
+    return refuse(key);
   }
   attempt = start(source, key);
   return attempt.promise;
@@ -42,10 +42,13 @@ function start(source: InitSource | undefined, key: unknown): Attempt {
   return next;
 }
 
-function refuse(key: unknown, reason: string): Promise<void> {
+/** Geladen bleibt, was zuerst kam; ein neuer Versuch änderte daran nichts. */
+function refuse(key: unknown): Promise<void> {
   const known = refused.get(key);
   if (known !== undefined) return known;
-  const promise = Promise.reject<void>(failed(reason));
+  const promise = Promise.reject<void>(
+    failed('it is already loaded from another source', undefined, 'Call init() without a source.'),
+  );
   refused.set(key, promise);
   return promise;
 }
@@ -153,8 +156,9 @@ function missingChunk(cause: unknown): never {
   throw failed('a part of the package could not be fetched', cause);
 }
 
-function failed(reason: string, cause?: unknown): DsvError {
-  const hint = 'After fixing the cause, init(source, { retry: true }) tries again.';
+const RETRY = 'After fixing the cause, init(source, { retry: true }) tries again.';
+
+function failed(reason: string, cause?: unknown, hint = RETRY): DsvError {
   return new DsvError('load-failed', `Loading the DSV library failed: ${reason}. ${hint}`, [], {
     cause,
   });

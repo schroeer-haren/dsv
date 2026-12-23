@@ -29,9 +29,17 @@ run('wasm-bindgen', [
 // Wer `dsv.wasm` selbst ausliefert, vergisst sie leicht beim Aktualisieren. Die Version steht
 // deshalb in der Datei, als eigener Abschnitt, und `init()` vergleicht sie.
 const [, version] = /^version = "(.+)"$/m.exec(readFileSync(`${root}Cargo.toml`, 'utf8'));
-copyFileSync(`${raw}/dsv.js`, `${out}/glue.mjs`);
+// `init()` übergibt immer ein fertiges Modul. Die erzeugte Prüfung darauf scheitert, wenn es aus einer
+// anderen Umgebung stammt, etwa in Edge-Routen von Next.js, und übersetzte es noch einmal.
+const glue = readFileSync(`${raw}/dsv.js`, 'utf8');
+const check =
+  /    if \(!\(module instanceof WebAssembly\.Module\)\) \{\n +module = new WebAssembly\.Module\(module\);\n    \}\n/;
+if (!check.test(glue)) throw new Error('wasm-bindgen erzeugt initSync anders als erwartet');
+writeFileSync(
+  `${out}/glue.mjs`,
+  `${glue.replace(check, '')}\nexport const VERSION = '${version}';\n`,
+);
 copyFileSync(`${raw}/dsv_bg.wasm`, `${out}/dsv.wasm`);
-appendFileSync(`${out}/glue.mjs`, `\nexport const VERSION = '${version}';\n`);
 const text = (value) => [Buffer.byteLength(value), ...Buffer.from(value)];
 const section = [...text('dsv-version'), ...Buffer.from(version)];
 appendFileSync(`${out}/dsv.wasm`, Uint8Array.of(0, section.length, ...section));

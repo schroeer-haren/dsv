@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { runInNewContext } from 'node:vm';
 
 import { BLOCKED, browserName, fixtures, html, launch, paket, serve, STRICT } from './hilfe.mjs';
 
@@ -206,7 +207,10 @@ await test('Eine andere Quelle fällt auf, während des Ladens und danach', asyn
       ],
     };
   });
-  assert.match(found.during, /already loaded from another source/);
+  assert.match(
+    found.during,
+    /already loaded from another source\. Call init\(\) without a source\.$/,
+  );
   assert.equal(found.after, found.during);
   assert.equal(found.stable, true);
   assert.deepEqual(found.same, [true, true, true]);
@@ -239,8 +243,10 @@ await test('Eine Quelle, die keine ist, nennt die richtige Form', async () => {
     code: 'load-failed',
     message: /must be an address/,
   });
-  // `/web` läuft auch in Node.js, mit der mitgelieferten Fassung und ohne Angabe.
-  await dsv.init(undefined, { retry: true });
+  // Ein Modul aus einer anderen Umgebung, wie in Edge-Routen von Next.js.
+  const fremd = runInNewContext('new WebAssembly.Module(bytes)', { bytes: wasm });
+  assert.ok(!(fremd instanceof WebAssembly.Module));
+  await dsv.init(fremd, { retry: true });
   assert.throws(() => dsv.read(''), { code: 'empty' });
 });
 

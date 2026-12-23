@@ -184,10 +184,10 @@ jobs:
           test -s package/web/glue.mjs && test -s package/web/base64.mjs
           test "$(ls package/native/*.node | wc -l)" = 8
       - run: npx --yes publint@0.3.25 --strict pakete/*.tgz
-      # `/web` gibt es nur als ES-Modul; `require` lädt es ab Node.js 22.12. `dsv.wasm` hat keine Typen.
+      # `/web` und `dsv.wasm` gibt es nur als ES-Modul; `require` lädt `/web` ab Node.js 22.12.
       - run: |
           npx --yes @arethetypeswrong/cli@0.18.6 pakete/*.tgz --exclude-entrypoints ./web ./dsv.wasm
-          npx --yes @arethetypeswrong/cli@0.18.6 pakete/*.tgz --profile esm-only --entrypoints ./web
+          npx --yes @arethetypeswrong/cli@0.18.6 pakete/*.tgz --ignore-rules cjs-resolves-to-esm
 
   laden:
     name: Laden ${{ matrix.target }}
@@ -304,6 +304,8 @@ jobs:
           grep -q '"personen":1118,.*"fehler":"empty"' antwort.json
           grep -q '1118.*Personen' seite.html
           # Der Server rechnet nativ, auch für Komponenten des Browsers, und nimmt kein WebAssembly mit.
+          # Eine Edge-Route rechnet mit WebAssembly.
+          curl -fs --data-binary @../../test/fixtures/synth/vereinsergebnis.dsv8 localhost:3000/edge | grep -qx '3 Personen, string'
           curl -fs localhost:3000/auswahl | grep -q 'type="file"'
           docker exec probe find .next/standalone -path '*dsv/native*' -name '*linux-x64-gnu.node' | grep -q .
           if docker exec probe find .next/standalone -path '*@schroeer-haren/dsv/web*' | grep .; then exit 1; fi

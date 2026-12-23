@@ -73,8 +73,21 @@
       "types": "./web/index.d.mts",
       "default": "./web/index.mjs"
     },
-    "./dsv.wasm": "./web/dsv.wasm",
+    "./dsv.wasm": {
+      "types": "./web/dsv.wasm.d.mts",
+      "default": "./web/dsv.wasm"
+    },
     "./package.json": "./package.json"
+  },
+  "typesVersions": {
+    "*": {
+      "web": [
+        "./web/index.d.mts"
+      ],
+      "dsv.wasm": [
+        "./web/dsv.wasm.d.mts"
+      ]
+    }
   },
   "files": [
     "dist",
@@ -85,6 +98,7 @@
     "web/*.mjs",
     "web/*.wasm",
     "web/index.d.mts",
+    "web/dsv.wasm.d.mts",
     "README.en.md",
     "THIRD-PARTY-LICENSES"
   ],
