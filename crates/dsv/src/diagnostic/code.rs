@@ -99,6 +99,9 @@ diagnostic_codes! {
     /// Ein Wert ist lesbar, hat aber nicht die Form, die die Norm beschreibt, etwa eine
     /// DSV-ID mit fünf Stellen.
     ImplausibleValue = "implausible-value", read Warning, write Error;
+    /// Zwei Angaben, die jede für sich stimmen, passen nicht zusammen, etwa ein Meldeschluss
+    /// nach dem letzten Abschnitt.
+    ContradictoryValue = "contradictory-value", read Warning, write Warning;
     /// Wertungsklassen einer Ausschreibung nennen den jüngeren Jahrgang zuerst. Sie gelten
     /// trotzdem, und gemeldet wird es einmal je Liste.
     SwappedBounds = "swapped-bounds", read Info, write Info;

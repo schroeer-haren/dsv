@@ -49,6 +49,11 @@ impl Bauer<'_, '_> {
                 .datum()?
                 .zip(self.uhrzeit()?)
                 .map(|(datum, uhrzeit)| Meldeschluss::new(datum, uhrzeit));
+            if self.frei()?
+                && let Some(schluss) = &mut liste.meldeschluss
+            {
+                schluss.uhrzeit = None;
+            }
         }
         if self.u.arbitrary()? {
             let mut bank = Bankverbindung::new(self.text()?);

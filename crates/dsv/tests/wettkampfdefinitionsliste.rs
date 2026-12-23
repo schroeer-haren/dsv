@@ -430,6 +430,7 @@ fn neue_meldung_uebernimmt_den_rahmen() {
     let gemeldet = |art: &Wettkampfart| *art != Wettkampfart::Finale;
     let nummern: Vec<_> =
         liste.wettkaempfe.iter().filter(|w| gemeldet(&w.art)).map(|w| w.nummer).collect();
+    assert!(!nummern.is_empty());
     assert_eq!(meldung.wettkaempfe.iter().map(|w| w.nummer).collect::<Vec<_>>(), nummern);
     assert_eq!(meldung.losses, []);
 
@@ -600,4 +601,173 @@ fn null_als_pflichtzeit_bleibt_stehen() {
     let wieder = dsv::read(datei.text()).unwrap().liste;
     assert_eq!(wieder.listenart(), Listenart::Wettkampfdefinitionsliste);
     assert_eq!(read(datei.text()).liste, liste);
+}
+
+/// Eine Meldung aus einer gelesenen Ausschreibung.
+fn neue_meldung(text: &str) -> dsv::Vereinsmeldeliste {
+    read(text).liste.neue_meldung(
+        Erzeuger::new("Vereinsverwaltung", "3.2", "info@example.org"),
+        Verein::new("SV Musterstadt", "GER").kennzahl(1234).landesverband(9),
+        Kontakt::new("Meier, Anna", "anna@example.org"),
+    )
+}
+
+#[test]
+fn neue_meldung_behaelt_wettkaempfe_mit_unbekannter_art() {
+    let text = VOLL.replace("WETTKAMPF:3;E;", "WETTKAMPF:3;Q;").replace("WERTUNG:3;E;", "WERTUNG:3;Q;");
+    let meldung = neue_meldung(&text);
+    let index = meldung.wettkaempfe.iter().position(|w| w.nummer == 3).unwrap();
+    assert_eq!(meldung.wettkaempfe[index].art, Wettkampfart::Unbekannt("Q".into()));
+    let path = format!("wettkaempfe[{index}].art");
+    assert!(
+        dsv::check(&meldung, Version::Dsv8)
+            .iter()
+            .any(|d| d.code == DiagnosticCode::UnknownCode && d.path.as_deref() == Some(&path))
+    );
+}
+
+/// Was ein Finale betrifft, geht die Meldung nichts an; alles andere behält seinen Pfad.
+#[test]
+fn neue_meldung_sperrt_nur_was_sie_uebernimmt() {
+    let finale = read(VOLL).liste.wettkaempfe.iter().position(|w| w.nummer == 101).unwrap();
+    let line = |start: &str| VOLL.lines().find(|line| line.starts_with(start)).unwrap();
+    let broken = |start: &str| {
+        // Die Strecke ist das fünfte Feld.
+        let fields: Vec<_> = line(start).split(';').collect();
+        let mut changed = fields.clone();
+        changed[4] = "x";
+        VOLL.replace(line(start), &changed.join(";"))
+    };
+    let text = broken("WETTKAMPF:101;F;");
+    let path = format!("wettkaempfe[{finale}].strecke.meter");
+    assert_eq!(read(&text).liste.losses[0].path.as_deref(), Some(path.as_str()));
+    assert_eq!(neue_meldung(&text).losses, []);
+    // Auch, wenn die ganze Zeile unlesbar ist.
+    let text = VOLL.replace("WETTKAMPF:101;F;", "WETTKAMPF:x;F;");
+    assert!(read(&text).liste.losses.iter().any(|loss| loss.element == "WETTKAMPF"));
+    assert_eq!(neue_meldung(&text).losses, []);
+    assert_eq!(neue_meldung(&VOLL.replace("WETTKAMPF:1;", "WETTKAMPF:x;")).losses.len(), 1);
+
+    // Steht das Finale davor, zählt die Meldung anders.
+    let text = broken("WETTKAMPF:3;E;");
+    let text = text.replace(line("WETTKAMPF:101;"), "").replace(
+        line("WETTKAMPF:1;"),
+        &format!("{}\r\n{}", line("WETTKAMPF:101;"), line("WETTKAMPF:1;")),
+    );
+    let vorher = read(&text).liste;
+    let meldung = neue_meldung(&text);
+    let index = meldung.wettkaempfe.iter().position(|w| w.nummer == 3).unwrap();
+    assert_eq!(vorher.wettkaempfe[index + 1].nummer, 3);
+    let paths: Vec<_> = meldung.losses.iter().filter_map(|loss| loss.path.clone()).collect();
+    assert_eq!(paths, [format!("wettkaempfe[{index}].strecke.meter")]);
+}
+
+#[test]
+fn meldeschluss_behaelt_was_lesbar_ist() {
+    let zeile = VOLL.lines().find(|line| line.starts_with("MELDESCHLUSS:")).unwrap();
+    let gelesen = read(&VOLL.replace(zeile, "MELDESCHLUSS:03.01.2027;24:00;"));
+    let schluss = gelesen.liste.meldeschluss.as_ref().unwrap();
+    assert_eq!((schluss.datum, schluss.uhrzeit), (Datum::new(2027, 1, 3), None));
+    assert_eq!(gelesen.liste.losses[0].path.as_deref(), Some("meldeschluss.uhrzeit"));
+    assert!(gelesen.diagnostics.iter().any(|d| d.path.as_deref() == Some("meldeschluss.uhrzeit")));
+
+    let mut liste = gelesen.liste;
+    liste.losses.clear();
+    let error = (DiagnosticCode::MissingRequiredField, "meldeschluss.uhrzeit".to_owned());
+    assert_eq!(written(&liste, Version::Dsv8, Severity::Error), [error]);
+}
+
+#[test]
+fn betraege_in_anderer_schreibweise() {
+    let mit = |betrag: &str| {
+        let line = |betrag| format!("MELDEGELD:Meldegeldpauschale;{betrag};");
+        read(&DSV7.replace(&line("10,00"), &line(betrag)))
+    };
+    for betrag in ["5", "5,0", "5.0", "5.00"] {
+        let gelesen = mit(betrag);
+        assert_eq!(gelesen.liste.meldegelder[0].betrag, Betrag::from_cents(500), "{betrag}");
+        assert_eq!(gelesen.liste.losses, []);
+        let found = gelesen.diagnostics.iter().find(|d| d.element.as_deref() == Some("MELDEGELD"));
+        let found = found.unwrap();
+        assert_eq!(
+            (found.code, found.severity),
+            (DiagnosticCode::ImplausibleValue, Severity::Warning)
+        );
+        let datei = dsv::write(&gelesen.liste, Version::Dsv7).unwrap();
+        assert!(datei.text().contains("MELDEGELD:Meldegeldpauschale;5,00;"), "{betrag}");
+    }
+    assert_eq!(mit("1.234").liste.losses.len(), 1);
+}
+
+/// Lesbar, aber kaum so gemeint: in beiden Richtungen eine Warnung oder ein Hinweis.
+#[test]
+fn unwahrscheinliche_angaben() {
+    use DiagnosticCode::{ConditionalFieldRequired, ContradictoryValue, ImplausibleValue};
+    let found = |change: &dyn Fn(&mut Wettkampfdefinitionsliste), severity| {
+        let mut liste = read(VOLL).liste;
+        let before = written(&liste, Version::Dsv8, severity);
+        change(&mut liste);
+        let mut after = written(&liste, Version::Dsv8, severity);
+        after.retain(|entry| !before.contains(entry));
+        assert_eq!(written(&liste, Version::Dsv8, Severity::Error), []);
+        after
+    };
+    let warnings = |change: &dyn Fn(&mut Wettkampfdefinitionsliste)| found(change, Severity::Warning);
+    let klasse = "wettkaempfe[0].wertungen[0]";
+
+    let kurz = warnings(&|l| {
+        l.wettkaempfe[0].wertungen[0].klasse = Wertungsklasse::Jahrgang { von: Some(12), bis: None };
+    });
+    assert_eq!(kurz, [(ImplausibleValue, format!("{klasse}.klasse.von"))]);
+    let buchstaben = |von, bis| {
+        warnings(&|l: &mut Wettkampfdefinitionsliste| {
+            l.wettkaempfe[0].wertungen[0].klasse =
+                Wertungsklasse::Altersklasse { von: Some(von), bis: Some(bis) };
+        })
+    };
+    let path = format!("{klasse}.klasse.von");
+    assert_eq!(buchstaben(Altersklasse::E, Altersklasse::A), [(ContradictoryValue, path)]);
+    assert_eq!(buchstaben(Altersklasse::A, Altersklasse::E), []);
+
+    let geschlecht = warnings(&|l| {
+        l.wettkaempfe[0].geschlecht = Geschlecht::Weiblich;
+        l.wettkaempfe[0].wertungen[0].geschlecht = Geschlecht::Maennlich;
+    });
+    assert_eq!(geschlecht, [(ContradictoryValue, format!("{klasse}.geschlecht"))]);
+
+    let spaet = warnings(&|l| {
+        l.meldeschluss.as_mut().unwrap().datum = Datum::new(2030, 1, 1);
+    });
+    assert_eq!(spaet, [(ContradictoryValue, "meldeschluss.datum".to_owned())]);
+
+    let null = warnings(&|l| {
+        let klasse = Wertungsklasse::Offen;
+        l.wettkaempfe[0].pflichtzeiten =
+            vec![Pflichtzeit::new(klasse, Zeit::from_hundredths(0).unwrap())];
+    });
+    assert_eq!(null, [(ImplausibleValue, "wettkaempfe[0].pflichtzeiten[0].zeit".to_owned())]);
+
+    let ohne_zahl = |name: &str| {
+        found(
+            &|l: &mut Wettkampfdefinitionsliste| {
+                l.wettkaempfe[0].strecke.starter = None;
+                l.wettkaempfe[0].wertungen[0].name = name.into();
+            },
+            Severity::Info,
+        )
+    };
+    let path = "wettkaempfe[0].strecke.starter".to_owned();
+    assert_eq!(ohne_zahl("Jugendstaffel"), [(ConditionalFieldRequired, path)]);
+    assert_eq!(ohne_zahl("Jugend"), []);
+}
+
+/// Grenzen an der offenen Klasse fielen sonst still weg.
+#[cfg(feature = "serde")]
+#[test]
+fn offene_klasse_hat_keine_grenzen() {
+    let klasse = |json: &str| serde_json::from_str::<Wertungsklasse>(json);
+    assert_eq!(klasse(r#"{"typ":"offen"}"#).unwrap(), Wertungsklasse::Offen);
+    for json in [r#"{"typ":"offen","von":2012,"bis":2013}"#, r#"{"bis":2013,"typ":"offen"}"#] {
+        assert!(klasse(json).unwrap_err().to_string().contains("unknown field"), "{json}");
+    }
 }

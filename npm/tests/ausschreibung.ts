@@ -14,12 +14,15 @@ import {
   isDsvError,
   Meldegeldtyp,
   Nachweisbahn,
+  neueMeldung,
   read,
   Technik,
   Wettkampfart,
   write,
   Zeitmessung,
+  type Vereinsmeldeliste,
   type Version,
+  type Wettkampfdefinitionsliste,
 } from '@schroeer-haren/dsv';
 
 const fixtures = new URL('../../test/fixtures/', import.meta.url);
@@ -203,4 +206,60 @@ await test('Werte aller Ausschreibungen gleichen 1.2.0', () => {
   }
   console.log(`${String(files.length)} Dateien, ${String(wettkaempfe)} Wettkämpfe gleich`);
   console.log(`${String(geschrieben)} geschrieben, abgelehnt:`, abgelehnt);
+});
+
+const VOLL = readFileSync(new URL('synth/ausschreibung.dsv8', fixtures), 'utf8');
+const ausschreibung = (inhalt: string): Wettkampfdefinitionsliste =>
+  read(inhalt, { expect: 'Wettkampfdefinitionsliste' }).liste;
+const meldung = (inhalt: string): Vereinsmeldeliste =>
+  neueMeldung(ausschreibung(inhalt), {
+    erzeuger: { software: 'Vereinsverwaltung', version: '3.2', kontakt: 'info@example.org' },
+    verein: { name: 'SV Musterstadt', kennzahl: '1234', landesverband: 9, nation: 'GER' },
+    ansprechpartner: { name: 'Meier, Anna', email: 'anna@example.org' },
+  });
+
+await test('Eine neue Meldung verliert nichts still und sperrt nur, was sie übernimmt', () => {
+  const unbekannt = meldung(
+    VOLL.replace('WETTKAMPF:3;E;', 'WETTKAMPF:3;Q;').replace('WERTUNG:3;E;', 'WERTUNG:3;Q;'),
+  );
+  assert.deepEqual(
+    unbekannt.wettkaempfe.map(({ nummer, art }) => `${String(nummer)} ${art}`),
+    ['1 vorlauf', '12 entscheidung', '3 unbekannt:Q'],
+  );
+  assert.throws(
+    () => write(unbekannt, { version: 8 }),
+    (error) =>
+      isDsvError(error) && error.diagnostics.some(({ path }) => path === 'wettkaempfe[2].art'),
+  );
+
+  // Eine unlesbare Strecke, einmal im Finale, einmal in einer Entscheidung.
+  const finale = VOLL.replace('WETTKAMPF:101;F;2;1;100;', 'WETTKAMPF:101;F;2;1;x;');
+  assert.equal(ausschreibung(finale).losses.length, 1);
+  assert.deepEqual(meldung(finale).losses, []);
+  const zeile = VOLL.replace('WETTKAMPF:101;F;', 'WETTKAMPF:x;F;');
+  assert.ok(ausschreibung(zeile).losses.some(({ element }) => element === 'WETTKAMPF'));
+  assert.deepEqual(meldung(zeile).losses, []);
+  const [kopf = '', rest = ''] = VOLL.split(/(?=WETTKAMPF:1;)/);
+  const davor = `${kopf}WETTKAMPF:102;F;2;1;50;F;GL;W;SW;1;V;\r\n${rest}`.replace(
+    'WETTKAMPF:3;E;1;1;25;',
+    'WETTKAMPF:3;E;1;1;x;',
+  );
+  assert.equal(ausschreibung(davor).losses[0]?.path, 'wettkaempfe[3].strecke.meter');
+  assert.equal(meldung(davor).losses[0]?.path, 'wettkaempfe[2].strecke.meter');
+});
+
+await test('Grenzen an der offenen Klasse sind ein Fehler', () => {
+  const liste = ausschreibung(VOLL);
+  const [wettkampf] = liste.wettkaempfe;
+  assert.ok(wettkampf?.wertungen[0]);
+  const klasse = { typ: 'offen', von: 2012, bis: 2013 };
+  const wertungen = [{ ...wettkampf.wertungen[0], klasse }];
+  const falsch = { ...liste, wettkaempfe: [{ ...wettkampf, wertungen }] };
+  assert.throws(
+    () => write(falsch as Wettkampfdefinitionsliste, { version: 8 }),
+    (error) =>
+      isDsvError(error) &&
+      error.code === 'invalid-input' &&
+      error.diagnostics.some(({ path }) => path?.startsWith('wettkaempfe[0].wertungen[0]')),
+  );
 });

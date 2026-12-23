@@ -806,7 +806,7 @@ fn fuer_verein_ueber_alle_protokolle() {
             staffeln += eigene.staffeln.len();
             assert_eq!(eigene.listenart, Ergebnisart::Vereinsergebnisliste);
             assert_eq!(eigene.wettkaempfe, liste.wettkaempfe);
-            assert_eq!(eigene.losses.len(), liste.losses.len(), "{name}");
+            assert!(eigene.losses.len() <= liste.losses.len(), "{name}");
             ohne_klasse += eigene.staffeln.iter().filter(|s| s.klasse.is_none()).count();
             neue_kennung += eigene
                 .staffeln
@@ -871,6 +871,27 @@ fn fuer_verein_trennt_startgemeinschaften() {
     let datei = dsv::write(&verein, Version::Dsv7).unwrap();
     assert_eq!(read(datei.text()).liste, verein);
 
+    // Verluste kommen mit, außer sie betreffen erkennbar nur einen anderen Verein.
+    let mut mit_verlusten = protokoll.clone();
+    let loss = read(&text.replacen("ABSCHNITT:1;", "ABSCHNITT:x;", 1)).liste.losses[0].clone();
+    let paths = [None, Some("personen[1].dsvId"), Some("personen[1].verein.kennzahl")];
+    mit_verlusten.losses = paths
+        .into_iter()
+        .chain([Some("veranstaltung.ort")])
+        .map(|path| {
+            let mut loss = loss.clone();
+            loss.path = path.map(str::to_owned);
+            loss
+        })
+        .collect();
+    let paths = |kennzahl| -> Vec<_> {
+        let losses = mit_verlusten.fuer_verein(kennzahl).unwrap().losses;
+        losses.into_iter().map(|loss| loss.path.unwrap_or_default()).collect()
+    };
+    assert_eq!(paths(1001), ["", "", "veranstaltung.ort"]);
+    let eigene = ["", "personen[0].dsvId", "personen[0].verein.kennzahl", "veranstaltung.ort"];
+    assert_eq!(paths(1002), eigene);
+
     let mut sg = protokoll.fuer_verein(1002).unwrap();
     assert_eq!(sg.personen.iter().map(|p| p.id).collect::<Vec<_>>(), [2]);
     // Zwei Mannschaften mit derselben Kennung; die Vereinsliste braucht zwei.
@@ -886,20 +907,4 @@ fn fuer_verein_trennt_startgemeinschaften() {
     sg.staffeln[0].klasse = Some(jugend);
     let datei = dsv::write(&sg, Version::Dsv7).unwrap();
     assert_eq!(read(datei.text()).liste, sg);
-}
-
-/// Verluste kommen mit, ohne auf die falsche Person zu zeigen.
-#[test]
-fn fuer_verein_behaelt_verluste() {
-    let mut liste = read(STAFFEL).liste;
-    let gelesen = read(&VEREIN.replacen("ABSCHNITT:1;", "ABSCHNITT:x;", 1));
-    let mut loss = gelesen.liste.losses[0].clone();
-    loss.path = Some("personen[3].dsvId".into());
-    liste.losses = vec![loss.clone()];
-    loss.path = Some("veranstaltung.ort".into());
-    liste.losses.push(loss);
-    let kennzahl = liste.vereine.iter().find_map(|v| v.kennzahl).unwrap();
-    let paths: Vec<_> =
-        liste.fuer_verein(kennzahl).unwrap().losses.into_iter().map(|l| l.path).collect();
-    assert_eq!(paths, [None, Some("veranstaltung.ort".to_owned())]);
 }

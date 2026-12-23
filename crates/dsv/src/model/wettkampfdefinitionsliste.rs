@@ -4,9 +4,11 @@ use alloc::{collections::BTreeMap, string::String, vec::Vec};
 
 use super::{
     Ausrichter, Erzeuger, Kontakt, Qualifikation, Veranstaltung, Vereinsmeldeliste, Wertung,
-    WettkampfKey, vereinsmeldeliste,
+    WettkampfKey, moved, positions, vereinsmeldeliste,
 };
 use crate::diagnostic::Loss;
+use crate::document::trim;
+use crate::schema::Version;
 use crate::schema::codes::{
     Ausuebung, Bestenliste, Geschlecht, Meldegeldtyp, Nachweisbahn, Technik, Wettkampfart,
 };
@@ -170,17 +172,19 @@ impl Schwimmhalle {
 )]
 #[non_exhaustive]
 pub struct Meldeschluss {
-    /// Letzter Tag.
-    pub datum: Datum,
-    /// Uhrzeit an diesem Tag.
-    pub uhrzeit: Uhrzeit,
+    /// Letzter Tag; zum Schreiben Pflicht.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    pub datum: Option<Datum>,
+    /// Uhrzeit an diesem Tag; zum Schreiben Pflicht.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    pub uhrzeit: Option<Uhrzeit>,
 }
 
 impl Meldeschluss {
-    /// Tag und Uhrzeit sind Pflicht.
+    /// Tag und Uhrzeit.
     #[must_use]
     pub const fn new(datum: Datum, uhrzeit: Uhrzeit) -> Self {
-        Self { datum, uhrzeit }
+        Self { datum: Some(datum), uhrzeit: Some(uhrzeit) }
     }
 }
 
@@ -425,10 +429,12 @@ impl Meldegeld {
 
 impl Wettkampfdefinitionsliste {
     /// Eine leere Meldung zu dieser Ausschreibung, mit Veranstaltung, Abschnitten und allen
-    /// Wettkämpfen, zu denen man meldet: Vorläufen und Entscheidungen.
+    /// Wettkämpfen, zu denen man meldet: Vorläufen und Entscheidungen. Ein Wettkampf mit
+    /// unbekannter Art kommt mit, und `write` nennt ihn, bis die Art feststeht.
     ///
     /// War beim Lesen der Ausschreibung davon etwas verloren gegangen, steht es auch in den
-    /// `losses` der Meldung, und `write` lehnt sie ab.
+    /// `losses` der Meldung, und `write` lehnt sie ab. Was nur ein Finale oder einen anderen
+    /// Lauf betrifft, zu dem niemand meldet, zählt nicht dazu.
     #[must_use]
     pub fn neue_meldung(
         &self,
@@ -448,12 +454,10 @@ impl Wettkampfdefinitionsliste {
                 relativ: abschnitt.relativ,
             })
             .collect();
-        let gemeldet =
-            |art: &Wettkampfart| matches!(art, Wettkampfart::Vorlauf | Wettkampfart::Entscheidung);
         meldung.wettkaempfe = self
             .wettkaempfe
             .iter()
-            .filter(|wettkampf| gemeldet(&wettkampf.art))
+            .filter(|wettkampf| nimmt_meldungen(&wettkampf.art))
             .map(|wettkampf| vereinsmeldeliste::Wettkampf {
                 nummer: wettkampf.nummer,
                 art: wettkampf.art.clone(),
@@ -466,21 +470,37 @@ impl Wettkampfdefinitionsliste {
                 qualifikation: wettkampf
                     .qualifikation
                     .clone()
-                    .filter(|lauf| lauf.art.as_ref().is_none_or(gemeldet)),
+                    .filter(|lauf| lauf.art.as_ref().is_none_or(nimmt_meldungen)),
             })
             .collect();
-        meldung.losses =
-            self.losses.iter().filter(|loss| betrifft_meldung(loss)).cloned().collect();
-        for loss in &mut meldung.losses {
-            // Weil Finals fehlen, zählen die Wettkämpfe hier anders.
-            loss.path = loss.path.take().filter(|path| !path.starts_with("wettkaempfe"));
-        }
+        let positions = positions(self.wettkaempfe.iter().map(|w| nimmt_meldungen(&w.art)));
+        meldung.losses = self
+            .losses
+            .iter()
+            .filter(|loss| betrifft_meldung(loss))
+            .filter_map(|loss| moved(loss.clone(), "wettkaempfe", &positions))
+            .collect();
         meldung
     }
 }
 
+/// Ob man zu einem Wettkampf dieser Art melden kann. Bei einer unbekannten Art ist das offen; er
+/// darf deshalb nicht still fehlen.
+const fn nimmt_meldungen(art: &Wettkampfart) -> bool {
+    matches!(art, Wettkampfart::Vorlauf | Wettkampfart::Entscheidung | Wettkampfart::Unbekannt(_))
+}
+
 /// Ob ein Verlust in einem Teil liegt, den eine Meldung übernimmt.
 fn betrifft_meldung(loss: &Loss) -> bool {
+    // Eine ganze Zeile hat keinen Platz im Modell; ihre Art steht im Rohtext.
+    let art = || {
+        let (_, fields) = loss.value.split_once(':')?;
+        let code = trim(fields.split(';').nth(1)?);
+        Some(Wettkampfart::from_code(&code.to_ascii_uppercase(), Version::Dsv8))
+    };
+    if loss.element == "WETTKAMPF" && loss.path.is_none() && loss.field.is_none() {
+        return art().is_none_or(|art| nimmt_meldungen(&art));
+    }
     match loss.element.as_str() {
         "VERANSTALTUNG" | "ABSCHNITT" | "WETTKAMPF" => !matches!(
             loss.field.as_deref(),

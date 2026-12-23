@@ -447,8 +447,8 @@ unbekannte Codes (sie stehen im Modell), leere Pflichttexte, Kommentare, Leerzei
 
 `write` und `check` melden je Eintrag `data-lost` als Fehler. Wer die Verluste
 geprüft hat, sagt es ausdrücklich: `liste.losses.clear()`. Funktionen, die aus einem
-Modell ein neues machen, nehmen die Verluste mit: `convert` und `fuer_verein` alle,
-`neue_meldung` die der übernommenen Teile. Offen bleibt nur, wer einzelne Werte von Hand
+Modell ein neues machen, nehmen die Verluste mit: `convert` alle, `fuer_verein` und
+`neue_meldung` die der übernommenen Teile, mit dem Pfad im neuen Modell. Offen bleibt nur, wer einzelne Werte von Hand
 in ein anderes Modell überträgt; dafür ist `is_complete()` da. Zur Abfrage gleich nach
 dem Lesen gibt es zusätzlich `reading.is_complete()` und an jedem Befund
 `data_lost`; beide sagen dasselbe wie `losses` und können ihm nicht widersprechen,
@@ -629,7 +629,7 @@ struct Wettkampf {
 ```
 
 Was die Norm verlangt, eine kaputte Datei aber weglassen kann, ist hier `Option`.
-`write` verlangt es. Nur Meldeschluss, Pflichtzeit und Meldegeld gibt es ganz oder gar nicht: Ist
+`write` verlangt es. Nur Pflichtzeit und Meldegeld gibt es ganz oder gar nicht: Ist
 Tag, Uhrzeit, Zeit oder Betrag nicht lesbar, steht die Zeile in `losses`.
 
 `index()` schlägt nach: `wettkampf(key)`, `wertung(id)` mit ihrem Wettkampf, `abschnitt(nummer)`
@@ -806,7 +806,10 @@ scheitert mit `not-in-version`; niemand verlangt versehentlich etwas anderes.
 | 7 → 8    | Bankverbindung ohne Kontoinhaber                                                 | `InputNeeded`                                                     |
 | 8 → 7    | Meldegeldpauschale                                                               | `MeaningChanged`                                                  |
 | 8 → 7    | Kontoinhaber, erteilte Lastschrift, Geschlecht von Kampfrichter und Trainer      | `Dropped`                                                         |
-| 8 → 7    | Kicks, Wettkampf oder Wertung `divers`, Teilnehmermeldegeld, Abschnittspauschale | `InputNeeded`: bleibt stehen, `write` verweigert                  |
+| 8 → 7    | Lastschrift „nein“                                                               | keine Änderung: Ohne Angabe gilt in DSV7 dasselbe                 |
+| 8 → 7    | Kicks, Teilnehmermeldegeld, Mannschaftsmeldegeld, Abschnittspauschale            | `InputNeeded`: bleibt stehen, `write` verweigert                  |
+| 8 → 7    | Wettkampf `divers`, außer im Protokoll                                           | `InputNeeded`                                                     |
+| 8 → 7    | Wertung `divers`, außer in der Ausschreibung                                     | `InputNeeded`                                                     |
 
 `convert` errät nichts. Was offen ist, bleibt offen, und `write` besteht darauf. Was
 `InputNeeded` nennt, bestimmt der Schreiber der Zielversion: jede Stelle, die er mit
@@ -894,6 +897,7 @@ pub struct Diagnostic {
 | `dangling-reference`, `ambiguous-reference`, `duplicate-entry`                        | warning  | error     |
 | `start-type-mismatch`                                                                 | warning  | error     |
 | `implausible-value`                                                                   | warning  | error²    |
+| `contradictory-value`                                                                 | warning  | warning   |
 | `incomplete-relay`                                                                    | warning  | error     |
 | `unknown-verein`                                                                      | warning  | warning   |
 | `conditional-field-required`                                                          | warning¹ | warning¹  |
@@ -914,7 +918,8 @@ Kennung (`unlisted-code`). Teilen sich zwei Vereine mit verschiedenem Namen eine
 Gemischte Wettkämpfe ohne Zuordnung `SW` sind in echten Dateien häufig und bleiben
 in beiden Richtungen eine Warnung.
 
-² In Ausschreibung und Vereinsmeldeliste. In den Ergebnislisten eine Warnung, denn echte Protokolle
+² In Ausschreibung und Vereinsmeldeliste, dort außer bei Pflichtzeiten von 0 und Jahrgängen mit
+weniger als vier Ziffern. In den Ergebnislisten eine Warnung, denn echte Protokolle
 verstoßen dagegen.
 
 ³ Beide zählen ihre Fälle, statt jeden zu nennen: Eine echte Datei wiederholt Tausende Zeilen.
@@ -1069,8 +1074,8 @@ use dsv::{Geschlecht, Wettkampfdefinitionsliste};
 let bytes = std::fs::read("ausschreibung.dsv8")?;
 let ausschreibung = dsv::read_as::<Wettkampfdefinitionsliste>(&bytes)?.liste;
 
-if let Some(schluss) = &ausschreibung.meldeschluss {
-    println!("Meldeschluss: {} um {} Uhr", schluss.datum, schluss.uhrzeit);
+if let Some(datum) = ausschreibung.meldeschluss.as_ref().and_then(|schluss| schluss.datum) {
+    println!("Meldeschluss: {datum}");
 }
 
 // Was kann eine Schwimmerin des Jahrgangs 2012 schwimmen?
@@ -2233,7 +2238,15 @@ erscheint so von selbst im Bericht.
 **Entschieden:**
 
 - `neue_meldung` übernimmt Vorläufe und Entscheidungen, denn auf Zwischenläufe und Finals meldet
-  niemand. Verluste in Veranstaltung, Abschnitten und Wettkämpfen gehen mit über.
+  niemand. Ist die Art unbekannt, kommt der Wettkampf mit, und `write` verlangt sie. Verluste gehen
+  mit über, außer sie betreffen nur einen Lauf, der fehlt.
+- Ein Meldeschluss mit unlesbarer Uhrzeit behält sein Datum, etwa bei `24:00`.
+- Beträge wie `5`, `5,0` und `5.00` werden mit Warnung gelesen und immer als `5,00` geschrieben.
+  `1.234` bleibt ein Verlust, denn der Punkt kann Tausender trennen.
+- Unwahrscheinliches ist in beiden Richtungen eine Warnung: ein Jahrgang `12`, Klassen von `E` bis
+  `A`, eine Pflichtzeit von 0, eine Wertung für Frauen in einem Wettkampf für Männer und ein
+  Meldeschluss nach dem letzten Abschnitt. Fehlt die Zahl der Teilnehmenden, obwohl eine Wertung auf
+  eine Staffel deutet, gibt es einen Hinweis. Keine der 31 echten Ausschreibungen ist betroffen.
 - Vertauschte Jahrgänge gelten und werden so geschrieben, wie sie dastehen. Echte Ausschreibungen
   tun das hundertfach; gemeldet wird es einmal je Liste (`swapped-bounds`).
 - Eine Altersklasse ab 1000 ist ein Jahrgang, und eine gemischte Strecke ohne Zahl der

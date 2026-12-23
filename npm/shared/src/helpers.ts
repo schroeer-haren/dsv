@@ -213,15 +213,16 @@ function ergebnisIndex(liste: Ergebnisliste): ErgebnisIndex {
  * Eine leere Meldung zu dieser Ausschreibung, mit Veranstaltung, Abschnitten und allen
  * Wettkämpfen, zu denen man meldet: Vorläufen und Entscheidungen.
  *
+ * Ein Wettkampf mit unbekannter Art kommt mit, und `write` nennt ihn, bis die Art feststeht.
+ *
  * War beim Lesen der Ausschreibung davon etwas verloren gegangen, steht es auch in den `losses`
- * der Meldung, und `write` lehnt sie ab.
+ * der Meldung, und `write` lehnt sie ab. Was nur ein Finale oder einen anderen Lauf betrifft, zu
+ * dem niemand meldet, zählt nicht dazu.
  */
 export function neueMeldung(
   ausschreibung: Wettkampfdefinitionsliste,
   angaben: Input<Pick<Vereinsmeldeliste, 'erzeuger' | 'verein' | 'ansprechpartner'>>,
 ): Vereinsmeldeliste {
-  const gemeldet = (art: Wettkampfart | undefined): boolean =>
-    art === undefined || art === 'vorlauf' || art === 'entscheidung';
   const { erzeuger, verein, ansprechpartner } = angaben;
   const meldung: Input<Vereinsmeldeliste> = {
     listenart: 'Vereinsmeldeliste',
@@ -231,7 +232,7 @@ export function neueMeldung(
       ({ einlass: _einlass, kampfrichtersitzung: _sitzung, ...abschnitt }) => abschnitt,
     ),
     wettkaempfe: ausschreibung.wettkaempfe
-      .filter(({ art }) => gemeldet(art))
+      .filter(({ art }) => nimmtMeldungen(art))
       .map(
         ({
           bestenliste: _bestenliste,
@@ -243,7 +244,7 @@ export function neueMeldung(
           ...wettkampf,
           strecke: { ...wettkampf.strecke },
           // Auf einen Zwischenlauf ließe sich hier nicht verweisen.
-          ...(qualifikation !== undefined && gemeldet(qualifikation.art)
+          ...(qualifikation !== undefined && nimmtMeldungen(qualifikation.art)
             ? { qualifikation: { ...qualifikation } }
             : {}),
         }),
@@ -254,17 +255,50 @@ export function neueMeldung(
     trainer: [],
     personen: [],
     staffeln: [],
-    losses: ausschreibung.losses.filter(betrifftMeldung).map(({ path, ...loss }) => ({
-      ...loss,
-      // Weil Finals fehlen, zählen die Wettkämpfe hier anders.
-      ...(path === undefined || path.startsWith('wettkaempfe') ? {} : { path }),
-    })),
+    losses: moved(ausschreibung.losses.filter(betrifftMeldung), {
+      wettkaempfe: ausschreibung.wettkaempfe.map(({ art }) => nimmtMeldungen(art)),
+    }),
   };
   return meldung as Vereinsmeldeliste;
 }
 
+/** Läufe, zu denen niemand meldet. Eine unbekannte Art gehört nicht dazu: Das ist offen. */
+const OHNE_MELDUNG: readonly (string | undefined)[] = [
+  'zwischenlauf',
+  'finale',
+  'ausschwimmen',
+  'nachschwimmen',
+] satisfies Wettkampfart[];
+
+const nimmtMeldungen = (art: Wettkampfart | undefined): boolean => !OHNE_MELDUNG.includes(art);
+
+/**
+ * Rechnet die Pfade der Verluste auf ein Modell um, das nur einen Teil der Einträge übernimmt.
+ * `kept` sagt je Liste, welche. Was nur einen fehlenden Eintrag betrifft, entfällt.
+ */
+function moved(losses: readonly Loss[], kept: Readonly<Record<string, readonly boolean[]>>): Loss[] {
+  return losses.flatMap(({ path, ...loss }) => {
+    const [, list = '', index = '', rest = ''] = /^(\w+)\[(\d+)\](.*)$/s.exec(path ?? '') ?? [];
+    const entries = kept[list];
+    if (path === undefined || entries === undefined) return [{ ...loss, ...(path && { path }) }];
+    const position = Number(index);
+    if (entries[position] === true) {
+      const before = entries.slice(0, position).filter(Boolean).length;
+      return [{ ...loss, path: `${list}[${String(before)}]${rest}` }];
+    }
+    // Zu welchem Verein der Eintrag gehört, ist gerade die verlorene Angabe.
+    const unclear = entries[position] === undefined || /\.(verein|kennzahl)/.test(rest);
+    return unclear ? [loss] : [];
+  });
+}
+
 /** Ob ein Verlust in einem Teil liegt, den eine Meldung übernimmt. */
-function betrifftMeldung({ element, field, further }: Loss): boolean {
+function betrifftMeldung({ element, field, further, path, value }: Loss): boolean {
+  if (element === 'WETTKAMPF' && field === undefined && path === undefined) {
+    // Eine ganze Zeile hat keinen Platz im Modell; ihre Art steht im Rohtext.
+    const code = value.slice(value.indexOf(':') + 1).split(';')[1];
+    return !['Z', 'F', 'A', 'N'].includes(code?.trim().toUpperCase() ?? '');
+  }
   if (['VERANSTALTUNG', 'ABSCHNITT', 'WETTKAMPF'].includes(element)) {
     return !['einlass', 'kampfrichtersitzung', 'zuordnungBestenliste'].includes(field ?? '');
   }
@@ -286,8 +320,7 @@ function betrifftMeldung({ element, field, further }: Loss): boolean {
  * - Tragen mehrere Staffeln dieselbe Kennung, was nur im Protokoll geht, bekommen die späteren
  *   eine freie.
  *
- * Alle `losses` kommen mit, auch die zu anderen Vereinen: Wem eine verlorene Zeile gehört, ist
- * nicht immer zu erkennen.
+ * `losses` kommen mit, außer sie betreffen erkennbar nur einen anderen Verein.
  */
 export function fuerVerein(liste: Ergebnisliste, kennzahl: number): Ergebnisliste | undefined {
   const verein = liste.vereine.find((eintrag) => eintrag.kennzahl === kennzahl);
@@ -334,11 +367,11 @@ export function fuerVerein(liste: Ergebnisliste, kennzahl: number): Ergebnislist
         ...(klasse === undefined ? {} : { klasse }),
       };
     }),
-    losses: liste.losses.map(({ path, ...loss }) => ({
-      ...loss,
-      // Vereine, Personen und Staffeln zählen hier anders.
-      ...(path === undefined || /^(vereine|personen|staffeln)/.test(path) ? {} : { path }),
-    })),
+    losses: moved(liste.losses, {
+      vereine: liste.vereine.map((eintrag) => eintrag === verein),
+      personen: liste.personen.map(gehoertDazu),
+      staffeln: liste.staffeln.map(gehoertDazu),
+    }),
   };
 }
 

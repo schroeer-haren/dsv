@@ -11,6 +11,7 @@ use crate::value::{Altersklasse, Wertungsklasse};
 /// prüft [`super::rows`].
 pub(crate) fn check(liste: &Wettkampfdefinitionsliste, report: &mut Report) {
     nachweis(liste, report);
+    meldeschluss(liste, report);
     let mut swapped = Swapped::default();
     for (index, wettkampf) in liste.wettkaempfe.iter().enumerate() {
         let place = Place::ROOT.at("wettkaempfe", index);
@@ -26,8 +27,10 @@ pub(crate) fn check(liste: &Wettkampfdefinitionsliste, report: &mut Report) {
                     .field("anzahlStarter"),
             );
         }
+        starter(wettkampf, place, report);
         for (index, wertung) in wettkampf.wertungen.iter().enumerate() {
             let place = place.at("wertungen", index);
+            geschlecht(&wertung.geschlecht, &wettkampf.geschlecht, place, report);
             klasse(&wertung.klasse, wettkampf, place, "WERTUNG", report);
             swapped.add(&wertung.klasse, place, "WERTUNG");
         }
@@ -35,6 +38,16 @@ pub(crate) fn check(liste: &Wettkampfdefinitionsliste, report: &mut Report) {
             let place = place.at("pflichtzeiten", index);
             klasse(&pflichtzeit.klasse, wettkampf, place, "PFLICHTZEIT", report);
             swapped.add(&pflichtzeit.klasse, place, "PFLICHTZEIT");
+            if pflichtzeit.zeit.hundredths() == 0 {
+                report.push(
+                    Finding::new(DiagnosticCode::ImplausibleValue)
+                        .severity(Severity::Warning)
+                        .place(place)
+                        .element("PFLICHTZEIT")
+                        .field("pflichtzeit")
+                        .value(pflichtzeit.zeit.to_string()),
+                );
+            }
         }
     }
     swapped.report(report);
@@ -66,6 +79,98 @@ fn nachweis(liste: &Wettkampfdefinitionsliste, report: &mut Report) {
     }
 }
 
+/// Nach dem letzten Abschnitt meldet niemand mehr.
+fn meldeschluss(liste: &Wettkampfdefinitionsliste, report: &mut Report) {
+    let schluss = liste.meldeschluss.as_ref().and_then(|schluss| schluss.datum);
+    let ende = liste.abschnitte.iter().filter_map(|abschnitt| abschnitt.datum).max();
+    if let Some((schluss, ende)) = schluss.zip(ende).filter(|(schluss, ende)| schluss > ende) {
+        report.push(
+            Finding::new(DiagnosticCode::ContradictoryValue)
+                .place(Place::ROOT.field("meldeschluss"))
+                .element("MELDESCHLUSS")
+                .field("datum")
+                .value(schluss.to_string())
+                .expected(format!("<= {ende}")),
+        );
+    }
+}
+
+/// Ein leeres Feld heißt Einzelwettkampf. Deuten Wertungen auf eine Staffel, fehlt die Zahl wohl.
+/// Gemischte Wettkämpfe sind schon strenger geprüft.
+fn starter(wettkampf: &Wettkampf, place: Place, report: &mut Report) {
+    if wettkampf.strecke.starter.is_some() || wettkampf.geschlecht == Geschlecht::Gemischt {
+        return;
+    }
+    let staffel = |klasse: &Wertungsklasse| {
+        let Wertungsklasse::Altersklasse { von, bis } = klasse else { return false };
+        [von, bis].into_iter().any(|g| matches!(g, Some(Altersklasse::MastersStaffel(_))))
+    };
+    let wertungen = &wettkampf.wertungen;
+    let hinted = wertungen
+        .iter()
+        .any(|w| staffel(&w.klasse) || w.name.to_ascii_lowercase().contains("staffel"));
+    if hinted || wettkampf.pflichtzeiten.iter().any(|p| staffel(&p.klasse)) {
+        report.push(
+            Finding::new(DiagnosticCode::ConditionalFieldRequired)
+                .severity(Severity::Info)
+                .place(place)
+                .element("WETTKAMPF")
+                .field("anzahlStarter"),
+        );
+    }
+}
+
+/// Frauen in einem Wettkampf für Männer oder umgekehrt. Alles andere kann gemeint sein.
+fn geschlecht(wertung: &Geschlecht, wettkampf: &Geschlecht, place: Place, report: &mut Report) {
+    if matches!(
+        (wertung, wettkampf),
+        (Geschlecht::Weiblich, Geschlecht::Maennlich)
+            | (Geschlecht::Maennlich, Geschlecht::Weiblich)
+    ) {
+        report.push(
+            Finding::new(DiagnosticCode::ContradictoryValue)
+                .place(place)
+                .element("WERTUNG")
+                .field("geschlecht")
+                .value(wertung.code())
+                .expected(wettkampf.code()),
+        );
+    }
+}
+
+/// Grenzen, die lesbar sind, aber kaum so gemeint: ein Jahrgang `12` und Klassen von `E` bis `A`.
+fn grenzen(klasse: &Wertungsklasse, place: Place, element: &'static str, report: &mut Report) {
+    let finding = |code| {
+        Finding::new(code).severity(Severity::Warning).place(place).element(element)
+    };
+    match klasse {
+        Wertungsklasse::Jahrgang { von, bis } => {
+            let short = |grenze: &Option<u16>| grenze.filter(|jahr| (1..1000).contains(jahr));
+            let lower = short(von).map(|jahr| ("mindestJgAk", jahr));
+            if let Some((field, jahr)) = lower.or(short(bis).map(|jahr| ("maximalJgAk", jahr))) {
+                let finding = finding(DiagnosticCode::ImplausibleValue).field(field);
+                report.push(finding.value(jahr.to_string()).expected("1000..9998"));
+            }
+        }
+        Wertungsklasse::Altersklasse { von: Some(von), bis: Some(bis) } => {
+            // A ist die älteste.
+            let rank = |klasse: &Altersklasse| match klasse {
+                Altersklasse::A => Some(0),
+                Altersklasse::B => Some(1),
+                Altersklasse::C => Some(2),
+                Altersklasse::D => Some(3),
+                Altersklasse::E => Some(4),
+                _ => None,
+            };
+            if rank(von).zip(rank(bis)).is_some_and(|(von, bis)| von > bis) {
+                let finding = finding(DiagnosticCode::ContradictoryValue).field("mindestJgAk");
+                report.push(finding.value(format!("{von};{bis}")).expected(format!("{bis};{von}")));
+            }
+        }
+        _ => {}
+    }
+}
+
 fn klasse(
     klasse: &Wertungsklasse,
     wettkampf: &Wettkampf,
@@ -74,6 +179,7 @@ fn klasse(
     report: &mut Report,
 ) {
     check_klasse(klasse, place, element, report);
+    grenzen(klasse, place, element, report);
     let Wertungsklasse::Altersklasse { von, bis } = klasse else { return };
     // Ohne Zahl der Teilnehmenden ist offen, ob es eine Staffel ist.
     let staffel = wettkampf.strecke.starter.map(|starter| starter > 1);

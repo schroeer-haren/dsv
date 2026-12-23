@@ -10,7 +10,9 @@ use alloc::{
     vec::Vec,
 };
 
-use super::{Ausrichter, Erzeuger, Qualifikation, Veranstaltung, Wertung, WettkampfKey};
+use super::{
+    Ausrichter, Erzeuger, Qualifikation, Veranstaltung, Wertung, WettkampfKey, moved, positions,
+};
 use crate::diagnostic::Loss;
 use crate::schema::Listenart;
 use crate::schema::codes::{
@@ -122,8 +124,7 @@ impl Ergebnisliste {
     /// - Tragen mehrere Staffeln dieselbe Kennung, was nur im Protokoll geht, bekommen die
     ///   späteren eine freie.
     ///
-    /// Alle `losses` kommen mit, auch die zu anderen Vereinen: Wem eine verlorene Zeile gehört,
-    /// ist nicht immer zu erkennen.
+    /// `losses` kommen mit, außer sie betreffen erkennbar nur einen anderen Verein.
     #[must_use]
     pub fn fuer_verein(&self, kennzahl: u16) -> Option<Self> {
         let verein = self.vereine.iter().find(|verein| verein.kennzahl == Some(kennzahl))?;
@@ -149,14 +150,18 @@ impl Ergebnisliste {
             .collect();
         eigene_kennungen(&mut staffeln);
 
-        let mut losses = self.losses.clone();
-        for loss in &mut losses {
-            // Diese Einträge zählen hier anders.
-            let moved = |path: &String| {
-                ["vereine", "personen", "staffeln"].iter().any(|list| path.starts_with(list))
-            };
-            loss.path = loss.path.take().filter(|path| !moved(path));
-        }
+        let gewaehlt = |other: &Verein| core::ptr::eq(other, verein);
+        let lists = [
+            ("vereine", positions(self.vereine.iter().map(gewaehlt))),
+            ("personen", positions(self.personen.iter().map(|p| gehoert_dazu(&p.verein)))),
+            ("staffeln", positions(self.staffeln.iter().map(|s| gehoert_dazu(&s.verein)))),
+        ];
+        let losses = self.losses.iter().filter_map(|loss| {
+            lists
+                .iter()
+                .try_fold(loss.clone(), |loss, (list, positions)| moved(loss, list, positions))
+        });
+        let losses = losses.collect();
         Some(Self {
             listenart: Ergebnisart::Vereinsergebnisliste,
             erzeuger: self.erzeuger.clone(),

@@ -134,7 +134,7 @@ elements! {
         /// Wofür der Betrag erhoben wird. Die Pauschale gilt in DSV7 je Meldung, ab DSV8 je Verein.
         meldegeld_typ: "meldegeldTyp" => Meldegeldtyp, required, any_case;
         /// Betrag in Euro.
-        betrag: "betrag" => Betrag, required;
+        betrag: "betrag" => Betrag, required, format(Betrag);
         /// Nummer des Wettkampfes; Pflicht beim Meldegeld für einen einzelnen Wettkampf.
         wettkampfnr: "wettkampfnr" => u16, range(0..=999);
     }

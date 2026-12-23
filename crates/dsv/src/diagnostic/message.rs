@@ -59,6 +59,11 @@ pub(super) fn diagnostic(d: &Diagnostic, language: Language) -> String {
             format!("{subject}: „{value}“ hat nicht die übliche Form"),
             format!("{subject}: \"{value}\" does not have the usual form")
         ),
+        DiagnosticCode::ContradictoryValue => text!(
+            language,
+            format!("{subject}: „{value}“ passt nicht zu den übrigen Angaben"),
+            format!("{subject}: \"{value}\" does not fit the other values")
+        ),
         DiagnosticCode::StartTypeMismatch => text!(
             language,
             format!("Die Meldung passt nicht zu Wettkampf {value}"),

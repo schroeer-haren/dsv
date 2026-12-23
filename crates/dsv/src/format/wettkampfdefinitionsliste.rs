@@ -150,12 +150,9 @@ pub(crate) fn read(source: &RowSource<'_>, report: &mut Report) -> Wettkampfdefi
     }
     if let Some((source, row)) = only(rows.meldeschluss, report) {
         let MeldeschlussRow { datum, uhrzeit } = row;
-        if let (Some(datum), Some(uhrzeit)) = (datum.value(), uhrzeit.value()) {
-            report.locate(source.line, Place::ROOT.field("meldeschluss"));
-            liste.meldeschluss = Some(Meldeschluss::new(datum, uhrzeit));
-        } else {
-            skip(source, report);
-        }
+        report.locate(source.line, Place::ROOT.field("meldeschluss"));
+        liste.meldeschluss =
+            Some(Meldeschluss { datum: datum.value(), uhrzeit: uhrzeit.value() });
     }
     if let Some((source, row)) = only(rows.bankverbindung, report) {
         let BankverbindungRow { name_der_bank, iban, bic, kontoinhaber } = row;
@@ -410,7 +407,7 @@ fn write_termine_und_konto(liste: &Wettkampfdefinitionsliste, w: &mut RowWriter<
     if let Some(Meldeschluss { datum, uhrzeit }) = liste.meldeschluss {
         w.row(
             Place::ROOT.field("meldeschluss"),
-            &MeldeschlussRow { datum: Cell::Value(datum), uhrzeit: Cell::Value(uhrzeit) },
+            &MeldeschlussRow { datum: datum.into(), uhrzeit: uhrzeit.into() },
         );
     }
     if let Some(Bankverbindung { iban, bank, bic, kontoinhaber }) = &liste.bankverbindung {

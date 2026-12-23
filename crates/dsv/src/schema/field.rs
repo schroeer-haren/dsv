@@ -139,6 +139,8 @@ pub(crate) enum Format {
     Exceptions,
     /// Eine Anzahl, die nicht null sein kann.
     AbEins,
+    /// Ein Betrag mit Komma und zwei Stellen Cent.
+    Betrag,
     /// Ein Datum ab 1900. Frühere Jahre sind Tippfehler, etwa 0026 statt 2026.
     Ab1900,
 }
@@ -157,6 +159,7 @@ impl Format {
                 !part.is_empty() && part.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'+')
             }),
             Self::AbEins => raw.bytes().any(|b| b != b'0'),
+            Self::Betrag => raw.parse::<crate::value::Betrag>().is_ok(),
             Self::Ab1900 => raw
                 .rsplit('.')
                 .next()
@@ -173,6 +176,7 @@ impl Format {
             Self::Landesverband => "0..18, 99",
             Self::Exceptions => "T A 3 12+",
             Self::AbEins => "1..",
+            Self::Betrag => "0,00",
             Self::Ab1900 => "01.01.1900..",
         }
     }
