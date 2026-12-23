@@ -17,6 +17,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the tag check needs the branch 1.x
 
       - name: Refuse tags that do not belong to 1.x
         run: bash scripts/release-tag.sh "$TAG"
