@@ -324,8 +324,8 @@ const text = buildVereinsmeldeliste(
     ansprechpartner: { name: 'Meier, Anna', email: 'anna@example.org' },
     staffeln: [
       {
+        veranstaltungsId: 1,
         nummerDerMannschaft: 1,
-        veranstaltungsIdStaffel: 1,
         wertungsklasseTyp: 'JG',
         mindestJgAk: '2012', // ohne maximalJgAk: nur dieser Jahrgang
         starts: [{ wettkampfnr: 12 }],
