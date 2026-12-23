@@ -177,6 +177,7 @@ export type DiagnosticCode =
   | 'contradictory-value'
   | 'swapped-bounds'
   | 'repeated-row'
+  | 'open-age-class'
   | 'start-type-mismatch'
   | 'replaced-in-file-name'
   | 'conflicting-rows'

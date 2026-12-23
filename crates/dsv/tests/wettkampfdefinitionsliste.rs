@@ -130,7 +130,8 @@ fn vollstaendige_ausschreibung() {
     let datei = dsv::write(liste, Version::Dsv8).unwrap();
     assert_eq!(datei.name(), "2027-01-10-Haren-Wk.DSV8");
     let (_, ohne_kommentar) = VOLL.split_once("\r\n").unwrap();
-    assert_eq!(datei.text(), ohne_kommentar);
+    // Die offene Klasse steht in der Datei wie in den Beispielen der Norm.
+    assert_eq!(datei.text(), ohne_kommentar.replace(";JG;0;9999;", ";JG;0;0;"));
 }
 
 #[test]

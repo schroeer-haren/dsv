@@ -123,7 +123,9 @@ pub(super) fn diagnostic(d: &Diagnostic, language: Language) -> String {
         ),
         DiagnosticCode::OpenAgeClass => text!(
             language,
-            format!("{element}: {value} offene Klassen stehen als AK; geschrieben werden sie als JG"),
+            format!(
+                "{element}: {value} offene Klassen stehen als AK; geschrieben werden sie als JG"
+            ),
             format!("{element}: {value} open classes are given as AK; they are written as JG")
         ),
         DiagnosticCode::RepeatedRow if one => text!(
