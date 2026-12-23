@@ -874,7 +874,10 @@ fn fuer_verein_trennt_startgemeinschaften() {
     let mut sg = protokoll.fuer_verein(1002).unwrap();
     assert_eq!(sg.personen.iter().map(|p| p.id).collect::<Vec<_>>(), [2]);
     // Zwei Mannschaften mit derselben Kennung; die Vereinsliste braucht zwei.
-    assert_eq!(sg.staffeln.iter().map(|s| (s.id, s.mannschaft)).collect::<Vec<_>>(), [(7, 1), (1, 2)]);
+    assert_eq!(
+        sg.staffeln.iter().map(|s| (s.id, s.mannschaft)).collect::<Vec<_>>(),
+        [(7, 1), (1, 2)]
+    );
     // Die erste steht in zwei Klassen; welche gilt, sagt niemand.
     assert_eq!(sg.staffeln[0].klasse, None);
     let jugend = protokoll.wettkaempfe[1].wertungen[0].klasse.clone();
