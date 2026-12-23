@@ -13,8 +13,8 @@ use std::collections::BTreeMap;
 
 use dsv::{
     Diagnostic, Document, EditError, Ergebnisliste, FieldEdit, Language, LineKind, Liste, Model,
-    PackError, PackedFile, ReadError, ReadOptions, Reading, Severity, Vereinsmeldeliste, Version, WriteError,
-    WriteOptions,
+    PackError, PackedFile, ReadError, ReadOptions, Reading, Severity, Vereinsmeldeliste, Version,
+    WriteError, WriteOptions,
 };
 use serde::{Deserialize, Serialize};
 

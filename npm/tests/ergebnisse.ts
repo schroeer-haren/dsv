@@ -35,6 +35,8 @@ const files = ['real/', 'synth/'].flatMap((folder) =>
 type Protokoll = ReturnType<typeof v1.projectWettkampfergebnisliste>['graph'];
 type Vereinsliste = ReturnType<typeof v1.projectVereinsergebnisliste>['graph'];
 
+const counts = { Dateien: 0, Angaben: 0, Wiederholungen: 0 };
+
 const pad = (value: number): string => String(value).padStart(2, '0');
 /** Eine Zahl; 0 und leer heißen in der Datei „keine Angabe“. */
 const zahl = (value: string | number | null | undefined): number | undefined =>
@@ -50,6 +52,16 @@ const angabe = (art: string, value: object): string =>
   })}`;
 const sortiert = <T>(items: readonly T[]): T[] =>
   items.toSorted((a, b) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1));
+
+/**
+ * Zwischenzeiten von 1.2.0. Viele Programme schreiben sie je Wertung noch einmal; 1.2.0 behielt
+ * jede Wiederholung, Version 2 nennt jede Zeit einmal. Das ist die einzige Abweichung.
+ */
+function einmal<T>(items: readonly T[]): T[] {
+  const found = new Map(items.map((item) => [JSON.stringify(item), item]));
+  counts.Wiederholungen += items.length - found.size;
+  return sortiert([...found.values()]);
+}
 
 /** Die Klasse so, wie 1.2.0 sie nennt. */
 function klasse(k: Wertungsklasse): string[] {
@@ -237,7 +249,7 @@ const einzel1 = (
     wettkampf: [start.wettkampfnr, start.wettkampfart],
     person,
     ergebnis: ergebnis1(start.endzeit, start.platzierungen),
-    zwischen: sortiert(start.zwischenzeiten.map((z) => [z.distanz, z.zeit])),
+    zwischen: einmal(start.zwischenzeiten.map((z) => [z.distanz, z.zeit])),
     reaktion: start.reaktionen[0] && [start.reaktionen[0].art === '-', start.reaktionen[0].zeit],
   });
 
@@ -260,7 +272,7 @@ const staffel1 = (
     disqualifiziert: Number.isNaN(disqualifiziert) ? undefined : disqualifiziert,
     ergebnis: ergebnis1(start.endzeit, start.platzierungen),
     besetzung: sortiert(start.personen.map((p) => [p.startnummer, person1(p)])),
-    zwischen: sortiert(start.zwischenzeiten.map((z) => [z.startnummer, z.distanz, z.zeit])),
+    zwischen: einmal(start.zwischenzeiten.map((z) => [z.startnummer, z.distanz, z.zeit])),
     abloesen: sortiert(start.abloesen.map((a) => [a.startnummer, a.art === '-', a.zeit])),
   });
 
@@ -352,12 +364,8 @@ const angaben2 = (liste: Ergebnisliste): string[] => [
   ),
 ];
 
-/** Angaben, die nur eine der beiden Fassungen hat, je Datei: Zahl und Grund. */
-const ABWEICHUNGEN: Record<string, { nur1: number; nur2: number }> = {};
-
 await test('Werte beider Ergebnislisten gleichen 1.2.0', () => {
-  const counts = { Dateien: 0, Angaben: 0 };
-  const found: typeof ABWEICHUNGEN = {};
+  const found: Record<string, { nur1: string[]; nur2: string[] }> = {};
   for (const name of files) {
     const inhalt = readFileSync(new URL(name, fixtures), 'utf8');
     const { version, listenart } = v1.parseDsv(inhalt).document;
@@ -385,13 +393,11 @@ await test('Werte beider Ergebnislisten gleichen 1.2.0', () => {
     }
     const nur1 = [...rest].flatMap(([item, left]) => Array<string>(left).fill(item));
     if (nur1.length + nur2.length > 0) {
-      found[name] = { nur1: nur1.length, nur2: nur2.length };
-      if (JSON.stringify(ABWEICHUNGEN[name]) !== JSON.stringify(found[name])) {
-        console.log(name, 'nur 1.2.0:', nur1.slice(0, 3), 'nur 2.0:', nur2.slice(0, 3));
-      }
+      found[name] = { nur1: nur1.slice(0, 3), nur2: nur2.slice(0, 3) };
     }
   }
   console.log(counts);
   assert.ok(counts.Dateien >= 75);
-  assert.deepEqual(found, ABWEICHUNGEN);
+  assert.ok(counts.Wiederholungen > 0);
+  assert.deepEqual(found, {});
 });
