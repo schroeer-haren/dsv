@@ -33,7 +33,7 @@ const [, version] = /^version = "(.+)"$/m.exec(readFileSync(`${root}Cargo.toml`,
 // anderen Umgebung stammt, etwa in Edge-Routen von Next.js, und übersetzte es noch einmal.
 const glue = readFileSync(`${raw}/dsv.js`, 'utf8');
 const check =
-  /    if \(!\(module instanceof WebAssembly\.Module\)\) \{\n +module = new WebAssembly\.Module\(module\);\n    \}\n/;
+  / {4}if \(!\(module instanceof WebAssembly\.Module\)\) \{\n +module = new WebAssembly\.Module\(module\);\n {4}\}\n/;
 if (!check.test(glue)) throw new Error('wasm-bindgen erzeugt initSync anders als erwartet');
 writeFileSync(
   `${out}/glue.mjs`,
