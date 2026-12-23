@@ -39,8 +39,15 @@ const latest = () => registry((data) => data['dist-tags'].latest);
 const before = await latest();
 const known = await published();
 if (known !== undefined) {
-  if (known !== integrity) throw new Error(`${full}@${version} gibt es schon, mit anderem Inhalt`);
-  console.log(`${full}@${version} ist schon veröffentlicht.`);
+  const same = known === integrity;
+  if (!same && real === '--echt') {
+    throw new Error(`${full}@${version} gibt es schon, mit anderem Inhalt`);
+  }
+  console.log(
+    same
+      ? `${full}@${version} ist schon veröffentlicht.`
+      : `${full}@${version} gibt es schon. Vor dem nächsten Release braucht es eine neue Version.`,
+  );
 } else {
   const args = ['publish', `./pakete/${file}`, '--tag', 'next', '--access', 'public'];
   process.chdir(root);

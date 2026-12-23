@@ -48,10 +48,32 @@ jobs:
     needs: version
     uses: ./.github/workflows/pakete.yml
 
+  # Entscheidet, ob es weitergeht: Den Nachweis `geprueft` gibt es nur, wenn alle acht Systeme
+  # genau diese Pakete geladen haben. Das Ergebnis von `pakete` selbst taugt dafür nicht: Es ist
+  # auch dann `cancelled`, wenn nur ein früherer Versuch auf macOS keinen Runner bekam.
+  freigabe:
+    name: Pakete sind geprüft
+    needs: pakete
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: geprueft
+          path: geprueft
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pakete
+          path: pakete
+      - run: |
+          cd pakete
+          test "$(wc -l < ../geprueft/SHA256SUMS)" = 2
+          sha256sum --check --strict ../geprueft/SHA256SUMS
+
   browser:
     name: Browser
-    needs: pakete
-    if: ${{ !cancelled() && needs.pakete.outputs.bestanden == 'ja' }}
+    needs: freigabe
+    if: ${{ !cancelled() && needs.freigabe.result == 'success' }}
     uses: ./.github/workflows/browser.yml
     with:
       fertig: true
@@ -60,11 +82,11 @@ jobs:
   # nur die beiden darunter, die es allein beim Release gibt, dürfen sich bei npm anmelden.
   probe:
     name: Veröffentlichen nur durchspielen
-    needs: [kern, pakete, browser]
-    # Ein gescheiterter Versuch auf macOS mit ARM zählt nicht, wenn ein späterer bestanden hat.
+    needs: [kern, freigabe, browser]
+    # `!cancelled()` statt der Vorgabe `success()`, die auch `pakete` verlangte.
     if: >-
       ${{ !cancelled() && github.event_name != 'release' && needs.kern.result == 'success'
-      && needs.browser.result == 'success' && needs.pakete.outputs.bestanden == 'ja' }}
+      && needs.freigabe.result == 'success' && needs.browser.result == 'success' }}
     runs-on: ubuntu-24.04
     steps:
       - &checkout
@@ -87,10 +109,10 @@ jobs:
 
   dsv:
     name: '@schroeer-haren/dsv veröffentlichen'
-    needs: [kern, pakete, browser]
+    needs: [kern, freigabe, browser]
     if: >-
       ${{ !cancelled() && github.event_name == 'release' && needs.kern.result == 'success'
-      && needs.browser.result == 'success' && needs.pakete.outputs.bestanden == 'ja' }}
+      && needs.freigabe.result == 'success' && needs.browser.result == 'success' }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read
