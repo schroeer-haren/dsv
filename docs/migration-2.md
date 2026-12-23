@@ -41,6 +41,7 @@ npm install @schroeer-haren/dsv@next
   läuft `@schroeer-haren/dsv-web`.
 - **Im Browser** und in Edge-Umgebungen nimmt man `@schroeer-haren/dsv-web`: dieselbe
   Schnittstelle, dazu einmal `await init()`.
+- In Electron ist das Paket nicht geprüft.
 - **Next.js** braucht `serverExternalPackages: ['@schroeer-haren/dsv']`.
 - Der Einstieg `@schroeer-haren/dsv/zip` entfällt.
 
@@ -299,6 +300,9 @@ try {
 }
 code; // → 'unsupported-version'
 ```
+
+Spätere Fassungen können weitere Kennungen bringen, bei Fehlern wie bei Befunden. Ein `switch` über
+`code` braucht deshalb immer ein `default`.
 
 Eine Datei mit einzelnen Mängeln wirft weiterhin nicht. Was sich nicht lesen ließ, fehlt im Modell
 und steht in `liste.losses`; `complete` ist dann `false`. `write` lehnt ein solches Modell ab,
