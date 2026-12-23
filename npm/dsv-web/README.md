@@ -56,7 +56,7 @@ Kopfzeilen (COOP, COEP). Vollständige Beispiele für beide stehen in
 
 ## Laden
 
-`init()` lädt etwa 235 KB (gzip) nach, einmal je Seite. Ein Aufruf davor wirft `not-initialized`;
+`init()` lädt etwa 267 KB (gzip) nach, einmal je Seite. Ein Aufruf davor wirft `not-initialized`;
 nur Werttypen, Klartexte und Helfer wie `Zeit.format` brauchen es nicht. Jeder Aufruf gibt dasselbe
 Promise zurück. Wer es früh anstößt, etwa beim Öffnen des Dialogs, lässt niemanden warten; in React
 geht auch `use(init())` innerhalb von `<Suspense>`, mit einer Error Boundary für den Fehlerfall.

@@ -1922,7 +1922,7 @@ Megabyte wiegen acht zusätzliche Pakete nicht auf. Die Forderung aus #15, dass
 niemand eine Version ohne ihre Binärdatei installiert, ist so von selbst erfüllt.
 
 **Grenze:** 8 MB gepackt und 16 MB entpackt, für alle acht zusammen; `messen.yml` prüft sie. Zuerst
-galten 5 und 12 MB, mit allen vier Listenarten sind es 6,0 und 13,8. Entschieden ist: Die
+galten 5 und 12 MB, mit allen vier Listenarten sind es 5,6 und 13,1. Entschieden ist: Die
 Grenze steigt, es bleibt bei **einem** Paket. Acht Plattformpakete müsste der Inhaber einzeln
 bei npm einrichten, und ein paar Megabyte mehr stören eine Serveranwendung nicht. Ein späterer
 Wechsel bliebe möglich, ohne dass Nutzer etwas ändern: `lader.cjs` müsste dann statt der Datei
@@ -2278,8 +2278,8 @@ echten Ausschreibungen. 28 davon lassen sich wieder schreiben und ergeben beim L
 Modell. Die übrigen drei verstoßen gegen die Norm: ein Verweis auf einen Wettkampf, den es nicht
 gibt, eine Wertung ohne ihren Wettkampf und eine doppelte Kennung.
 
-**Prüfprogramm:** Bei der Ausschreibung bestehen in DSV8 263 von 272 Regeln, in DSV7 253 von 262.
-1.2.0 bestand 247 und 237. Die neun übrigen sind in beiden Versionen dieselben und so gewollt:
+**Prüfprogramm:** Bei der Ausschreibung bestehen in DSV8 261 von 272 Regeln, in DSV7 251 von 262.
+1.2.0 bestand 247 und 237. Die elf übrigen sind in beiden Versionen dieselben und so gewollt:
 
 - Aus- und Nachschwimmen nimmt auch die Ausschreibung an, mit Hinweis (drei Regeln).
 - Vertauschte Jahrgänge bleiben stehen (zwei Regeln).
@@ -2287,12 +2287,15 @@ gibt, eine Wertung ohne ihren Wettkampf und eine doppelte Kennung.
 - Eine leere Zahl der Teilnehmenden wird nicht zu 1. Sie könnte auch bei einer Staffel fehlen.
 - Fehlt die Pflichtzeile `AUSSCHREIBUNGIMNETZ`, ergänzt der Schreiber sie leer.
 - Eine leere Zeile `BESONDERES` entfällt, statt das Schreiben zu verhindern.
+- Die Warnung, dass eine Wertung nicht zum Geschlecht des Wettkampfs passt, zählt zweimal: Das
+  Programm probiert jedes Geschlecht in nur einer der beiden Zeilen aus. Gelesen und geschrieben
+  wird richtig.
 
 **Fuzzing** fand einen stillen Fehler: `Technik::Unbekannt(" R")` wurde als `R` geschrieben und kam
 als Rücken zurück. Das lehnt der Schreiber jetzt ab.
 
-**Gemessen** (`messen.yml`), mit allen vier Listenarten: Die acht nativen Dateien haben 13,8 MB,
-gepackt 6,0 MB. Im Browser lädt `init()` 331 KB. Eine Ausschreibung von 90 KB liest Version 2 in
+**Gemessen** (`messen.yml`), mit allen vier Listenarten: Die acht nativen Dateien haben 13,1 MB,
+gepackt 5,6 MB. Im Browser lädt `init()` 267 KB. Eine Ausschreibung von 90 KB liest Version 2 in
 0,72 bis 0,89 der Zeit von 1.2.0 und schreibt sie in 0,70 bis 0,85. Das ist weniger Vorsprung als
 bei Protokollen, weil 1.2.0 hier schneller ist; `probes/bench.mjs` hat deshalb eigene Grenzen.
 
@@ -2315,6 +2318,7 @@ Zusammen lädt `init()`:
 | ----------------------------- | ------- | ------- |
 | beide Ergebnislisten          | 247 KB  | 177 KB  |
 | dazu die Meldeliste (Paket 5) | 303 KB  | 235 KB  |
+| alle vier Listen (Paket 6)    | 331 KB  | 267 KB  |
 | acht native Dateien, entpackt | 12,4 MB | 11,6 MB |
 | acht native Dateien, mit gzip | 5,4 MB  | 5,0 MB  |
 
@@ -2326,8 +2330,8 @@ Zusammen lädt `init()`:
 - **Was bleibt,** wächst mit jeder Listenart: das Lesen des Modells aus JSON (bei zwei Listen rund
   100 KB entpackt), Leser und Schreiber. `npm/scripts/wasm-groesse.mjs` schlüsselt es auf.
 
-**Geprüft** in Chromium 161, Firefox 162 und WebKit 27 auf GitHub: 172 Dateien ergeben dasselbe wie
-nativ, darunter 44, deren Listenart noch nicht gelesen wird und denselben Fehler ergibt. `init()`
+**Geprüft** in Chromium 161, Firefox 162 und WebKit 27 auf GitHub: 173 Dateien ergeben dasselbe wie
+nativ, auch beim Umwandeln und beim Anlegen einer Meldung. `init()`
 dauert dort 27 bis 48 ms ohne Netz.
 
 **Vite und Worker:** Vite baut Worker ohne `worker: { format: 'es' }` laut seiner Dokumentation in
