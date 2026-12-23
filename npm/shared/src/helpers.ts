@@ -271,3 +271,86 @@ function betrifftMeldung({ element, field, further }: Loss): boolean {
   // Der Sammeleintrag sagt nicht, was alles fehlt.
   return further !== undefined;
 }
+
+/**
+ * Die Vereinsergebnisliste eines Vereins: seine Personen und Staffeln mit allen Starts, dazu
+ * Abschnitte, Kampfgericht, Wettkämpfe und Wertungen vollständig. `undefined`, wenn kein Verein
+ * der Liste diese Kennzahl hat.
+ *
+ * - Es zählt der Verein, den die Datei beim Ergebnis nennt, nach seiner Kennzahl. Fehlt sie dort,
+ *   zählt der Name.
+ * - Eine Startgemeinschaft ist ein eigener Verein mit eigener Kennzahl. Ihre Starts gehören nur
+ *   ihr, nicht den Vereinen dahinter: Welche das sind, steht nicht in der Datei.
+ * - Eine Staffel bekommt die Klasse ihrer Wertungen, wenn alle dieselbe haben. Sonst fehlt
+ *   `klasse`, und `write` verlangt sie.
+ * - Tragen mehrere Staffeln dieselbe Kennung, was nur im Protokoll geht, bekommen die späteren
+ *   eine freie.
+ *
+ * Alle `losses` kommen mit, auch die zu anderen Vereinen: Wem eine verlorene Zeile gehört, ist
+ * nicht immer zu erkennen.
+ */
+export function fuerVerein(liste: Ergebnisliste, kennzahl: number): Ergebnisliste | undefined {
+  const verein = liste.vereine.find((eintrag) => eintrag.kennzahl === kennzahl);
+  if (verein === undefined) return undefined;
+  // Die Vereinsliste nennt den Verein nur einmal; eine abweichende Schreibweise am Ergebnis hat
+  // dort keinen Platz.
+  const bezug = { name: verein.name, kennzahl };
+  const gehoertDazu = (eintrag: { verein: Ergebnisliste.Vereinsbezug }): boolean =>
+    eintrag.verein.kennzahl === undefined
+      ? eintrag.verein.name === verein.name
+      : eintrag.verein.kennzahl === kennzahl;
+
+  const klassen = new Map<number, Wertungsklasse>();
+  for (const { wertungen } of liste.wettkaempfe) {
+    for (const wertung of wertungen) first(klassen, wertung.id, wertung.klasse);
+  }
+  const staffeln = liste.staffeln.filter(gehoertDazu);
+  const used = new Set(staffeln.map(({ id }) => id));
+  const seen = new Set<number>();
+  let free = 1;
+  const eigeneKennung = (id: number): number => {
+    if (!seen.has(id)) {
+      seen.add(id);
+      return id;
+    }
+    while (used.has(free)) free++;
+    used.add(free);
+    return free;
+  };
+
+  return {
+    ...liste,
+    listenart: 'Vereinsergebnisliste',
+    vereine: [verein],
+    personen: liste.personen
+      .filter(gehoertDazu)
+      .map((person) => ({ ...person, verein: { ...bezug } })),
+    staffeln: staffeln.map((staffel) => {
+      const klasse = staffel.klasse ?? klasseDerStarts(staffel, klassen);
+      return {
+        ...staffel,
+        id: eigeneKennung(staffel.id),
+        verein: { ...bezug },
+        ...(klasse === undefined ? {} : { klasse }),
+      };
+    }),
+    losses: liste.losses.map(({ path, ...loss }) => ({
+      ...loss,
+      // Vereine, Personen und Staffeln zählen hier anders.
+      ...(path === undefined || /^(vereine|personen|staffeln)/.test(path) ? {} : { path }),
+    })),
+  };
+}
+
+/** Die Klasse, in der eine Staffel überall gewertet wurde. */
+function klasseDerStarts(
+  { starts }: Ergebnisliste.Staffel,
+  klassen: ReadonlyMap<number, Wertungsklasse>,
+): Wertungsklasse | undefined {
+  const found = starts.flatMap(({ platzierungen }) =>
+    platzierungen.map(({ wertung }) => klassen.get(wertung)),
+  );
+  // Dieselbe Klasse hat dieselben Felder in derselben Reihenfolge.
+  const texts = new Set(found.map((klasse) => JSON.stringify(klasse)));
+  return texts.size === 1 ? found[0] : undefined;
+}

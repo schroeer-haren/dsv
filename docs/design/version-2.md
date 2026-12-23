@@ -754,8 +754,15 @@ enum Disqualifiziert { Staffel, Position(u8) }
 Vereinsergebnisliste eines Vereins aus einem Protokoll: seine Personen und Staffeln,
 dazu alle Wettkämpfe und Wertungen. Die Wertungsklasse einer Staffel steht im
 Protokoll nicht; sie wird aus der Wertung übernommen, wenn alle Platzierungen der
-Staffel dieselbe Klasse haben. Sonst bleibt sie leer, und `write` verlangt sie. Wer
-stattdessen `listenart` von Hand umstellt, bekommt je Angabe ohne Platz in der
+Staffel dieselbe Klasse haben. Sonst bleibt sie leer, und `write` verlangt sie. Tragen
+mehrere Staffeln dieselbe Kennung, bekommen die späteren eine freie.
+
+**Startgemeinschaften** sind eigene Vereine mit eigener Kennzahl. Ihre Starts liefert nur
+`fuer_verein` mit dieser Kennzahl. Welche Vereine dahinterstehen, steht nicht in der Datei; wer es
+weiß, ruft die Funktion für jede Kennzahl auf. Vereine ohne Kennzahl, etwa aus dem Ausland, lassen
+sich so nicht auswählen.
+
+Wer stattdessen `listenart` von Hand umstellt, bekommt je Angabe ohne Platz in der
 Zieldatei einen Fehler:
 
 | Nach                   | Ohne Platz (`not-in-listenart`)                        | Zusätzlich nötig     |
@@ -1258,6 +1265,18 @@ if let Some(bank) = &mut neu.liste.bankverbindung {
 let datei = dsv::write(&neu.liste, Version::Dsv8)?;
 ```
 
+### 8.8 Ergebnisse eines Vereins aus dem Protokoll
+
+```rust
+use dsv::{Ergebnisliste, Version};
+
+let protokoll = dsv::read_as::<Ergebnisliste>(&bytes)?.liste;
+let Some(ergebnisse) = protokoll.fuer_verein(1234) else {
+    return Err("Der Verein hat nicht teilgenommen".into());
+};
+let datei = dsv::write(&ergebnisse, Version::Dsv8)?;
+```
+
 ## 9. Schnittstelle in TypeScript
 
 Sie gilt für beide Pakete, `@schroeer-haren/dsv` und `@schroeer-haren/dsv-web`. Im
@@ -1698,6 +1717,16 @@ export function DateiAuswahl({ onGelesen }: { onGelesen: (liste: Liste) => void 
 Alles nach `init()` ist synchron und gleich wie in Node.js. Ein Aufruf davor wirft
 einen `DsvError` mit dem Code `not-initialized`. Werttypen, Klartexte und Helfer
 brauchen kein `init`; sie sind reines TypeScript.
+
+### 9.9 Ergebnisse eines Vereins aus dem Protokoll
+
+```ts
+import { fuerVerein, read, write } from '@schroeer-haren/dsv';
+
+const { liste, version } = read(bytes, { expect: 'Ergebnisliste' });
+const ergebnisse = fuerVerein(liste, 1234); // undefined, wenn der Verein nicht teilnahm
+if (ergebnisse) write(ergebnisse, { version });
+```
 
 ## 10. Hüllen für Node.js und Browser
 
@@ -2195,6 +2224,8 @@ erscheint so von selbst im Bericht.
   Teilnehmenden ist unklar. Beides ist beim Lesen eine Warnung und beim Schreiben ein Fehler.
 - Eine Zeile `BESONDERES` ohne Text ergibt beim Lesen einen Befund und entfällt beim Schreiben.
 - `not-yet-supported` gibt es nicht mehr: Jede Listenart hat ihr Modell.
+- `fuer_verein` rechnet Starts einer Startgemeinschaft nie den Vereinen dahinter zu
+  (Abschnitt 6.6).
 
 **Verglichen mit 1.2.0** (`npm/tests/ausschreibung.ts`, in jedem Lauf): dieselben Werte für alle 31
 echten Ausschreibungen. 28 davon lassen sich wieder schreiben und ergeben beim Lesen dasselbe

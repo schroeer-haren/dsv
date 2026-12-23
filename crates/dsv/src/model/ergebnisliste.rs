@@ -4,7 +4,11 @@
 //! nur anders auf Zeilen verteilt. Für beide gibt es deshalb ein Modell; `listenart` sagt,
 //! welche Datei es ist.
 
-use alloc::{collections::BTreeMap, string::String, vec::Vec};
+use alloc::{
+    collections::{BTreeMap, BTreeSet},
+    string::String,
+    vec::Vec,
+};
 
 use super::{Ausrichter, Erzeuger, Qualifikation, Veranstaltung, Wertung, WettkampfKey};
 use crate::diagnostic::Loss;
@@ -100,6 +104,102 @@ impl Ergebnisliste {
             personen: Vec::new(),
             staffeln: Vec::new(),
             losses: Vec::new(),
+        }
+    }
+}
+
+impl Ergebnisliste {
+    /// Die Vereinsergebnisliste eines Vereins: seine Personen und Staffeln mit allen Starts,
+    /// dazu Abschnitte, Kampfgericht, Wettkämpfe und Wertungen vollständig. `None`, wenn kein
+    /// Verein der Liste diese Kennzahl hat.
+    ///
+    /// - Es zählt der Verein, den die Datei beim Ergebnis nennt, nach seiner Kennzahl. Fehlt sie
+    ///   dort, zählt der Name.
+    /// - Eine Startgemeinschaft ist ein eigener Verein mit eigener Kennzahl. Ihre Starts gehören
+    ///   nur ihr, nicht den Vereinen dahinter: Welche das sind, steht nicht in der Datei.
+    /// - Eine Staffel bekommt die Klasse ihrer Wertungen, wenn alle dieselbe haben. Sonst bleibt
+    ///   `klasse` leer, und `write` verlangt sie.
+    /// - Tragen mehrere Staffeln dieselbe Kennung, was nur im Protokoll geht, bekommen die
+    ///   späteren eine freie.
+    ///
+    /// Alle `losses` kommen mit, auch die zu anderen Vereinen: Wem eine verlorene Zeile gehört,
+    /// ist nicht immer zu erkennen.
+    #[must_use]
+    pub fn fuer_verein(&self, kennzahl: u16) -> Option<Self> {
+        let verein = self.vereine.iter().find(|verein| verein.kennzahl == Some(kennzahl))?;
+        // Die Vereinsliste nennt den Verein nur einmal; eine abweichende Schreibweise am Ergebnis
+        // hat dort keinen Platz.
+        let bezug = Vereinsbezug::new(verein.name.as_str(), verein.kennzahl);
+        let gehoert_dazu = |other: &Vereinsbezug| {
+            other.kennzahl.map_or_else(|| other.name == verein.name, |other| other == kennzahl)
+        };
+        let personen = self.personen.iter().filter(|person| gehoert_dazu(&person.verein));
+        let staffeln = self.staffeln.iter().filter(|staffel| gehoert_dazu(&staffel.verein));
+
+        let mut klassen = BTreeMap::new();
+        for wertung in self.wettkaempfe.iter().flat_map(|wettkampf| &wettkampf.wertungen) {
+            klassen.entry(wertung.id).or_insert(&wertung.klasse);
+        }
+        let mut staffeln: Vec<_> = staffeln
+            .map(|staffel| Staffel {
+                verein: bezug.clone(),
+                klasse: staffel.klasse.clone().or_else(|| klasse_der_starts(staffel, &klassen)),
+                ..staffel.clone()
+            })
+            .collect();
+        eigene_kennungen(&mut staffeln);
+
+        let mut losses = self.losses.clone();
+        for loss in &mut losses {
+            // Diese Einträge zählen hier anders.
+            let moved = |path: &String| {
+                ["vereine", "personen", "staffeln"].iter().any(|list| path.starts_with(list))
+            };
+            loss.path = loss.path.take().filter(|path| !moved(path));
+        }
+        Some(Self {
+            listenart: Ergebnisart::Vereinsergebnisliste,
+            erzeuger: self.erzeuger.clone(),
+            veranstaltung: self.veranstaltung.clone(),
+            veranstalter: self.veranstalter.clone(),
+            ausrichter: self.ausrichter.clone(),
+            abschnitte: self.abschnitte.clone(),
+            kampfgericht: self.kampfgericht.clone(),
+            wettkaempfe: self.wettkaempfe.clone(),
+            vereine: Vec::from([verein.clone()]),
+            personen: personen
+                .map(|person| Person { verein: bezug.clone(), ..person.clone() })
+                .collect(),
+            staffeln,
+            losses,
+        })
+    }
+}
+
+/// Die Klasse, in der eine Staffel überall gewertet wurde.
+fn klasse_der_starts(
+    staffel: &Staffel,
+    klassen: &BTreeMap<u32, &Wertungsklasse>,
+) -> Option<Wertungsklasse> {
+    let mut found = staffel
+        .starts
+        .iter()
+        .flat_map(|start| &start.platzierungen)
+        .map(|platzierung| klassen.get(&platzierung.wertung).copied());
+    let first = found.next()??;
+    found.all(|klasse| klasse == Some(first)).then(|| first.clone())
+}
+
+/// Gibt Staffeln, deren Kennung schon eine frühere trägt, die nächste freie.
+fn eigene_kennungen(staffeln: &mut [Staffel]) {
+    let mut used: BTreeSet<_> = staffeln.iter().map(|staffel| staffel.id).collect();
+    let mut seen = BTreeSet::new();
+    let mut free = (1..=u32::MAX).filter(|id| used.insert(*id));
+    for staffel in staffeln {
+        if !seen.insert(staffel.id)
+            && let Some(id) = free.next()
+        {
+            staffel.id = id;
         }
     }
 }

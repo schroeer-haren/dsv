@@ -10,6 +10,7 @@ import {
   Betrag,
   convert,
   DsvDocument,
+  fuerVerein,
   gueltigeZeit,
   index,
   isDsvError,
@@ -307,6 +308,24 @@ await test('9.4 und 9.5 Vereinsmeldung schreiben und nachmelden', async () => {
     { version, sequenceNumber: 2 },
   );
   assert.equal(nachmeldung.name, '2027-01-10-Haren2-SVMusterstadt-Me.DSV8');
+});
+
+await test('9.9 Ergebnisse eines Vereins aus dem Protokoll', async () => {
+  const { liste: protokoll } = read(await synth('ergebnis-staffel.dsv7'), {
+    expect: 'Ergebnisliste',
+  });
+  assert.equal(fuerVerein(protokoll, 4711), undefined);
+  const ergebnisse = fuerVerein(protokoll, 1234);
+  assert.ok(ergebnisse);
+  assert.deepEqual(ergebnisse.vereine.map(({ name }) => name), ['SV Musterstadt']);
+  assert.deepEqual(ergebnisse.staffeln.map(({ id }) => id), [9001, 9002]);
+  assert.deepEqual(ergebnisse.staffeln[0]?.klasse, protokoll.wettkaempfe[0]?.wertungen[0]?.klasse);
+
+  // Dieselbe Kennung in zwei Mannschaften geht nur im Protokoll.
+  const [erste, zweite] = protokoll.staffeln;
+  assert.ok(erste && zweite);
+  const doppelt = { ...protokoll, staffeln: [erste, { ...zweite, id: erste.id }] };
+  assert.deepEqual(fuerVerein(doppelt, 1234)?.staffeln.map(({ id }) => id), [9001, 1]);
 });
 
 for (const [name, file] of [

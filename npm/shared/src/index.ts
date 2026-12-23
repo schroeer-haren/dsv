@@ -3,7 +3,7 @@ export * from '../generated/codes.js';
 export * from './api.js';
 export { isDsvError } from './errors.js';
 export type { Diagnostic, DiagnosticCode, DsvErrorCode } from './errors.js';
-export { gueltigeZeit, index, neueMeldung, umfasst } from './helpers.js';
+export { fuerVerein, gueltigeZeit, index, neueMeldung, umfasst } from './helpers.js';
 export type { DefinitionsIndex, ErgebnisIndex, MeldungIndex } from './helpers.js';
 export type { CodeTable } from './code-table.js';
 export type { Input } from './input.js';
