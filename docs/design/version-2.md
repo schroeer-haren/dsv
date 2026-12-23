@@ -1930,8 +1930,8 @@ mit dem verständlichen Code `wasm-blocked` scheitern.
 | ---------------------------- | -------------------------------------- | -------------------------------------- |
 | `x86_64-pc-windows-msvc`     | `windows-latest`                       | ebenda                                 |
 | `aarch64-pc-windows-msvc`    | `windows-11-arm`                       | ebenda                                 |
-| `x86_64-apple-darwin`        | `macos-15-intel`                       | ebenda                                 |
-| `aarch64-apple-darwin`       | `macos-15-intel`                       | `macos-15`, `macos-26` oder `xcode-27` |
+| `x86_64-apple-darwin`        | `macos-15-intel` oder ein anderer Mac  | `macos-15-intel` oder `macos-26-intel` |
+| `aarch64-apple-darwin`       | zusammen mit der Datei für Intel       | `macos-15`, `macos-26` oder `xcode-27` |
 | `x86_64-unknown-linux-gnu`   | `ubuntu-24.04`, `--use-napi-cross`     | ebenda und in AlmaLinux 8 (glibc 2.28) |
 | `aarch64-unknown-linux-gnu`  | `ubuntu-24.04-arm`, `--use-napi-cross` | ebenda und in AlmaLinux 8 (glibc 2.28) |
 | `x86_64-unknown-linux-musl`  | `ubuntu-24.04`, `--cross-compile`      | dort in `node:22-`, `24-`, `26-alpine` |
@@ -2023,6 +2023,13 @@ verknüpft es mit `npm trust github <Paket> --file release.yml --repo schroeer-h
 **Wiederholen** immer nur den gescheiterten Job (`gh run rerun <Lauf> --failed` oder
 `gh run rerun --job <Job>`), nie den ganzen Lauf: Er baute neu, und eine Datei mit anderem Inhalt
 lehnt `veroeffentlichen.mjs` unter derselben Version ab. GitHub erlaubt das Wiederholen 30 Tage lang.
+
+**Fehlt nur ein Runner**, steht der Job auf „cancelled“ mit dem Hinweis „not acquired by Runner“. Bei
+2.0.0 traf es den Intel-Mac; `--failed` genügte, und der zweite Durchgang veröffentlichte dieselben,
+schon gebauten Dateien. Seither gibt es für jeden Schritt auf macOS mehrere Versuche.
+
+**GitHub zeigt das Release sofort, npm erst nach dem Lauf**, bei 2.0.0 gut eine halbe Stunde später.
+Ankündigen sollte man es deshalb erst, wenn `npm view @schroeer-haren/dsv dist-tags` die Version nennt.
 
 **Korrekturen an 1.x** kommen aus dem Zweig `1.x`, dessen `release.yml` nur Tags von 1.x annimmt und
 unter `latest-1` veröffentlicht. `latest` bleibt so auf 2.x.
