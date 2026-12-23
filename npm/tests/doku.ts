@@ -74,7 +74,7 @@ await test('Die Beispiele der Anleitungen', async (t) => {
 });
 
 await test('Jede exportierte Angabe ist beschrieben', () => {
-  const entry = `${root}npm/shared/src/index.ts`;
+  const entry = `${root}npm/dsv/src/index.ts`;
   const program = ts.createProgram([entry], {
     target: ts.ScriptTarget.ES2022,
     module: ts.ModuleKind.NodeNext,
@@ -92,7 +92,9 @@ await test('Jede exportierte Angabe ist beschrieben', () => {
   let count = 0;
   const seen = new Set<ts.Symbol>();
   const own = (symbol: ts.Symbol): boolean =>
-    (symbol.declarations ?? []).some((at) => at.getSourceFile().fileName.includes('/npm/shared/'));
+    (symbol.declarations ?? []).some((at) =>
+      /\/npm\/(shared|dsv\/src)\//.test(at.getSourceFile().fileName),
+    );
   const visit = (symbol: ts.Symbol, path: string): void => {
     const target = symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol;
     const [declaration] = target.declarations ?? [];

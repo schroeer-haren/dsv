@@ -1,17 +1,17 @@
 // Veröffentlicht ein fertig geprüftes Paket unter der Marke `next`, nie unter `latest`.
 //
-// node veroeffentlichen.mjs dsv|dsv-web [--echt]. Ohne `--echt` spielt npm alles nur durch.
+// node veroeffentlichen.mjs [--echt]. Ohne `--echt` spielt npm alles nur durch.
 // Ein zweiter Aufruf schadet nicht: Was schon da ist, wird verglichen und übersprungen.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-const [name, real] = process.argv.slice(2);
+const [real] = process.argv.slice(2);
 const root = fileURLToPath(new URL('../../', import.meta.url));
-const { version } = JSON.parse(readFileSync(`${root}npm/${name}/package.json`, 'utf8'));
-const full = `@schroeer-haren/${name}`;
-const file = `schroeer-haren-${name}-${version}.tgz`;
+const { version } = JSON.parse(readFileSync(`${root}npm/dsv/package.json`, 'utf8'));
+const full = '@schroeer-haren/dsv';
+const file = `schroeer-haren-dsv-${version}.tgz`;
 if (!/^2\.\d+\.\d+-(alpha|beta|rc)\.\d+$/.test(version))
   throw new Error(`Keine Vorversion: ${version}`);
 

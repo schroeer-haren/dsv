@@ -6,5 +6,6 @@ export type { Diagnostic, DiagnosticCode, DsvErrorCode } from './errors.js';
 export { fuerVerein, gueltigeZeit, index, neueMeldung, umfasst } from './helpers.js';
 export type { DefinitionsIndex, ErgebnisIndex, MeldungIndex } from './helpers.js';
 export type { CodeTable } from './code-table.js';
+export type { CompiledWasm, FetchedFile, InitOptions, InitSource } from './init.js';
 export type { Input } from './input.js';
 export { Betrag, Datum, Strecke, Uhrzeit, Wertungsklasse, Zeit } from './values.js';

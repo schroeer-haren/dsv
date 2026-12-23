@@ -34,7 +34,11 @@ interface Failure {
 /** Ruft die Hülle auf und macht aus einem Fehler einen `DsvError`. */
 export function call<T>(use: (bridge: Bridge) => string): T {
   if (bridge === undefined) {
-    throw new DsvError('not-initialized', 'Call init() and wait for it before using the library.');
+    throw new DsvError(
+      'not-initialized',
+      'The library is not loaded yet. Run `await init()` once before the first call; `init` comes ' +
+        'from the same import. Only Node.js with a native file needs no init().',
+    );
   }
   let response: Response;
   try {

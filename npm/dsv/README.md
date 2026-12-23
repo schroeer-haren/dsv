@@ -3,7 +3,7 @@
 _[English](https://github.com/schroeer-haren/dsv/blob/v2/npm/dsv/README.en.md)_
 
 Liest, prüft und schreibt DSV-Dateien des Deutschen Schwimm-Verbands: **DSV7** und **DSV8**, alle
-vier Listenarten, auch gepackt als `.DSV8z`.
+vier Listenarten, auch gepackt als `.DSV8z`. Ein Paket für Node.js und den Browser.
 
 > **Vorversion von 2.0.** Die Schnittstelle kann sich bis 2.0.0 noch ändern. Stabil ist
 > [1.x](https://github.com/schroeer-haren/dsv/tree/main), das `npm install @schroeer-haren/dsv`
@@ -131,6 +131,26 @@ Neue Fassungen können weitere Kennungen bringen, bei Befunden wie bei Fehlern. 
 
 `check(liste, { version })` nennt dieselben Befunde wie `write`, ohne zu schreiben.
 
+## Im Browser
+
+Derselbe Import, dieselben Funktionen; dazu kommt einmal `await init()`, das etwa 270 KB nachlädt:
+
+```ts
+import { init, read } from '@schroeer-haren/dsv';
+
+export async function lies(datei: File) {
+  await init(); // lädt beim ersten Mal, danach sofort fertig
+  return read(await datei.arrayBuffer(), { language: 'de' });
+}
+```
+
+Ein Bundler nimmt nur das WebAssembly mit, keine native Datei. In Node.js bewirkt `init()` nichts;
+Code für beide Seiten ruft es einfach immer auf. Eine Content-Security-Policy braucht
+`'wasm-unsafe-eval'` in `script-src`.
+
+[Im Browser](https://github.com/schroeer-haren/dsv/blob/v2/docs/browser.md) beschreibt React, Web
+Worker, das eigene Ausliefern von `dsv.wasm`, Edge-Umgebungen, Tests mit jsdom und Electron.
+
 ## Weitere Aufgaben
 
 | Aufgabe                                                      | Funktion                            |
@@ -150,16 +170,13 @@ Jedes Feld ist im Editor beschrieben. Die Elemente der Norm stehen in der
 
 ## Voraussetzungen
 
-- Node.js ab 22.12, als ESM oder CommonJS, auch in Workern.
-- Windows, macOS oder Linux (glibc ab 2.28, dazu musl wie in Alpine), x64 oder ARM64. Alle acht
+- Node.js ab 22.12, als ESM oder CommonJS, auch in Workern; oder ein aktueller Browser.
+- Für Node.js: Windows, macOS oder Linux (glibc ab 2.28, dazu musl wie in Alpine), x64 oder ARM64. Alle acht
   Dateien liegen im Paket; bei der Installation wird nichts geladen und nichts übersetzt.
-- Anderswo wirft der Import `unsupported-platform`. Dort und im Browser läuft
-  [`@schroeer-haren/dsv-web`](https://github.com/schroeer-haren/dsv/tree/v2/npm/dsv-web) mit
-  derselben Schnittstelle.
+- Auf anderen Systemen wirft der Import in Node.js `unsupported-platform`. Dort läuft
+  `@schroeer-haren/dsv/web` mit derselben Schnittstelle, nach einmal `await init()`.
 
-In Electron ist das Paket nicht geprüft.
-
-**Next.js** lässt das Paket mit einer Zeile in `next.config.ts` ungebündelt:
+**Next.js** lässt das Paket auf dem Server mit einer Zeile in `next.config.ts` ungebündelt:
 
 ```ts no-run
 export default { serverExternalPackages: ['@schroeer-haren/dsv'] };

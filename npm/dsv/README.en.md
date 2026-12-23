@@ -3,7 +3,7 @@
 _[Deutsch](https://github.com/schroeer-haren/dsv/blob/v2/npm/dsv/README.md)_
 
 Reads, checks and writes the meet files of the German Swimming Federation (Deutscher
-Schwimm-Verband): **DSV7** and **DSV8**, all four list types, also packed as `.DSV8z`.
+Schwimm-Verband): **DSV7** and **DSV8**, all four list types, also packed as `.DSV8z`. One package for Node.js and the browser.
 
 > **Pre-release of 2.0.** The API may still change before 2.0.0. The stable version is
 > [1.x](https://github.com/schroeer-haren/dsv/tree/main), which `npm install @schroeer-haren/dsv`
@@ -127,6 +127,28 @@ When there is nothing to read, `read` throws a `DsvError`. Its `code` gives the 
 **Only `code`, `path` and `line` are safe to log.** `message`, `value` and `losses` can contain text
 from the file, including names and DSV IDs of children.
 
+## In the browser
+
+Same import, same functions, plus one `await init()`, which loads about 270 KB:
+
+```ts
+import { init, read } from '@schroeer-haren/dsv';
+
+export async function readFile(file: File) {
+  await init(); // loads once, then returns immediately
+  return read(await file.arrayBuffer());
+}
+```
+
+A bundler only includes the WebAssembly, no native file. In Node.js `init()` does nothing, so code
+for both sides can always call it. A Content-Security-Policy needs `'wasm-unsafe-eval'` in
+`script-src`.
+
+On edge runtimes such as Cloudflare Workers, pass the compiled module:
+`import wasm from '@schroeer-haren/dsv/dsv.wasm'`, then `await init(wasm)`. The
+[browser guide](https://github.com/schroeer-haren/dsv/blob/v2/docs/browser.md) (in German) covers
+React, web workers, tests with jsdom and Electron.
+
 ## More
 
 | Task                                             | Function                           |
@@ -140,16 +162,13 @@ from the file, including names and DSV IDs of children.
 
 ## Requirements
 
-- Node.js 22.12 or later, as ESM or CommonJS, also in workers.
-- Windows, macOS or Linux (glibc 2.28 or later, or musl as in Alpine), x64 or ARM64. The package
+- Node.js 22.12 or later, as ESM or CommonJS, also in workers; or a current browser.
+- For Node.js: Windows, macOS or Linux (glibc 2.28 or later, or musl as in Alpine), x64 or ARM64. The package
   contains all eight files; installing downloads and compiles nothing.
-- Elsewhere the import throws `unsupported-platform`. There and in the browser, use
-  [`@schroeer-haren/dsv-web`](https://github.com/schroeer-haren/dsv/tree/v2/npm/dsv-web), which
-  has the same API.
+- On other systems the import throws `unsupported-platform` in Node.js. There, use
+  `@schroeer-haren/dsv/web`: the same API after one `await init()`.
 
-The package has not been tested in Electron.
-
-**Next.js** needs one line in `next.config.ts`:
+On the server, **Next.js** needs one line in `next.config.ts`:
 
 ```ts no-run
 export default { serverExternalPackages: ['@schroeer-haren/dsv'] };

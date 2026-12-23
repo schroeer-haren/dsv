@@ -10,7 +10,9 @@
     "swimming",
     "wettkampf",
     "parser",
-    "native"
+    "native",
+    "webassembly",
+    "browser"
   ],
   "license": "MIT",
   "repository": {
@@ -23,10 +25,30 @@
     "url": "https://github.com/schroeer-haren/dsv/issues"
   },
   "type": "commonjs",
+  "sideEffects": [
+    "./index.mjs",
+    "./dist/index.cjs",
+    "./lader.cjs"
+  ],
   "main": "./dist/index.cjs",
   "types": "./dist/index.d.cts",
   "exports": {
     ".": {
+      "workerd": {
+        "types": "./web/index.d.mts",
+        "default": "./web/index.mjs"
+      },
+      "edge-light": {
+        "types": "./web/index.d.mts",
+        "default": "./web/index.mjs"
+      },
+      "browser": {
+        "types": "./index.d.mts",
+        "module": "./web/index.mjs",
+        "import": "./web/index.mjs",
+        "require": "./dist/index.cjs",
+        "default": "./web/index.mjs"
+      },
       "import": {
         "types": "./index.d.mts",
         "default": "./index.mjs"
@@ -36,6 +58,11 @@
         "default": "./dist/index.cjs"
       }
     },
+    "./web": {
+      "types": "./web/index.d.mts",
+      "default": "./web/index.mjs"
+    },
+    "./dsv.wasm": "./web/dsv.wasm",
     "./package.json": "./package.json"
   },
   "files": [
@@ -44,6 +71,9 @@
     "native/*.node",
     "index.mjs",
     "index.d.mts",
+    "web/*.mjs",
+    "web/*.wasm",
+    "web/index.d.mts",
     "README.en.md",
     "THIRD-PARTY-LICENSES"
   ],

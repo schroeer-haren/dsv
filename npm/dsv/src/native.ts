@@ -10,7 +10,8 @@ export function loadNative(): Bridge {
     throw new DsvError(
       'unsupported-platform',
       `@schroeer-haren/dsv has no native file for ${process.platform}-${process.arch}, only for ` +
-        `${Object.keys(dateien).join(', ')}. @schroeer-haren/dsv-web runs everywhere, also in Node.js.`,
+        `${Object.keys(dateien).join(', ')}. Import @schroeer-haren/dsv/web instead ` +
+        'and run `await init()` once; it uses WebAssembly and works everywhere.',
     );
   }
   const causes: unknown[] = [];

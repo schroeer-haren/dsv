@@ -1,11 +1,10 @@
 {
   "name": "dsv-npm",
   "private": true,
-  "description": "Baut und prüft die beiden npm-Pakete der Version 2",
+  "description": "Baut und prüft das npm-Paket der Version 2",
   "type": "module",
   "workspaces": [
-    "dsv",
-    "dsv-web"
+    "dsv"
   ],
   "scripts": {
     "generate": "cargo xtask generate && prettier --write shared/generated ../docs/format",
@@ -15,7 +14,7 @@
     "build": "tsdown",
     "typecheck": "tsc --noEmit --incremental false",
     "test": "node --test tests/*.ts",
-    "test:web": "node dsv-web/tests/alle.mjs"
+    "test:web": "node tests/web/alle.mjs"
   },
   "devDependencies": {
     "@gfx/zopfli": "1.0.15",
