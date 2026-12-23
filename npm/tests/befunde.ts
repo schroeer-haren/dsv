@@ -26,6 +26,8 @@ const CODES: Record<string, string> = {
 const NEU: Record<string, string> = {
   // Ein Platz von 0 ohne Grund. 1.2.0 prüfte Ergebnisse nur auf Bezüge.
   'conditional-field-required warning PNERGEBNIS.platz': '9 in 2',
+  // Deutsche Vereine mit Landesverband, aber ohne Kennzahl.
+  'conditional-field-required warning VEREIN.vereinskennzahl': '4 in 3',
   // Verschiedene Personen einer Meldung mit derselben DSV-ID.
   'duplicate-entry warning PNMELDUNG.dsvId': '5 in 3',
   // Formen, die 1.2.0 nur in Meldelisten prüfte: fünfstellige DSV-ID und Nation „DK“.
@@ -50,10 +52,14 @@ const NEU: Record<string, string> = {
   'swapped-bounds info WERTUNG.mindestJgAk': '20 in 20',
   // Finals in Meldelisten. Die Norm nennt die Art dort nicht; 1.2.0 nahm sie ohne Hinweis an.
   'unlisted-code info WETTKAMPF.wettkampfart': '170 in 8',
+  'unlisted-code warning WETTKAMPF.wettkampfart': '1 in 1',
 };
 
-/** Befunde, die nur 1.2.0 kennt: keine. */
-const WEG: Record<string, string> = {};
+/** Befunde, die nur 1.2.0 kennt. */
+const WEG: Record<string, string> = {
+  // Ein Ausschwimmen in einer Meldeliste; hier eine Warnung.
+  'unlisted-code info WETTKAMPF.wettkampfart': '1 in 1',
+};
 
 const PARSERS = {
   Wettkampfdefinitionsliste: [

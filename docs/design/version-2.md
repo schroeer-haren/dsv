@@ -818,7 +818,8 @@ scheitert mit `not-in-version`; niemand verlangt versehentlich etwas anderes.
 | 7 → 8    | Bankverbindung ohne Kontoinhaber                                            | `InputNeeded`                                                     |
 | 8 → 7    | Meldegeldpauschale                                                          | `MeaningChanged`                                                  |
 | 8 → 7    | Kontoinhaber, erteilte Lastschrift, Geschlecht von Kampfrichter und Trainer | `Dropped`                                                         |
-| 8 → 7    | Lastschrift „nein“                                                          | keine Änderung: Ohne Angabe gilt in DSV7 dasselbe                 |
+| 8 → 7    | `LASTSCHRIFT:N` in der Ausschreibung                                        | `Dropped`, obwohl ohne Angabe dasselbe gilt: Die Zeile entfällt   |
+| 8 → 7    | Lastschrift „nein“ am Verein                                                | keine Änderung: DSV8 liest sie auch aus dem leeren Feld           |
 | 8 → 7    | Kicks, Teilnehmermeldegeld, Abschnittspauschale                             | `InputNeeded`: bleibt stehen, `write` verweigert                  |
 | 8 → 7    | Wettkampf `divers`, außer im Protokoll                                      | `InputNeeded`                                                     |
 | 8 → 7    | Wertung `divers`, außer in der Ausschreibung                                | `InputNeeded`                                                     |
@@ -928,7 +929,8 @@ pub struct Diagnostic {
 
 ¹ Einzelne Regeln und Werte weichen ab, wie heute im Schema vermerkt. Ein `tolerated`-Code
 ist beim Lesen eine Warnung, ein `gap`-Code in beiden Richtungen ein Hinweis mit eigener
-Kennung (`unlisted-code`). Teilen sich zwei Vereine mit verschiedenem Namen eine Kennzahl, bleibt
+Kennung (`unlisted-code`). Aus- und Nachschwimmen in einer Meldeliste sind dabei eine Warnung: Eine
+der 34 echten führt eines, sonst wäre es ein Fehler. Teilen sich zwei Vereine mit verschiedenem Namen eine Kennzahl, bleibt
 `ambiguous-reference` auch beim Schreiben eine Warnung. Weiteres Beispiel:
 Gemischte Wettkämpfe ohne Zuordnung `SW` sind in echten Dateien häufig und bleiben
 in beiden Richtungen eine Warnung.

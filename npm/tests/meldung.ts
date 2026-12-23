@@ -390,7 +390,12 @@ await test('Falsche Eingaben nennen ihre Stelle', () => {
   }
   // Als Zahl verlöre die Kennzahl ihre führende Null.
   assert.deepEqual(rejected(verein({ kennzahl: 100 })), [['invalid-input', 'verein.kennzahl']]);
-  assert.deepEqual(rejected(verein({ kennzahl: '0' })), []);
+  // Ein Verein aus einem Landesverband hat eine Kennzahl; ohne Verband geht es auch ohne sie.
+  const fehlt = [['conditional-field-required', 'verein.kennzahl']];
+  assert.deepEqual(rejected(verein({ kennzahl: '0' })), fehlt);
+  assert.deepEqual(rejected(verein({ kennzahl: undefined })), fehlt);
+  assert.deepEqual(rejected(verein({ kennzahl: '0', landesverband: 0 })), []);
+  assert.deepEqual(rejected(verein({ kennzahl: undefined, landesverband: 99 })), []);
   // Ein Tippfehler ergäbe sonst still eine Meldung ohne Zeit.
   const [person] = meldung.personen;
   const tippfehler = { ...person, starts: [{ wettkampf: 1, meldzeit: 3210 }] };
@@ -541,4 +546,19 @@ await test('Was 1.2.0 ablehnt, lehnt auch Version 2 ab', () => {
     counts[codes.size > 0 ? 'beide' : written ? 'keine' : 'nurNeu']++;
   }
   console.log('abgelehnt', counts);
+});
+
+await test('Aus- und Nachschwimmen in einer Meldeliste ergeben eine Warnung', () => {
+  const [erster, ...rest] = meldung.wettkaempfe;
+  assert.ok(erster);
+  for (const art of ['ausschwimmen', 'nachschwimmen'] as const) {
+    const eingabe: Input<Vereinsmeldeliste> = {
+      ...meldung,
+      wettkaempfe: [erster, ...rest, { ...erster, nummer: 99, art }],
+    };
+    const { diagnostics } = write(eingabe, { version: 8 });
+    const path = `wettkaempfe[${String(rest.length + 1)}].art`;
+    const found = diagnostics.find((d) => d.path === path);
+    assert.deepEqual([found?.code, found?.severity], ['unlisted-code', 'warning']);
+  }
 });
