@@ -241,7 +241,7 @@ bietet es erst für einen vorhandenen Crate an.
   `"dsv-1": "npm:@schroeer-haren/dsv@1.2.0"`. Es kann nicht versehentlich
   mitgeändert werden.
 - npm-Marken: `latest` bleibt bis 2.0.0 auf 1.x, Vorversionen erscheinen unter
-  `beta`. Danach erscheinen Korrekturen an 1.x unter `v1`.
+  `next`. Danach erscheinen Korrekturen an 1.x unter `v1`.
 - 1.x endet sechs Monate nach 2.0.0, frühestens wenn SwimDesk umgestellt ist.
 
 ### 3.4 Stabilitätsregeln
@@ -803,16 +803,16 @@ Werte, `PauschaleJeMeldung` und `PauschaleJeVerein`. Welcher gelesen wird, besti
 Version der Datei. Eine DSV7-Ausschreibung ohne Umwandlung als DSV8 zu schreiben,
 scheitert mit `not-in-version`; niemand verlangt versehentlich etwas anderes.
 
-| Richtung | Angabe                                                                           | Ergebnis                                                          |
-| -------- | -------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| 7 → 8    | Meldegeldpauschale                                                               | `MeaningChanged`: wird zur Pauschale je Verein, der Betrag bleibt |
-| 7 → 8    | Bankverbindung ohne Kontoinhaber                                                 | `InputNeeded`                                                     |
-| 8 → 7    | Meldegeldpauschale                                                               | `MeaningChanged`                                                  |
-| 8 → 7    | Kontoinhaber, erteilte Lastschrift, Geschlecht von Kampfrichter und Trainer      | `Dropped`                                                         |
-| 8 → 7    | Lastschrift „nein“                                                               | keine Änderung: Ohne Angabe gilt in DSV7 dasselbe                 |
-| 8 → 7    | Kicks, Teilnehmermeldegeld, Abschnittspauschale                                  | `InputNeeded`: bleibt stehen, `write` verweigert                  |
-| 8 → 7    | Wettkampf `divers`, außer im Protokoll                                           | `InputNeeded`                                                     |
-| 8 → 7    | Wertung `divers`, außer in der Ausschreibung                                     | `InputNeeded`                                                     |
+| Richtung | Angabe                                                                      | Ergebnis                                                          |
+| -------- | --------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| 7 → 8    | Meldegeldpauschale                                                          | `MeaningChanged`: wird zur Pauschale je Verein, der Betrag bleibt |
+| 7 → 8    | Bankverbindung ohne Kontoinhaber                                            | `InputNeeded`                                                     |
+| 8 → 7    | Meldegeldpauschale                                                          | `MeaningChanged`                                                  |
+| 8 → 7    | Kontoinhaber, erteilte Lastschrift, Geschlecht von Kampfrichter und Trainer | `Dropped`                                                         |
+| 8 → 7    | Lastschrift „nein“                                                          | keine Änderung: Ohne Angabe gilt in DSV7 dasselbe                 |
+| 8 → 7    | Kicks, Teilnehmermeldegeld, Abschnittspauschale                             | `InputNeeded`: bleibt stehen, `write` verweigert                  |
+| 8 → 7    | Wettkampf `divers`, außer im Protokoll                                      | `InputNeeded`                                                     |
+| 8 → 7    | Wertung `divers`, außer in der Ausschreibung                                | `InputNeeded`                                                     |
 
 `convert` errät nichts. Was offen ist, bleibt offen, und `write` besteht darauf. Was
 `InputNeeded` nennt, bestimmt der Schreiber der Zielversion: jede Stelle, die er mit
@@ -1871,11 +1871,11 @@ mit dem verständlichen Code `wasm-blocked` scheitern.
 | `x86_64-pc-windows-msvc`     | `windows-latest`                       | ebenda                                 |
 | `aarch64-pc-windows-msvc`    | `windows-11-arm`                       | ebenda                                 |
 | `x86_64-apple-darwin`        | `macos-15-intel`                       | ebenda                                 |
-| `aarch64-apple-darwin`       | `macos-15`                             | ebenda                                 |
-| `x86_64-unknown-linux-gnu`   | `ubuntu-24.04`, `--use-napi-cross`     | ebenda und in Debian mit älterer glibc |
-| `aarch64-unknown-linux-gnu`  | `ubuntu-24.04-arm`, `--use-napi-cross` | ebenda und in Debian mit älterer glibc |
-| `x86_64-unknown-linux-musl`  | `ubuntu-24.04`, `--cross-compile`      | dort per `docker run node:22-alpine`   |
-| `aarch64-unknown-linux-musl` | `ubuntu-24.04-arm`, `--cross-compile`  | dort per `docker run node:22-alpine`   |
+| `aarch64-apple-darwin`       | `macos-15-intel`                       | `macos-15`, `macos-26` oder `macos-14` |
+| `x86_64-unknown-linux-gnu`   | `ubuntu-24.04`, `--use-napi-cross`     | ebenda und in AlmaLinux 8 (glibc 2.28) |
+| `aarch64-unknown-linux-gnu`  | `ubuntu-24.04-arm`, `--use-napi-cross` | ebenda und in AlmaLinux 8 (glibc 2.28) |
+| `x86_64-unknown-linux-musl`  | `ubuntu-24.04`, `--cross-compile`      | dort in `node:22-`, `24-`, `26-alpine` |
+| `aarch64-unknown-linux-musl` | `ubuntu-24.04-arm`, `--cross-compile`  | dort in `node:22-`, `24-`, `26-alpine` |
 
 - **glibc**: `--use-napi-cross` baut gegen 2.17. Zugesagt wird 2.28, die
   Untergrenze der offiziellen Node-22-Pakete; ein Schritt liest die verlangten
@@ -1925,8 +1925,8 @@ niemand eine Version ohne ihre Binärdatei installiert, ist so von selbst erfül
 galten 5 und 12 MB, mit allen vier Listenarten sind es 5,6 und 13,1. Entschieden ist: Die
 Grenze steigt, es bleibt bei **einem** Paket. Acht Plattformpakete müsste der Inhaber einzeln
 bei npm einrichten, und ein paar Megabyte mehr stören eine Serveranwendung nicht. Ein späterer
-Wechsel bliebe möglich, ohne dass Nutzer etwas ändern: Der von napi-rs erzeugte Lader sucht erst
-die Datei neben sich, dann das Plattformpaket.
+Wechsel bliebe möglich, ohne dass Nutzer etwas ändern: `lader.cjs` müsste dann statt der Datei
+neben sich das Plattformpaket nennen.
 
 ### 11.4 Was einmalig von Hand nötig ist
 
@@ -1940,7 +1940,9 @@ npm trust github @schroeer-haren/dsv-web --file release.yml --repo schroeer-hare
 ```
 
 Danach muss innerhalb von zwei Tagen eine Vorversion über GitHub Actions
-erscheinen. Den Platzhalter (leeres Paket mit README) erzeugt ein `xtask`. Bei
+erscheinen, und zwar mit der Repository-Variablen `DSV_WEB` auf `ja`; vorher überspringt
+`release.yml` das Paket. Der Platzhalter ist ein Ordner mit einer `package.json` und einer
+README. Bei
 `@schroeer-haren/dsv` ist nur nachzusehen, dass die bestehende Verknüpfung
 `npm publish` erlaubt; die Releases 1.1.0 und 1.2.0 liefen darüber.
 
@@ -1949,8 +1951,7 @@ Schleife über acht weitere Namen: ein Skript statt acht Rundgänge auf npmjs.co
 
 ### 11.5 Ablauf eines Releases
 
-1. Ein Pull Request setzt die Version in `Cargo.toml` und `package.json` und
-   schreibt das Changelog.
+1. Ein Pull Request setzt die Version überall mit `node npm/scripts/version.mjs 2.0.0-beta.2`.
 2. Ein GitHub-Release mit Tag `vX.Y.Z` startet `release.yml`. Der Dateiname bleibt,
    weil die Verknüpfung bei npm an ihm hängt.
 3. Tag und Versionen vergleichen, alle Prüfungen des Kerns.
@@ -1958,7 +1959,7 @@ Schleife über acht weitere Namen: ein Skript statt acht Rundgänge auf npmjs.co
 5. Genau diese Tarballs installieren, laden und testen: auf allen acht Systemen und
    in drei Browsern.
 6. Erst wenn alles grün ist, beide über OIDC mit Provenance veröffentlichen,
-   Vorversionen mit `--tag beta`. Bricht es zwischen beiden ab, lässt sich der
+   Vorversionen mit `--tag next`. Bricht es zwischen beiden ab, lässt sich der
    Schritt wiederholen; er überspringt, was schon da ist.
 
 ## 12. Nachweis: Gleichheit, Norm, Robustheit, Leistung
@@ -2335,6 +2336,25 @@ dauert dort 27 bis 48 ms ohne Netz.
 
 **Vite und Worker:** Vite baut Worker ohne `worker: { format: 'es' }` laut seiner Dokumentation in
 einem Format, das keine nachgeladenen Teile kennt. Das steht in der LIESMICH und im Beispiel.
+
+### 13.7 Was Paket 7 ergeben hat
+
+- **Ein eigener Lader** (`npm/dsv/lader.cjs`) statt des von napi-rs erzeugten: acht wörtliche
+  `require`, damit Next.js die Dateien findet. Fehlt das System, sagt schon der Import mit
+  `unsupported-platform`, welche acht es gibt und dass `dsv-web` überall läuft.
+- **`pakete.yml`** baut acht Dateien, vergleicht ihren Commit, packt einmal und prüft genau diesen
+  Tarball: Windows, macOS und Linux je x64 und ARM64 mit Node.js 22, 24 und 26, dazu Alpine und
+  glibc 2.28. Überall ergeben 173 Dateien dieselben Prüfsummen für Lesen, Prüfen, Schreiben und
+  Packen. Für macOS mit ARM fragt ein zweiter und dritter Versuch eine andere Fassung an; ohne
+  bestandenen Versuch bleibt der Lauf rot.
+- **Windows** bindet die C-Laufzeit fest ein. Ohne das verlangte die Datei eine Bibliothek, die auf
+  einem frischen Windows fehlt.
+- **Größe mit allen vier Listenarten:** 5,9 MB gepackt, 13,4 MB entpackt; erlaubt sind 8 und 16.
+- **Gleichheit:** Beide Ergebnislisten liefern in 82 Dateien dieselben 93.373 Angaben wie 1.2.0
+  (`npm/tests/ergebnisse.ts`). Einzige Abweichung: Wörtlich wiederholte Zwischenzeiten stehen nur
+  noch einmal da.
+- **Anleitungen:** `npm/tests/doku.ts` führt jedes Beispiel aus, die alten gegen 1.2.0, und
+  verlangt für jede der 420 exportierten Angaben eine Beschreibung.
 
 ## 14. Risiken
 

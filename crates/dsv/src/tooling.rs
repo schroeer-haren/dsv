@@ -3,7 +3,10 @@
 use std::string::String;
 use std::vec::Vec;
 
-use crate::diagnostic::{Diagnostic, Direction, Loss, ReadError, Report};
+use crate::diagnostic::{
+    ArchiveProblem, Diagnostic, Direction, Loss, PackError, ReadError, Report, WriteError,
+};
+use crate::document::EditError;
 use crate::file::FileName;
 use crate::format::reader::Header;
 use crate::format::{RowSource, RowWriter, header, model_field};
@@ -69,6 +72,52 @@ fn table<T: CodeTable>() -> Codes {
         rows: T::ROWS,
         aliases: T::ALIASES,
     }
+}
+
+/// Die Kennungen aller Fehler, die der Kern kennt, für den Typ `DsvErrorCode`.
+///
+/// Die `match`-Blöcke tun nichts. Sie lassen den Compiler melden, wenn eine Variante dazukommt,
+/// die unten in der Liste fehlt.
+#[must_use]
+pub fn error_codes() -> Vec<&'static str> {
+    const fn read(error: &ReadError) -> &'static str {
+        match error {
+            ReadError::Empty
+            | ReadError::NotDsv
+            | ReadError::InvalidEncoding { .. }
+            | ReadError::UnsupportedVersion { .. }
+            | ReadError::UnknownListenart { .. }
+            | ReadError::WrongListenart { .. }
+            | ReadError::TooLarge { .. }
+            | ReadError::InvalidArchive { .. } => error.code(),
+        }
+    }
+    const fn edit(error: &EditError) -> &'static str {
+        match error {
+            EditError::NoElement { .. }
+            | EditError::UnknownField { .. }
+            | EditError::ForbiddenCharacter { .. }
+            | EditError::NotRepresentable { .. } => error.code(),
+        }
+    }
+    let (found, field, line) = (String::new, String::new(), 1);
+    let listenart = Listenart::Vereinsmeldeliste;
+    std::vec![
+        read(&ReadError::Empty),
+        read(&ReadError::NotDsv),
+        read(&ReadError::InvalidEncoding { line }),
+        read(&ReadError::UnsupportedVersion { found: found() }),
+        read(&ReadError::UnknownListenart { found: found() }),
+        read(&ReadError::WrongListenart { expected: "", found: listenart }),
+        read(&ReadError::TooLarge { limit: 0 }),
+        read(&ReadError::InvalidArchive { reason: ArchiveProblem::Damaged }),
+        WriteError { diagnostics: Vec::new() }.code(),
+        PackError::NotDsv8.code(),
+        edit(&EditError::NoElement { line }),
+        edit(&EditError::UnknownField { line, field }),
+        edit(&EditError::ForbiddenCharacter { line, character: ';' }),
+        edit(&EditError::NotRepresentable { line }),
+    ]
 }
 
 /// Alle öffentlichen Code-Typen.

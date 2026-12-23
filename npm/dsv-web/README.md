@@ -4,7 +4,7 @@ Liest, prüft und schreibt DSV-Dateien des Deutschen Schwimm-Verbands (DSV7 und 
 Die Datei verlässt dabei das Gerät nicht. Gleiche Schnittstelle, gleiche Typen und gleiche
 Ergebnisse wie `@schroeer-haren/dsv` für Node.js; dazu kommt allein `init()`.
 
-Stand: Vorversion. Gelesen und geschrieben werden bisher Vereinsmeldeliste und beide Ergebnislisten.
+Stand: Vorversion. Gelesen und geschrieben werden alle vier Listenarten.
 
 ## Datei auswählen, Ergebnisse anzeigen
 

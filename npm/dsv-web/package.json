@@ -1,6 +1,6 @@
 {
   "name": "@schroeer-haren/dsv-web",
-  "version": "2.0.0-alpha.0",
+  "version": "2.0.0-beta.1",
   "description": "DSV-Dateien des Deutschen Schwimm-Verbands im Browser lesen, prüfen und schreiben",
   "keywords": [
     "dsv",
@@ -29,5 +29,9 @@
   "files": [
     "dist",
     "native"
-  ]
+  ],
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  }
 }

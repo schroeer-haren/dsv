@@ -7,6 +7,7 @@ on:
   pull_request:
     branches: [v2]
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
@@ -36,6 +37,7 @@ jobs:
           cache-dependency-path: npm/package-lock.json
       - run: npm ci
         working-directory: npm
+      - run: node npm/scripts/version.mjs
       - name: Formatieren und erzeugen
         run: |
           cargo fmt --all || true

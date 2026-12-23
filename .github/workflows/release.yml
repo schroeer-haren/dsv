@@ -1,52 +1,94 @@
+# Veröffentlicht Vorversionen von 2.x aus dem Zweig `v2`, immer unter der Marke `next`.
+#
+# Ein Release startet die Fassung dieser Datei aus dem Commit, den sein Tag meint. Ein Tag auf
+# `main` startet also weiter den Ablauf für 1.x. Der Dateiname muss auf beiden Zweigen gleich
+# bleiben: An ihm hängt die Verknüpfung bei npm (Trusted Publishing).
+#
+# Ein Push auf `release-probe/…` läuft genauso ab, veröffentlicht aber nichts (`--dry-run`).
 name: Release
 
 on:
   release:
     types: [published]
+  push:
+    branches: ['release-probe/**']
 
 permissions:
   contents: read
-  id-token: write # required for npm trusted publishing (OIDC) and provenance
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  publish:
-    runs-on: ubuntu-latest
-
+  version:
+    name: Tag, Version und Zweig
+    runs-on: ubuntu-24.04
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # Node 26 (Active LTS) from .nvmrc; consumers of the library still
-          # only need Node >= 18 (engines).
-          node-version-file: .nvmrc
-          registry-url: 'https://registry.npmjs.org'
-          cache: 'npm'
-
-      - name: Upgrade npm (trusted publishing needs npm >= 11.5.1)
-        run: npm install -g npm@latest
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Set package version from release tag
-        run: npm version "${TAG#v}" --no-git-tag-version --allow-same-version
+          fetch-depth: 0
+      - run: node npm/scripts/version.mjs
+      - if: github.event_name == 'release'
         env:
           TAG: ${{ github.event.release.tag_name }}
+          PRERELEASE: ${{ github.event.release.prerelease }}
+        run: |
+          node npm/scripts/version.mjs --tag "$TAG"
+          test "$PRERELEASE" = true || { echo "Das Release ist nicht als Vorversion markiert."; exit 1; }
+          git merge-base --is-ancestor HEAD origin/v2 || { echo "Der Commit liegt nicht auf v2."; exit 1; }
 
-      - name: Build (tsdown)
-        run: npm run build
+  kern:
+    name: Kern
+    needs: version
+    uses: ./.github/workflows/v2.yml
 
-      - name: Lint (oxlint)
-        run: npm run lint
+  pakete:
+    name: Pakete
+    needs: version
+    uses: ./.github/workflows/pakete.yml
 
-      - name: Typecheck (TypeScript)
-        run: npm run typecheck
+  browser:
+    name: Browser
+    needs: pakete
+    if: ${{ !cancelled() && needs.pakete.outputs.bestanden == 'ja' }}
+    uses: ./.github/workflows/browser.yml
+    with:
+      fertig: true
 
-      - name: Test (Vitest)
-        run: npm test
+  dsv:
+    name: '@schroeer-haren/dsv veröffentlichen'
+    needs: [kern, pakete, browser]
+    # Ein gescheiterter Versuch auf macOS mit ARM zählt nicht, wenn ein späterer bestanden hat.
+    if: >-
+      ${{ !cancelled() && needs.kern.result == 'success' && needs.browser.result == 'success'
+      && needs.pakete.outputs.bestanden == 'ja' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write # Trusted Publishing über OIDC und Herkunftsnachweis
+    steps: &veroeffentlichen
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          registry-url: https://registry.npmjs.org
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pakete
+          path: pakete
+      # Trusted Publishing braucht mindestens npm 11.5.1.
+      - run: npm install -g npm@11 && npm --version
+      - run: node npm/scripts/veroeffentlichen.mjs "${{ github.job }}" ${{ github.event_name == 'release' && '--echt' || '' }}
 
-      - name: Publish to npm (trusted publishing via OIDC)
-        run: npm publish
+  # Abgeschaltet, bis der Inhaber das Paket bei npm angelegt und mit dieser Datei verknüpft hat.
+  # Danach unter Settings → Secrets and variables → Actions → Variables `DSV_WEB` auf `ja` setzen.
+  dsv-web:
+    name: '@schroeer-haren/dsv-web veröffentlichen'
+    needs: dsv
+    if: ${{ !cancelled() && needs.dsv.result == 'success' && vars.DSV_WEB == 'ja' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+    steps: *veroeffentlichen

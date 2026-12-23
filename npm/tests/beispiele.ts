@@ -23,8 +23,7 @@ import type { Input, Vereinsmeldeliste } from '@schroeer-haren/dsv';
 
 const datei = new URL('../../test/fixtures/synth/vereinsergebnis.dsv8', import.meta.url);
 
-const synth = (name: string): Promise<string> =>
-  readFile(new URL(name, datei), 'utf8');
+const synth = (name: string): Promise<string> => readFile(new URL(name, datei), 'utf8');
 
 await test('9.3 Ausschreibung lesen', async () => {
   const { liste: ausschreibung } = read(await synth('ausschreibung.dsv8'), {
@@ -43,7 +42,9 @@ await test('9.3 Ausschreibung lesen', async () => {
     if (!passt && !klassen.includes(undefined)) continue;
 
     const hinweis = passt ? 'passt' : 'Altersklasse bitte prüfen';
-    zeilen.push(`${String(nummer)}: ${String(strecke.meter)} m ${Technik.label(technik)}, ${hinweis}`);
+    zeilen.push(
+      `${String(nummer)}: ${String(strecke.meter)} m ${Technik.label(technik)}, ${hinweis}`,
+    );
   }
   assert.deepEqual(zeilen, [
     '1: 100 m Freistil, passt',
@@ -315,13 +316,22 @@ await test('9.9 Ergebnisse eines Vereins aus dem Protokoll', async () => {
   assert.equal(fuerVerein(protokoll, '0'), undefined);
   const ergebnisse = fuerVerein(protokoll, '1234');
   assert.ok(ergebnisse);
-  assert.deepEqual(ergebnisse.vereine.map(({ name }) => name), ['SV Musterstadt']);
-  assert.deepEqual(ergebnisse.staffeln.map(({ id }) => id), [9001, 9002]);
+  assert.deepEqual(
+    ergebnisse.vereine.map(({ name }) => name),
+    ['SV Musterstadt'],
+  );
+  assert.deepEqual(
+    ergebnisse.staffeln.map(({ id }) => id),
+    [9001, 9002],
+  );
   assert.deepEqual(ergebnisse.staffeln[0]?.klasse, protokoll.wettkaempfe[0]?.wertungen[0]?.klasse);
 
   // Dieselbe Kennung in zwei Mannschaften geht nur im Protokoll.
   const [erste, zweite] = protokoll.staffeln;
   assert.ok(erste && zweite);
   const doppelt = { ...protokoll, staffeln: [erste, { ...zweite, id: erste.id }] };
-  assert.deepEqual(fuerVerein(doppelt, '1234')?.staffeln.map(({ id }) => id), [9001, 1]);
+  assert.deepEqual(
+    fuerVerein(doppelt, '1234')?.staffeln.map(({ id }) => id),
+    [9001, 1],
+  );
 });
