@@ -203,6 +203,7 @@ impl sealed::Sealed for Wettkampfdefinitionsliste {
             datum: self.abschnitte.iter().filter_map(|a| a.datum).max(),
             ort: &self.veranstaltung.ort,
             verein: None,
+            kennzahl: None,
             sequence_number: None,
         }
     }
