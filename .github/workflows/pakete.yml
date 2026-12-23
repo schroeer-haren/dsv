@@ -153,9 +153,11 @@ jobs:
           mkdir pruefung && cp -r test/fixtures pruefung/fixtures
           cp pakete/schroeer-haren-dsv-2*.tgz pruefung/dsv.tgz
           cp probes/laden/pruefe.mjs probes/web/ergebnis.mjs pruefung/
-          cd pruefung && npm install --no-audit --no-fund ./dsv.tgz
+          cd pruefung
+          echo '{ "private": true }' > package.json # sonst gölte die des Repositorys
+          npm install --no-audit --no-fund --no-save ./dsv.tgz
           node pruefe.mjs linux-x64-gnu fixtures soll.json schreiben
-          rm -r node_modules package.json package-lock.json
+          rm -r node_modules
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: pakete
@@ -214,7 +216,7 @@ jobs:
         run: |
           for version in 22 24 26; do
             docker run --rm -v "$PWD:/w" -w /w "node:$version-alpine" sh -c \
-              'npm install --no-audit --no-fund ./dsv.tgz && node pruefe.mjs linux-${{ matrix.arch }}-musl fixtures soll.json'
+              'npm install --no-audit --no-fund --no-save ./dsv.tgz && node pruefe.mjs linux-${{ matrix.arch }}-musl fixtures soll.json'
           done
 
   # GitHub findet für macOS mit ARM oft keinen Runner und gibt nach einer Viertelstunde auf. Jeder

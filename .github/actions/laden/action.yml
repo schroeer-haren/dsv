@@ -17,7 +17,7 @@ runs:
     - shell: bash
       working-directory: pruefung
       run: |
-        npm install --no-audit --no-fund ./dsv.tgz
+        npm install --no-audit --no-fund --no-save ./dsv.tgz
         node pruefe.mjs ${{ inputs.target }} fixtures soll.json
     - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
