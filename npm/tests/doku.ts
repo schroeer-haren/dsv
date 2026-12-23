@@ -121,8 +121,12 @@ await test('Jede exportierte Angabe ist beschrieben', () => {
   console.log(`${String(count)} Angaben, ${String(missing.length)} ohne Beschreibung`);
   assert.ok(count > 300);
   assert.deepEqual(missing, []);
-  // Was der Haupteinstieg zur Laufzeit hat, kennen auch seine Typen.
-  const names = new Set(checker.getExportsOfModule(module).map(({ name }) => name));
+  // Was der Haupteinstieg zur Laufzeit hat, kennen auch seine Typen. `module.exports` fügt
+  // Node.js ab 23 jedem CommonJS-Modul hinzu.
+  const names = new Set([
+    'module.exports',
+    ...checker.getExportsOfModule(module).map(({ name }) => name),
+  ]);
   assert.deepEqual(
     Object.keys(dsv).filter((name) => !names.has(name)),
     [],

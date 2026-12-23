@@ -98,7 +98,7 @@ const { liste, diagnostics, complete } = read(mitTippfehler, { language: 'de' })
 
 const [befund] = diagnostics.filter(({ severity }) => severity === 'error');
 befund?.code; // → 'invalid-value'
-befund?.line; // → 17
+befund?.line; // → 16
 befund?.path; // → 'personen[0].starts[0].endzeit'
 
 complete; // → false

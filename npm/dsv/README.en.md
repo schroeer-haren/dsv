@@ -103,7 +103,7 @@ const { diagnostics, complete } = read(text.replace('00:01:04,00', '00:01:O4,00'
 
 const [finding] = diagnostics.filter(({ severity }) => severity === 'error');
 finding?.code; // → 'invalid-value'
-finding?.line; // → 17
+finding?.line; // → 16
 finding?.path; // → 'personen[0].starts[0].endzeit'
 complete; // → false
 ```

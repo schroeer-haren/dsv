@@ -187,14 +187,14 @@ jobs:
       - uses: ./.github/actions/laden
         with:
           target: ${{ matrix.target }}
-      # glibc 2.28 ist die älteste, mit der Node.js 22 läuft.
+      # glibc 2.28 ist die älteste, mit der Node.js läuft; Node.js 26 braucht dort `libatomic`.
       - name: Mit glibc 2.28
         if: runner.os == 'Linux'
         working-directory: pruefung
         run: |
           node_dir=$(dirname "$(dirname "$(readlink -f "$(which node)")")")
-          docker run --rm -v "$PWD:/w" -w /w -v "$node_dir:/node:ro" almalinux:8 \
-            /node/bin/node pruefe.mjs ${{ matrix.target }} fixtures soll.json
+          docker run --rm -v "$PWD:/w" -w /w -v "$node_dir:/node:ro" almalinux:8 sh -c \
+            'dnf install -qy libatomic && /node/bin/node pruefe.mjs ${{ matrix.target }} fixtures soll.json'
 
   alpine:
     name: Laden linux-${{ matrix.arch }}-musl

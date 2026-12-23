@@ -169,7 +169,7 @@ liste.listenart; // → 'Vereinsergebnisliste'
 liste.vereine[0]?.name; // → 'SV Musterstadt'
 const start = index(liste).person(1)?.starts[1];
 start?.platzierungen; // → [{ wertung: 2 }]
-start?.nichtwertung; // → 'disqualifiziert'
+start?.nichtwertung; // → 'disqualifikation'
 start && gueltigeZeit(start); // → undefined
 ```
 
