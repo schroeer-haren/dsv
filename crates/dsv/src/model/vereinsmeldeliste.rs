@@ -21,7 +21,7 @@ use crate::schema::codes::{
     Ausuebung, Geschlecht, Kampfrichtergruppe, Kampfrichterposition, Startklasse, StartklasseBrust,
     StartklasseLagen, Technik, Wettkampfart,
 };
-use crate::value::{Datum, Strecke, Uhrzeit, Wertungsklasse, Zeit};
+use crate::value::{Datum, Kennzahl, Strecke, Uhrzeit, Wertungsklasse, Zeit};
 
 /// Die Meldung eines Vereins zu einer Veranstaltung.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -228,7 +228,7 @@ pub struct Verein {
     pub name: String,
     /// Vereinskennzahl; fehlt bei Vereinen außerhalb des DSV.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
-    pub kennzahl: Option<u16>,
+    pub kennzahl: Option<Kennzahl>,
     /// Kennzahl des Landesschwimmverbands: 1 bis 18, 99 für Auswahlmannschaften, 0 im Ausland.
     /// Zum Schreiben Pflicht.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
@@ -256,7 +256,7 @@ impl Verein {
 
     /// Die Vereinskennzahl.
     #[must_use]
-    pub fn kennzahl(mut self, kennzahl: u16) -> Self {
+    pub fn kennzahl(mut self, kennzahl: Kennzahl) -> Self {
         self.kennzahl = Some(kennzahl);
         self
     }
@@ -675,9 +675,14 @@ impl Staffelstart {
     /// Die Kennungen der Personen in der Reihenfolge, in der sie schwimmen.
     #[must_use]
     pub fn besetzung(mut self, personen: impl IntoIterator<Item = u32>) -> Self {
-        self.besetzung = (1..=u8::MAX)
-            .zip(personen)
-            .map(|(position, person)| Staffelschwimmer { position, person })
+        // Mehr als 255 behalten alle dieselbe Stelle, und `write` lehnt sie als doppelt ab.
+        self.besetzung = personen
+            .into_iter()
+            .zip(1_usize..)
+            .map(|(person, position)| {
+                let position = u8::try_from(position).unwrap_or(u8::MAX);
+                Staffelschwimmer { position, person }
+            })
             .collect();
         self
     }

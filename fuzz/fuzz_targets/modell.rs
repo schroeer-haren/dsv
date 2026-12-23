@@ -15,9 +15,9 @@ use dsv::ergebnisliste::{
 };
 use dsv::{
     Altersklasse, Ausrichter, Ausuebung, Bahnlaenge, Bestenliste, Datum, Enm, Ergebnisliste,
-    Erzeuger, Geschlecht, Kampfrichterposition, Kontakt, Liste, Nichtwertung, Qualifikation,
-    Strecke, Technik, Uhrzeit, Veranstaltung, Version, Wertung, Wertungsklasse, Wettkampfart, Zeit,
-    Zeitmessung,
+    Erzeuger, Geschlecht, Kampfrichterposition, Kennzahl, Kontakt, Liste, Nichtwertung,
+    Qualifikation, Strecke, Technik, Uhrzeit, Veranstaltung, Version, Wertung, Wertungsklasse,
+    Wettkampfart, Zeit, Zeitmessung,
 };
 use libfuzzer_sys::fuzz_target;
 use serde_json::Value;
@@ -216,6 +216,7 @@ impl Bauer<'_, '_> {
         for nummer in 1..=anzahl {
             let kennzahl =
                 if self.frei()? { self.vielleicht(|b| b.klein(0, 9999))? } else { Some(nummer) };
+            let kennzahl = kennzahl.and_then(Kennzahl::new);
             let verband = if self.frei()? { self.vielleicht(|b| b.klein(0, 99))? } else { Some(9) };
             liste.vereine.push(Verein::new(self.text()?, kennzahl, verband, self.nation()?));
         }
@@ -252,7 +253,10 @@ impl Bauer<'_, '_> {
 
     fn verein(&mut self, liste: &Ergebnisliste) -> Result<Vereinsbezug> {
         if self.frei()? {
-            return Ok(Vereinsbezug::new(self.text()?, self.vielleicht(|b| b.klein(0, 9999))?));
+            return Ok(Vereinsbezug::new(
+                self.text()?,
+                self.vielleicht(|b| b.klein(0, 9999))?.and_then(Kennzahl::new),
+            ));
         }
         let verein = self.u.choose(&liste.vereine)?;
         Ok(Vereinsbezug::new(verein.name.clone(), verein.kennzahl))
@@ -377,7 +381,8 @@ fn vereinfachen(json: &mut Value) {
         Value::Object(fields) => {
             fields.values_mut().for_each(vereinfachen);
             fields.retain(|name, value| {
-                let nichts = NULL_HEISST_NICHTS.contains(&name.as_str()) && *value == 0;
+                let nichts = NULL_HEISST_NICHTS.contains(&name.as_str())
+                    && (*value == 0 || value.as_str() == Some("0"));
                 // Ab DSV8 heißt das leere Feld nein.
                 let nein = name == "lastschrift" && *value == false;
                 !leer(value) && !nichts && !nein

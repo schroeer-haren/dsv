@@ -167,7 +167,7 @@ fn wechsel_der_listenart_meldet_verluste() {
         *code == DiagnosticCode::MissingRequiredField && path == "staffeln[0].klasse.typ"
     }));
     let mut fremd = read(VEREIN).liste;
-    fremd.personen[0].verein.kennzahl = Some(99);
+    fremd.personen[0].verein.kennzahl = dsv::Kennzahl::new(99);
     assert_eq!(paths(&fremd), [(DiagnosticCode::NotInListenart, "personen[0].verein".to_owned())]);
 }
 

@@ -33,6 +33,7 @@ pub(crate) fn check(liste: &Vereinsmeldeliste, report: &mut Report) {
         check_staffelklasse(staffel, place, report);
     }
     staffelstarts(liste, &events, report);
+    doppelte(liste, report);
 }
 
 /// Was zu einer Wettkampfnummer bekannt ist.
@@ -40,6 +41,8 @@ struct Event {
     /// Wie viele zusammen starten, je Vorlauf und Entscheidung. Andere Arten zählen nicht: Trägt
     /// ein Finale die Nummer seines Vorlaufs, meint ein Start den Vorlauf.
     starter: Vec<u16>,
+    /// Wer startet, je Vorlauf und Entscheidung.
+    geschlechter: Vec<Geschlecht>,
     /// Die Art des ersten Eintrags, falls kein Vorlauf und keine Entscheidung dabei ist.
     art: String,
 }
@@ -52,14 +55,44 @@ impl Events {
         for wettkampf in wettkaempfe {
             let event = events.entry(wettkampf.nummer).or_insert_with(|| Event {
                 starter: Vec::new(),
+                geschlechter: Vec::new(),
                 art: wettkampf.art.code().to_owned(),
             });
             if wettkampf.accepts_entries() {
                 // Nach der Norm heißt ein leeres Feld 1, also Einzelwettkampf.
                 event.starter.push(wettkampf.strecke.starter.unwrap_or(1));
+                event.geschlechter.push(wettkampf.geschlecht.clone());
             }
         }
         Self(events)
+    }
+
+    /// Warnt, wenn der Wettkampf einem anderen Geschlecht offensteht. Wer als divers gemeldet
+    /// ist, darf überall starten; das regelt die Wettkampfordnung.
+    fn check_geschlecht(
+        &self,
+        nummer: u16,
+        geschlecht: &Geschlecht,
+        place: Place,
+        report: &mut Report,
+    ) {
+        use Geschlecht::{Gemischt, Maennlich, Weiblich};
+        let Some(event) = self.0.get(&nummer) else { return };
+        let fits = event.geschlechter.iter().any(|open_to| {
+            open_to == geschlecht || matches!(open_to, Gemischt | Geschlecht::Unbekannt(_))
+        });
+        if let Some(open_to) = event.geschlechter.first()
+            && matches!(geschlecht, Maennlich | Weiblich)
+            && !fits
+        {
+            report.push(
+                Startart::Einzel
+                    .finding(place)
+                    .severity(Severity::Warning)
+                    .value(nummer.to_string())
+                    .expected(format!("geschlecht {}", open_to.code())),
+            );
+        }
     }
 
     /// Prüft, ob der Wettkampf eine Meldung dieser Art annimmt. Eine unbekannte Nummer melden
@@ -143,29 +176,29 @@ fn check_verein(verein: &Verein, report: &mut Report) {
     if !Format::Nation.matches(&verein.nation) {
         return;
     }
-    let mut wrong = |field, value: u16, expected: &str| {
+    let mut wrong = |field, value: String, expected: &str| {
         report.push(
             Finding::new(DiagnosticCode::ImplausibleValue)
                 .place(Place::ROOT.field("verein"))
                 .element("VEREIN")
                 .field(field)
-                .value(value.to_string())
+                .value(value)
                 .expected(format!("{}: {expected}", verein.nation)),
         );
     };
-    let kennzahl = verein.kennzahl.filter(|&kennzahl| kennzahl != 0);
+    let kennzahl = verein.kennzahl.filter(|kennzahl| kennzahl.is_some());
     let landesverband = verein.landesverband;
     if verein.nation == "GER" {
         if kennzahl.is_some() && landesverband == Some(0) {
-            wrong("landesschwimmverband", 0, "1..18, 99");
+            wrong("landesschwimmverband", "0".to_owned(), "1..18, 99");
         }
         return;
     }
     if let Some(kennzahl) = kennzahl {
-        wrong("vereinskennzahl", kennzahl, "0");
+        wrong("vereinskennzahl", kennzahl.to_string(), "0");
     }
     if let Some(landesverband) = landesverband.filter(|&landesverband| landesverband != 0) {
-        wrong("landesschwimmverband", landesverband, "0");
+        wrong("landesschwimmverband", landesverband.to_string(), "0");
     }
 }
 
@@ -199,7 +232,10 @@ fn einzelstarts(liste: &Vereinsmeldeliste, events: &Events, report: &mut Report)
     for (index, person) in liste.personen.iter().enumerate() {
         let place = Place::ROOT.at("personen", index);
         for (index, start) in person.starts.iter().enumerate() {
-            events.check(start.wettkampf, Startart::Einzel, place.at("starts", index), report);
+            let place = place.at("starts", index);
+            if events.check(start.wettkampf, Startart::Einzel, place, report) {
+                events.check_geschlecht(start.wettkampf, &person.geschlecht, place, report);
+            }
         }
     }
 }
@@ -239,6 +275,38 @@ fn staffelstarts(liste: &Vereinsmeldeliste, events: &Events, report: &mut Report
                     );
                 }
             }
+        }
+    }
+}
+
+/// Angaben, die zweimal dastehen und dann vermutlich einmal falsch sind. Die Datei bleibt
+/// eindeutig, deshalb nur eine Warnung.
+fn doppelte(liste: &Vereinsmeldeliste, report: &mut Report) {
+    let finding = |place, element, field, value: String| {
+        Finding::new(DiagnosticCode::DuplicateEntry)
+            .severity(Severity::Warning)
+            .place(place)
+            .element(element)
+            .field(field)
+            .value(value)
+    };
+    let mut ids = BTreeSet::new();
+    for (index, person) in liste.personen.iter().enumerate() {
+        let known = person.dsv_id.filter(|&id| id != 0);
+        if let Some(id) = known.filter(|&id| !ids.insert(id)) {
+            let place = Place::ROOT.at("personen", index);
+            report.push(finding(place, "PNMELDUNG", "dsvId", id.to_string()));
+        }
+    }
+    let mut teams = BTreeSet::new();
+    for (index, staffel) in liste.staffeln.iter().enumerate() {
+        let team = staffel.mannschaft;
+        // Zwei Starts derselben Staffel im selben Wettkampf melden schon die Zeilenregeln.
+        let events: BTreeSet<_> = staffel.starts.iter().map(|start| start.wettkampf).collect();
+        let repeated = events.into_iter().filter(|&event| !teams.insert((event, team))).count();
+        if repeated > 0 {
+            let place = Place::ROOT.at("staffeln", index);
+            report.push(finding(place, "STMELDUNG", "nummerDerMannschaft", team.to_string()));
         }
     }
 }

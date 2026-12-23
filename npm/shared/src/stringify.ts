@@ -1,17 +1,23 @@
 import { DsvError } from './errors.js';
 import type { Diagnostic } from './errors.js';
 
+/** Ein Satz je Sprache. */
+interface Text {
+  de: string;
+  en: string;
+}
+
 /**
  * Macht aus einer Eingabe JSON-Text und weist vorher ab, was `JSON.stringify` still
  * verfälschen würde: `NaN` würde zu „keine Angabe“, eine `Map` zu einem leeren Objekt.
  *
  * Alle Fundstellen stehen auf einmal in `diagnostics`.
  */
-export function stringify(value: unknown): string {
+export function stringify(value: unknown, language: keyof Text = 'en'): string {
   if (value === undefined || value === null) {
     throw new DsvError('invalid-input', `input: ${String(value)} is not allowed here`);
   }
-  const inspection: Inspection = { problems: [], path: [], parents: [], hasNull: false };
+  const inspection: Inspection = { problems: [], path: [], parents: [], hasNull: false, language };
   inspect(value, inspection);
   const { problems, hasNull } = inspection;
   const [first] = problems;
@@ -30,6 +36,7 @@ interface Inspection {
   path: (string | number)[];
   parents: object[];
   hasNull: boolean;
+  language: keyof Text;
 }
 
 function inspect(value: unknown, inspection: Inspection): void {
@@ -40,7 +47,7 @@ function inspect(value: unknown, inspection: Inspection): void {
       code: 'invalid-input',
       severity: 'error',
       dataLost: false,
-      message: problem,
+      message: problem[inspection.language],
       ...(path.length === 0 ? {} : { path: pathOf(path) }),
     });
     return;
@@ -76,26 +83,47 @@ function pathOf(path: Inspection['path']): string {
 /** Steht für eine Lücke, `undefined` oder `null` in einer Liste. */
 const MISSING = Symbol('missing');
 
-function reject(value: unknown, parents: readonly object[]): string | undefined {
+function reject(value: unknown, parents: readonly object[]): Text | undefined {
   switch (typeof value) {
     case 'number':
-      return Number.isFinite(value) ? undefined : `${String(value)} is not a finite number`;
+      return Number.isFinite(value)
+        ? undefined
+        : {
+            de: `${String(value)} ist keine endliche Zahl`,
+            en: `${String(value)} is not a finite number`,
+          };
     case 'string':
-      return value.isWellFormed() ? undefined : 'the text contains half of a surrogate pair';
+      return value.isWellFormed()
+        ? undefined
+        : {
+            de: 'Der Text enthält ein halbes Zeichen (Surrogat)',
+            en: 'the text contains half of a surrogate pair',
+          };
     case 'bigint':
     case 'function':
-      return `a ${typeof value} is not allowed`;
+      return {
+        de: `Ein Wert der Art ${typeof value} ist nicht zulässig`,
+        en: `a ${typeof value} is not allowed`,
+      };
     case 'symbol':
-      return value === MISSING ? 'the list has a gap' : 'a symbol is not allowed';
+      return value === MISSING
+        ? { de: 'Die Liste hat eine Lücke', en: 'the list has a gap' }
+        : { de: 'Ein Symbol ist nicht zulässig', en: 'a symbol is not allowed' };
     case 'object': {
       if (value === null) return undefined;
-      if (parents.includes(value)) return 'the value contains itself';
+      if (parents.includes(value)) {
+        return { de: 'Der Wert enthält sich selbst', en: 'the value contains itself' };
+      }
       if (Array.isArray(value)) return undefined;
       const prototype: unknown = Object.getPrototypeOf(value);
       if (prototype === null || prototype === Object.prototype) return undefined;
       // Einfache Objekte aus einem anderen Kontext haben ein eigenes `Object.prototype`.
       if (Object.getPrototypeOf(prototype) === null) return undefined;
-      return `a ${value.constructor.name} is not allowed, only plain objects and lists are`;
+      const { name } = value.constructor;
+      return {
+        de: `${name} ist nicht zulässig, nur einfache Objekte und Listen`,
+        en: `a ${name} is not allowed, only plain objects and lists are`,
+      };
     }
     default:
       return undefined;

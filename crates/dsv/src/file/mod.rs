@@ -6,7 +6,7 @@ mod name;
 
 use alloc::{string::String, vec::Vec};
 
-pub(crate) use name::{FileName, NameError};
+pub(crate) use name::{FileName, Replaced};
 
 use crate::diagnostic::Diagnostic;
 

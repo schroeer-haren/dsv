@@ -98,6 +98,9 @@ fn meaning(field: &FieldInfo) -> String {
     if field.any_case {
         out.push_str(" Groß- und Kleinschreibung zählen beim Lesen nicht.");
     }
+    if let Some((alias, code)) = field.alias {
+        let _ = write!(out, " `{alias}` wird als `{code}` gelesen, aber nie geschrieben.");
+    }
     if let Some(format) = field.format {
         let _ = write!(out, " Übliche Form: `{format}`.");
     }

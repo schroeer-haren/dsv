@@ -200,6 +200,9 @@ pub(crate) struct FieldDef {
     /// Codes gelten beim Lesen auch in anderer Groß- und Kleinschreibung, mit Warnung.
     pub(crate) any_case: bool,
     pub(crate) format: Option<Format>,
+    /// Eine abweichende Schreibweise aus echten Dateien und ihr üblicher Code, für Felder mit
+    /// eigener Werteliste. Gelesen wird sie mit Warnung.
+    pub(crate) alias: Option<(&'static str, &'static str)>,
 }
 
 impl FieldDef {
@@ -222,6 +225,7 @@ impl FieldDef {
             codes: T::CODES,
             any_case: false,
             format: None,
+            alias: None,
         }
     }
 
@@ -252,6 +256,10 @@ impl FieldDef {
 
     pub(crate) const fn any_case(self) -> Self {
         Self { any_case: true, ..self }
+    }
+
+    pub(crate) const fn alias(self, found: &'static str, usual: &'static str) -> Self {
+        Self { alias: Some((found, usual)), ..self }
     }
 
     pub(crate) const fn format(self, format: Format) -> Self {
@@ -340,25 +348,6 @@ macro_rules! zahl {
     )+};
 }
 zahl!(u8: Some(u8::MAX as u32), u16: Some(u16::MAX as u32), u32: None);
-
-/// Vereinskennzahl: vierstellig, mit führenden Nullen. Auswahlmannschaften der
-/// Landesverbände haben Kennzahlen wie `0100`.
-pub(crate) struct Kennzahl;
-
-impl FieldType for Kennzahl {
-    const KIND: &'static str = "Zahl";
-    type Value<'a> = u16;
-
-    fn decode(raw: &str, version: Version) -> Option<u16> {
-        <u16 as FieldType>::decode(raw, version)
-    }
-
-    fn encode(value: &u16, out: &mut String) {
-        use core::fmt::Write;
-        // Schreiben in einen String schlägt nicht fehl.
-        let _ = write!(out, "{value:04}");
-    }
-}
 
 /// Grenze einer Wertungsklasse: Jahrgang, Altersklasse oder Masters-Angabe.
 ///

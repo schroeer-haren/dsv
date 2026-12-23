@@ -7,12 +7,13 @@ use alloc::vec::Vec;
 
 use crate::check as rules;
 use crate::diagnostic::{
-    Diagnostic, DiagnosticCode, Direction, Finding, Loss, ReadError, Report, Severity, WriteError,
+    Diagnostic, DiagnosticCode, Direction, Finding, Loss, Place, ReadError, Report, Severity,
+    WriteError,
 };
 use crate::document::lexer;
 #[cfg(feature = "zip")]
 use crate::file::archive;
-use crate::file::{DsvFile, FileName, NameError};
+use crate::file::{DsvFile, FileName, Replaced};
 use crate::format::{self, RowSource, RowWriter};
 use crate::model::ergebnisliste::Ergebnisart;
 use crate::model::{Ergebnisliste, Vereinsmeldeliste};
@@ -138,6 +139,7 @@ impl sealed::Sealed for Ergebnisliste {
             datum: self.abschnitte.iter().filter_map(|a| a.datum).max(),
             ort: &self.veranstaltung.ort,
             verein: self.vereine.first().map(|v| v.name.as_str()),
+            kennzahl: self.vereine.first().and_then(|v| v.kennzahl),
             sequence_number: None,
         }
     }
@@ -178,6 +180,7 @@ impl sealed::Sealed for Vereinsmeldeliste {
             datum: self.abschnitte.iter().filter_map(|a| a.datum).max(),
             ort: &self.veranstaltung.ort,
             verein: Some(self.verein.name.as_str()),
+            kennzahl: self.verein.kennzahl,
             sequence_number: None,
         }
     }
@@ -382,29 +385,44 @@ impl WriteOptions {
         });
         let name =
             FileName { sequence_number: self.sequence_number, ..liste.file_name(self.version) };
-        let name = name.build();
-        if let Err(missing) = name {
-            // Fehlt die Angabe ganz, ist das schon gemeldet. Hier geht es um einen Ort
-            // oder Verein, von dem im Dateinamen kein Zeichen übrig bliebe.
-            if !report.has_errors() {
-                let (element, field) = match missing {
-                    NameError::Datum => ("ABSCHNITT", "abschnittsdatum"),
-                    NameError::Ort => ("VERANSTALTUNG", "veranstaltungsort"),
-                    NameError::Verein => ("VEREIN", "vereinsbezeichnung"),
-                };
-                report.push(
-                    Finding::new(DiagnosticCode::InvalidValue)
-                        .element(element)
-                        .field(field)
-                        .expected("A-Z, a-z, 0-9"),
-                );
+        let built = name.build();
+        // Fehlt eine Angabe ganz, ist das schon gemeldet. Hier geht es um Namen ohne ein einziges
+        // lateinisches Zeichen.
+        if let Some((_, replaced)) = built.as_ref().filter(|_| !report.has_errors()) {
+            for part in replaced {
+                report.push(replacement(part, &name));
             }
         }
+        let name = built.map(|(name, _)| name);
         let failed = report.has_errors();
         let (diagnostics, _) = report.finish();
         match (name, text) {
-            (Ok(name), Some(text)) if !failed => Ok(DsvFile { name, text, diagnostics }),
+            (Some(name), Some(text)) if !failed => Ok(DsvFile { name, text, diagnostics }),
             _ => Err(WriteError { diagnostics }),
         }
     }
+}
+
+/// Warnt, dass ein Name im Dateinamen durch etwas anderes ersetzt ist.
+fn replacement(part: &Replaced, name: &FileName<'_>) -> Finding {
+    let (place, element, field, value, used) = match part {
+        Replaced::Ort => {
+            let place = Place::ROOT.field("veranstaltung");
+            (place, "VERANSTALTUNG", "veranstaltungsort", name.ort, "Ort")
+        }
+        Replaced::Verein(used) => {
+            let place = match name.listenart {
+                Listenart::Vereinsmeldeliste => Place::ROOT.field("verein"),
+                _ => Place::ROOT.at("vereine", 0),
+            };
+            let value = name.verein.unwrap_or_default();
+            (place, "VEREIN", "vereinsbezeichnung", value, used.as_str())
+        }
+    };
+    Finding::new(DiagnosticCode::ReplacedInFileName)
+        .place(place)
+        .element(element)
+        .field(field)
+        .value(value)
+        .expected(used)
 }

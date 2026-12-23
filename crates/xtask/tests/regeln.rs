@@ -254,7 +254,7 @@ fn verweise_und_kennungen_der_meldeliste() {
     let text = synth(MELDUNG);
     for (element, code) in [
         ("PNMELDUNG", "ambiguous-reference PNMELDUNG.veranstaltungsId"),
-        ("STARTPN", "duplicate-entry STARTPN.veranstaltungsId"),
+        ("STARTPN", "duplicate-entry STARTPN.wettkampfnummer"),
         ("HANDICAP", "duplicate-entry HANDICAP.veranstaltungsId"),
     ] {
         let row = text.lines().find(|l| l.starts_with(&format!("{element}:"))).unwrap();

@@ -23,6 +23,14 @@ export type Datum = `${number}-${number}-${number}`;
 /** Uhrzeit auf die Minute genau. */
 export type Uhrzeit = `${number}:${number}`;
 
+/**
+ * Vierstellige Vereinskennzahl, auch mit führenden Nullen: Landesverbände haben Kennzahlen wie
+ * `0100`. Eine Kennung, keine Menge; deshalb steht sie auch in JSON als Text.
+ *
+ * `0` heißt „keine“ und sagt dasselbe wie eine fehlende Angabe.
+ */
+export type Kennzahl = string;
+
 /** Schwimmzeit, auf die Hundertstelsekunde genau. */
 export type Zeit = number & { readonly __einheit: 'hundertstel' };
 
@@ -166,6 +174,7 @@ export type DiagnosticCode =
   | 'implausible-value'
   | 'repeated-row'
   | 'start-type-mismatch'
+  | 'replaced-in-file-name'
   | 'conflicting-rows'
   | 'unknown-verein'
   | 'incomplete-relay'
@@ -291,7 +300,7 @@ export namespace Ergebnisliste {
     /** Name des Vereins. */
     name: string;
     /** Vereinskennzahl; fehlt bei Vereinen außerhalb des DSV. */
-    kennzahl?: number;
+    kennzahl?: Kennzahl;
     /** Kennzahl des Landesschwimmverbands; zum Schreiben Pflicht. */
     landesverband?: number;
     /** Nationenkürzel. */
@@ -303,7 +312,7 @@ export namespace Ergebnisliste {
     /** Name des Vereins. */
     name: string;
     /** Vereinskennzahl; fehlt bei Vereinen außerhalb des DSV. */
-    kennzahl?: number;
+    kennzahl?: Kennzahl;
   }
 
   /** Eine Person mit ihren Einzelstarts. */
@@ -522,7 +531,7 @@ export namespace Vereinsmeldeliste {
     /** Name des Vereins. */
     name: string;
     /** Vereinskennzahl; fehlt bei Vereinen außerhalb des DSV. */
-    kennzahl?: number;
+    kennzahl?: Kennzahl;
     /**
      * Kennzahl des Landesschwimmverbands: 1 bis 18, 99 für Auswahlmannschaften, 0 im Ausland.
      * Zum Schreiben Pflicht.
