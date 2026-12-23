@@ -1,6 +1,6 @@
 'use client';
 
-import { init, isDsvError, read, Zeit, type Ergebnisliste } from '@schroeer-haren/dsv-web';
+import { init, isDsvError, read, Zeit, type Ergebnisliste } from '@schroeer-haren/dsv';
 import { useState } from 'react';
 
 export function Ergebnisse() {

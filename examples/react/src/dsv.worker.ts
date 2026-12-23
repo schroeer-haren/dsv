@@ -1,4 +1,4 @@
-import { isDsvError } from '@schroeer-haren/dsv-web';
+import { isDsvError } from '@schroeer-haren/dsv';
 
 import { lies } from './lesen';
 import type { Antwort } from './lesenImWorker';

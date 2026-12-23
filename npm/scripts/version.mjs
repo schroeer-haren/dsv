@@ -1,4 +1,4 @@
-// Eine Version für Rust und beide npm-Pakete.
+// Eine Version für Rust und das npm-Paket.
 //
 // node version.mjs                  prüft, dass alle Stellen übereinstimmen, und nennt die Version
 // node version.mjs 2.0.0-beta.1     setzt sie überall
@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const read = (file) => readFileSync(root + file, 'utf8');
 const MANIFEST = /^version = "(.+)"$/m;
-const PACKAGES = ['npm/dsv/package.json', 'npm/dsv-web/package.json'];
+const PACKAGES = ['npm/dsv/package.json'];
 const EXAMPLES = ['examples/react/package.json', 'examples/next/package.json'];
 /** Eigene Crates in den Lockfiles; ihre Version steht unter dem Namen. */
 const LOCKED = /(name = "(?:dsv-schwimmen|dsv-bridge|dsv-node|dsv-wasm|xtask)"\nversion = ")[^"]+/g;
@@ -26,11 +26,11 @@ if (first !== undefined && first !== '--tag') {
   const entry = (text) => text.replace(/^( {2}"version": ")[^"]+/m, `$1${first}`);
   for (const file of PACKAGES) edit(file, entry);
   for (const file of EXAMPLES) {
-    edit(file, (text) => text.replace(/("@schroeer-haren\/dsv-web": ")[^"]+/, `$1^${first}`));
+    edit(file, (text) => text.replace(/("@schroeer-haren\/dsv": ")[^"]+/, `$1^${first}`));
   }
   edit('npm/package-lock.json', (text) => {
     const lock = JSON.parse(text);
-    for (const name of ['dsv', 'dsv-web']) lock.packages[name].version = first;
+    lock.packages.dsv.version = first;
     return `${JSON.stringify(lock, null, 2)}\n`;
   });
   console.log(`${current} → ${first}`);

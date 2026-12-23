@@ -1,4 +1,4 @@
-// Die Hülle aus `crates/dsv-wasm`. `dsv.js` und `dsv_bg.wasm` entstehen mit `wasm-bindgen`.
+// Die Hülle aus `crates/dsv-wasm`. `glue.mjs` und `dsv.wasm` erzeugt `npm run wasm`.
 export function initSync(options: { module: WebAssembly.Module }): unknown;
 /** Ersetzt die Instanz durch eine neue aus demselben Modul. */
 export function __wbg_reset_state(): void;

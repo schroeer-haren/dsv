@@ -10,9 +10,10 @@ target/
 *.node
 *.wasm
 *.tgz
-npm/*/native/*.js
-npm/*/native/generated.d.ts
+npm/dsv/web/*.mjs
+npm/dsv/native/generated.d.ts
 .next/
 probes/next/dsv.tgz
 examples/next/next-env.d.ts
 probes/web/react/dist/
+examples/next-web/

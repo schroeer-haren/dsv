@@ -14,6 +14,7 @@ hinausgeht.
 | [`architecture.md`](architecture.md)             | „Warum ist das so gebaut?" — Schichten, Entscheidungen und ihre Begründungen.                     |
 | [`benchmark.md`](benchmark.md)                   | „Wie schnell ist das, und wie viel Speicher braucht es?"                                          |
 | [`migration-2.md`](migration-2.md)               | „Wie komme ich von 1.x zu 2.0?“ — vorher und nachher für jede Listenart.                          |
+| [`browser.md`](browser.md)                       | „Wie benutze ich 2.0 im Browser, in Edge-Umgebungen und in Tests?“                                |
 | [`design/version-2.md`](design/version-2.md)     | „Wohin geht es mit 2.0?" — Entwurf zu #15, **festgelegt, noch nicht umgesetzt**.                  |
 | [`format/`](format/README.md)                    | „Was darf in der Datei stehen?“ — jedes Element, jedes Feld, jeder Code in DSV7 und DSV8.         |
 | [`history/`](history/README.md)                  | „Wie ist das entstanden, und was wurde verworfen?" — **kein gültiger Ist-Stand.**                 |

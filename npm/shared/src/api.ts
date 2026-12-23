@@ -9,6 +9,7 @@ import { DsvError } from './errors.js';
 import type { Diagnostic } from './errors.js';
 import type { Input } from './input.js';
 import { stringify, submit } from './stringify.js';
+import { decoder } from './text.js';
 
 /** Fassung des DSV-Standards. */
 export type Version = 7 | 8;
@@ -424,6 +425,5 @@ export class DsvDocument {
 
 /** Eine Zeile und ihr Ende. Am Schluss der Datei passt der Ausdruck auch auf nichts. */
 const LINE = /([^\r\n]*)(\r?\r\n|\n|\r|$)/g;
-const decoder = new TextDecoder('utf-8', { ignoreBOM: true });
 
 export { DsvError };

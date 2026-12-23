@@ -1,4 +1,4 @@
-// Schreibt THIRD-PARTY-LICENSES in beide Pakete: alles, was in den Binärdateien steckt, mit den
+// Schreibt THIRD-PARTY-LICENSES in das Paket: alles, was in den Binärdateien steckt, mit den
 // Lizenztexten. Die CI ruft dies auf und meldet jede Abweichung vom eingecheckten Stand.
 //
 // Braucht Rust mit `rust-src`: Auch die Standardbibliothek ist eingebaut und bringt eigene
@@ -22,10 +22,10 @@ const sysroot = run('rustc', ['--print', 'sysroot']).trim();
 const rustDocs = join(sysroot, 'share/doc/rust');
 
 const { napi } = JSON.parse(readFileSync(`${root}npm/dsv/package.json`, 'utf8'));
-const PAKETE = {
-  dsv: { crate: 'dsv-node', targets: napi.targets },
-  'dsv-web': { crate: 'dsv-wasm', targets: ['wasm32-unknown-unknown'] },
-};
+const HUELLEN = [
+  { crate: 'dsv-node', targets: napi.targets },
+  { crate: 'dsv-wasm', targets: ['wasm32-unknown-unknown'] },
+];
 const QUELLEN = [
   { manifest: `${root}Cargo.toml` },
   {
@@ -52,21 +52,23 @@ const metadata = QUELLEN.map(({ manifest }) => {
 });
 
 /** Alle fremden Crates, die für diese Ziele übersetzt werden. */
-function crates({ crate, targets }) {
+function crates() {
   const found = new Map();
-  for (const [i, { manifest, crate: own = crate, features = [] }] of QUELLEN.entries()) {
-    for (const target of targets) {
-      const tree = run('cargo', [
-        ...['tree', '--locked', '--manifest-path', manifest, '--package', own, ...features],
-        ...['--target', target, '--edges', 'normal,no-proc-macro'],
-        ...['--prefix', 'none', '--format', '{p}'],
-      ]);
-      for (const line of tree.split('\n')) {
-        const [key] = /^\S+ v\S+/.exec(line) ?? [];
-        if (key === undefined) continue;
-        const entry = metadata[i].get(key);
-        if (entry === undefined) throw new Error(`cargo metadata kennt ${key} nicht`);
-        if (entry.source !== null) found.set(key, entry);
+  for (const { crate, targets } of HUELLEN) {
+    for (const [i, { manifest, crate: own = crate, features = [] }] of QUELLEN.entries()) {
+      for (const target of targets) {
+        const tree = run('cargo', [
+          ...['tree', '--locked', '--manifest-path', manifest, '--package', own, ...features],
+          ...['--target', target, '--edges', 'normal,no-proc-macro'],
+          ...['--prefix', 'none', '--format', '{p}'],
+        ]);
+        for (const line of tree.split('\n')) {
+          const [key] = /^\S+ v\S+/.exec(line) ?? [];
+          if (key === undefined) continue;
+          const entry = metadata[i].get(key);
+          if (entry === undefined) throw new Error(`cargo metadata kennt ${key} nicht`);
+          if (entry.source !== null) found.set(key, entry);
+        }
       }
     }
   }
@@ -121,21 +123,19 @@ const RULE = '-'.repeat(80);
 const toolchain = readFileSync(`${root}rust-toolchain.toml`, 'utf8');
 const std = `The Rust Standard Library ${/^channel = "(.+)"$/m.exec(toolchain)[1]}`;
 
-for (const [name, source] of Object.entries(PAKETE)) {
-  const used = crates(source);
-  const byText = new Map();
-  for (const [key, entry] of used) {
-    for (const text of texts(entry)) byText.set(text, [...(byText.get(text) ?? []), key]);
-  }
-  const parts = [
-    `@schroeer-haren/${name} is licensed under the MIT License, see LICENSE.\n` +
-      'Its compiled files contain the software listed here.',
-    [`${std} (Apache-2.0 OR MIT)`, ...used.map(([key, entry]) => `${key} (${entry.license})`)].join(
-      '\n',
-    ),
-    ...[...byText].map(([text, users]) => `${users.join('\n')}\n\n${text}`),
-    `${std}\n\n${rust()}`,
-  ];
-  writeFileSync(`${root}npm/${name}/THIRD-PARTY-LICENSES`, `${parts.join(`\n\n${RULE}\n\n`)}\n`);
-  console.log(`${name}: ${used.length} Bibliotheken, ${byText.size} Texte`);
+const used = crates();
+const byText = new Map();
+for (const [key, entry] of used) {
+  for (const text of texts(entry)) byText.set(text, [...(byText.get(text) ?? []), key]);
 }
+const parts = [
+  '@schroeer-haren/dsv is licensed under the MIT License, see LICENSE.\n' +
+    'Its compiled files contain the software listed here.',
+  [`${std} (Apache-2.0 OR MIT)`, ...used.map(([key, entry]) => `${key} (${entry.license})`)].join(
+    '\n',
+  ),
+  ...[...byText].map(([text, users]) => `${users.join('\n')}\n\n${text}`),
+  `${std}\n\n${rust()}`,
+];
+writeFileSync(`${root}npm/dsv/THIRD-PARTY-LICENSES`, `${parts.join(`\n\n${RULE}\n\n`)}\n`);
+console.log(`${used.length} Bibliotheken, ${byText.size} Texte`);

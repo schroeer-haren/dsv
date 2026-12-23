@@ -35,7 +35,7 @@ const blocks = ['docs/migration-2.md', 'npm/dsv/README.md', 'npm/dsv/README.en.m
 
 /** Aus `ausdruck; // → wert` wird eine Prüfung. */
 const executable = ({ code, old }: (typeof blocks)[number]): string =>
-  `import assert from 'node:assert/strict';\n${code}`
+  `${code.includes('; // → ') ? "import assert from 'node:assert/strict';\n" : ''}${code}`
     .replaceAll("'@schroeer-haren/dsv'", old ? "'dsv-1'" : "'@schroeer-haren/dsv'")
     .replaceAll("'@schroeer-haren/dsv/zip'", "'dsv-1/zip'")
     .replaceAll(/^(\S.*); \/\/ → (.+)$/gm, 'assert.deepEqual($1, $2);');
@@ -74,7 +74,7 @@ await test('Die Beispiele der Anleitungen', async (t) => {
 });
 
 await test('Jede exportierte Angabe ist beschrieben', () => {
-  const entry = `${root}npm/shared/src/index.ts`;
+  const entry = `${root}npm/dsv/src/index.ts`;
   const program = ts.createProgram([entry], {
     target: ts.ScriptTarget.ES2022,
     module: ts.ModuleKind.NodeNext,
@@ -92,7 +92,9 @@ await test('Jede exportierte Angabe ist beschrieben', () => {
   let count = 0;
   const seen = new Set<ts.Symbol>();
   const own = (symbol: ts.Symbol): boolean =>
-    (symbol.declarations ?? []).some((at) => at.getSourceFile().fileName.includes('/npm/shared/'));
+    (symbol.declarations ?? []).some((at) =>
+      /\/npm\/(shared|dsv\/src)\//.test(at.getSourceFile().fileName),
+    );
   const visit = (symbol: ts.Symbol, path: string): void => {
     const target = symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol;
     const [declaration] = target.declarations ?? [];

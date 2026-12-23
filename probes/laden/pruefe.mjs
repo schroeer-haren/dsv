@@ -56,6 +56,6 @@ const code = `
   try { require(${JSON.stringify(resolve(path))}); }
   catch (error) { console.log(error.code + '|' + error.message); }`;
 const { stdout } = spawnSync(process.execPath, ['-e', code], { encoding: 'utf8' });
-assert.match(stdout, /^unsupported-platform\|.*freebsd-.*linux-x64-musl.*dsv-web/);
+assert.match(stdout, /^unsupported-platform\|.*freebsd-.*linux-x64-musl.*dsv\/web/);
 
 console.log(`${target}, Node.js ${process.version}: ${count} Dateien, alles gleich`);

@@ -1,18 +1,12 @@
 import { connect } from '../../shared/src/bridge.js';
 import type { Bridge } from '../../shared/src/bridge.js';
 import { DsvError, isDsvError } from '../../shared/src/errors.js';
+import { decoder } from '../../shared/src/text.js';
+import type { FetchedFile, InitOptions, InitSource } from '../../shared/src/init.js';
 
 export * from '../../shared/src/index.js';
 
-/** Woher das WebAssembly kommt: Adresse, Antwort von `fetch` oder der Inhalt selbst. */
-type Source = string | URL | Response | BufferSource;
-type Glue = typeof import('../native/dsv.js');
-
-/** Einstellungen zum Laden. */
-export interface InitOptions {
-  /** Versucht es nach einem Fehler noch einmal. Ohne Fehler ändert es nichts. */
-  retry?: boolean;
-}
+type Glue = typeof import('../web/glue.mjs');
 
 interface Attempt {
   /** Woran zwei Quellen als gleich gelten. */
@@ -25,31 +19,10 @@ let attempt: Attempt | undefined;
 /** Abgelehnte Aufrufe; auch sie bekommen beim nächsten Mal dasselbe Promise. */
 const refused = new Map<unknown, Promise<void>>();
 
-/**
- * Lädt das WebAssembly. Danach ist alles synchron und gleich wie in Node.js.
- *
- * Jeder Aufruf bekommt dasselbe Promise, auch nach einem Fehler. `init()` darf deshalb vor jedem
- * Lesen stehen und in React auch in `use(init())`. Einen neuen Versuch verlangt man ausdrücklich:
- * `init(source, { retry: true })`.
- *
- * Scheitert mit einem `DsvError`: `wasm-blocked`, wenn die Content-Security-Policy oder der
- * Browser WebAssembly verbietet, und `load-failed`, wenn die Datei fehlt oder nicht passt, wenn
- * schon eine andere Quelle geladen ist oder wenn der Aufruf ohne Quelle auf dem Server geschieht.
- *
- * @param source Eine selbst ausgelieferte `dsv.wasm` derselben Version. Ohne Angabe wird die
- * mitgelieferte Fassung nachgeladen, ohne Einstellungen am Bundler. Ist schon etwas geladen,
- * genügt danach überall `init()`.
- */
-export function init(source?: Source, options: InitOptions = {}): Promise<void> {
-  const key = source instanceof URL || typeof source === 'string' ? address(source) : source;
-  if (attempt === undefined) {
-    if (source === undefined && isServer()) {
-      return refuse(
-        key,
-        'on the server, init() needs the content of dsv.wasm; call it in the browser',
-      );
-    }
-  } else if (!(attempt.failed && options.retry === true)) {
+/** Lädt das WebAssembly. Beschrieben ist `init` in `index.ts`, dessen Typen für beide gelten. */
+export function init(source?: InitSource, options: InitOptions = {}): Promise<void> {
+  const key = typeof source === 'string' || isUrl(source) ? address(source) : source;
+  if (attempt !== undefined && !(attempt.failed && options.retry === true)) {
     if (attempt.failed || source === undefined || key === attempt.key) return attempt.promise;
     return refuse(key, 'it is already loaded from another source; call init() without one');
   }
@@ -57,7 +30,10 @@ export function init(source?: Source, options: InitOptions = {}): Promise<void> 
   return attempt.promise;
 }
 
-function start(source: Source | undefined, key: unknown): Attempt {
+const isUrl = (source: unknown): source is { readonly href: string } =>
+  typeof source === 'object' && source !== null && 'href' in source;
+
+function start(source: InitSource | undefined, key: unknown): Attempt {
   const promise = load(source).catch((error: unknown) => {
     next.failed = true;
     throw isDsvError(error) ? error : failed('it could not be started', error);
@@ -75,30 +51,31 @@ function refuse(key: unknown, reason: string): Promise<void> {
 }
 
 /** `/dsv.wasm` und die volle Adresse meinen dieselbe Datei. */
-function address(source: string | URL): string {
+function address(source: string | { readonly href: string }): string {
+  const text = typeof source === 'string' ? source : source.href;
   const base = (globalThis as { location?: { href?: string } }).location?.href;
-  return URL.canParse(source, base) ? new URL(source, base).href : String(source);
+  return URL.canParse(text, base) ? new URL(text, base).href : text;
 }
 
-/** Weder Seite noch Worker, etwa beim Rendern in Next.js. */
-function isServer(): boolean {
-  return !('window' in globalThis) && !('WorkerGlobalScope' in globalThis);
-}
-
-async function load(source: Source | undefined): Promise<void> {
-  await requireWebAssembly();
+async function load(source: InitSource | undefined): Promise<void> {
+  const compiled = isModule(source);
+  if (!compiled) await requireWebAssembly();
   const [glue, module] = await Promise.all([
-    import('../native/dsv.js').catch(missingChunk),
-    compile(source),
+    import('../web/glue.mjs').catch(missingChunk),
+    compiled ? source : compile(source),
   ]);
   const [section] = WebAssembly.Module.customSections(module, 'dsv-version');
-  const version = section === undefined ? 'unknown' : new TextDecoder().decode(section);
+  const version = section === undefined ? 'unknown' : decoder.decode(section);
   if (version !== glue.VERSION) {
     throw failed(`the file has version ${version}, but this package needs ${glue.VERSION}`);
   }
   glue.initSync({ module });
   connect(restarting(glue));
 }
+
+/** Über den Namen, weil ein Modul aus einem anderen Fenster eine eigene Klasse hat. */
+const isModule = (source: unknown): source is WebAssembly.Module =>
+  Object.prototype.toString.call(source) === '[object WebAssembly.Module]';
 
 /** Die kleinste gültige Datei. Scheitert schon sie, liegt es nicht an unserer. */
 const EMPTY = Uint8Array.of(0, 0x61, 0x73, 0x6d, 1, 0, 0, 0);
@@ -109,16 +86,17 @@ async function requireWebAssembly(): Promise<void> {
   } catch (cause) {
     throw new DsvError(
       'wasm-blocked',
-      "WebAssembly is not allowed here. A Content-Security-Policy needs 'wasm-unsafe-eval' in " +
-        'script-src; some browsers also have a setting or a lockdown mode that turns it off.',
+      "WebAssembly is not allowed here. In a browser, a Content-Security-Policy needs 'wasm-unsafe-" +
+        "eval' in script-src; some browsers also have a setting or a lockdown mode that turns it " +
+        "off. On an edge runtime, import '@schroeer-haren/dsv/dsv.wasm' and pass it to init().",
       [],
       { cause },
     );
   }
 }
 
-async function compile(source: Source | undefined): Promise<WebAssembly.Module> {
-  const bytes = source === undefined ? await bundled() : await download(source);
+async function compile(source: InitSource | undefined): Promise<WebAssembly.Module> {
+  const bytes = source === undefined ? await bundled() : await content(source);
   try {
     return await WebAssembly.compile(bytes);
   } catch (cause) {
@@ -126,24 +104,33 @@ async function compile(source: Source | undefined): Promise<WebAssembly.Module> 
   }
 }
 
-async function download(source: Source): Promise<BufferSource> {
-  if (typeof source !== 'string' && !(source instanceof URL) && !(source instanceof Response)) {
-    return source;
+const isResponse = (source: InitSource): source is FetchedFile =>
+  typeof source === 'object' && 'bodyUsed' in source;
+
+async function content(source: InitSource): Promise<BufferSource> {
+  if (ArrayBuffer.isView(source)) return source;
+  if (Object.prototype.toString.call(source) === '[object ArrayBuffer]') {
+    return source as ArrayBuffer;
   }
+  if (isResponse(source)) return download('the response', () => source);
+  if (typeof source === 'string' || isUrl(source)) {
+    const target = typeof source === 'string' ? source : source.href;
+    return download(target, () => fetch(target));
+  }
+  throw failed('the source must be an address, a response, or the content of dsv.wasm');
+}
+
+async function download(
+  name: string,
+  get: () => FetchedFile | Promise<FetchedFile>,
+): Promise<ArrayBuffer> {
   try {
-    if (source instanceof Response && source.bodyUsed) {
-      throw failed('the given response has already been read');
-    }
-    const response = source instanceof Response ? source : await fetch(source);
+    const response = await get();
+    if (response.bodyUsed) throw failed('the given response has already been read');
     if (response.ok) return await response.arrayBuffer();
     throw failed(`${response.url || 'the server'} answered with status ${String(response.status)}`);
   } catch (cause) {
-    throw isDsvError(cause)
-      ? cause
-      : failed(
-          `${source instanceof Response ? 'the response' : String(source)} could not be fetched`,
-          cause,
-        );
+    throw isDsvError(cause) ? cause : failed(`${name} could not be fetched`, cause);
   }
 }
 
@@ -152,10 +139,14 @@ async function download(source: Source): Promise<BufferSource> {
  * ein Server nicht mehr als bei einer eigenen `.wasm`-Datei; Base64 allein wüchse um ein Drittel.
  */
 async function bundled(): Promise<ArrayBuffer> {
-  const { default: base64 } = await import('../native/dsv-base64.js').catch(missingChunk);
+  const { default: base64 } = await import('../web/base64.mjs').catch(missingChunk);
   const packed = Uint8Array.from(atob(base64), (character) => character.charCodeAt(0));
-  const stream = new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip'));
-  return new Response(stream).arrayBuffer();
+  // Nicht über `Blob`: jsdom ersetzt ihn durch einen ohne `stream()`.
+  const { readable, writable } = new DecompressionStream('gzip');
+  const writer = writable.getWriter();
+  const written = writer.write(packed).then(() => writer.close());
+  const [bytes] = await Promise.all([new Response(readable).arrayBuffer(), written]);
+  return bytes;
 }
 
 function missingChunk(cause: unknown): never {

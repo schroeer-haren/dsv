@@ -55,5 +55,8 @@ await test('Nennt den echten Grund, wenn das Laden scheitert', () => {
 await test('Nennt auf anderen Systemen, was es gibt', () => {
   const { code, message } = load(replace('platform', "'freebsd'"));
   assert.equal(code, 'unsupported-platform');
-  assert.match(message, /for freebsd-.*linux-x64-musl.*dsv-web/);
+  assert.match(
+    message,
+    /for freebsd-.*linux-x64-musl.*Import @schroeer-haren\/dsv\/web .*await init\(\)/,
+  );
 });

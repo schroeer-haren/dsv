@@ -1,7 +1,8 @@
 import { defineConfig } from 'tsdown';
 
-// Beide Pakete enthalten den gemeinsamen Code aus `shared/`. Das native Modul und das
-// WebAssembly entstehen aus Rust und bleiben eigene Dateien.
+// Zwei Fassungen desselben Codes aus `shared/`: für Node.js mit den nativen Dateien, für alles
+// andere mit WebAssembly. Was aus Rust entsteht, bleibt in eigenen Dateien. Die Typen gelten für
+// beide und entstehen deshalb nur einmal.
 export default defineConfig([
   {
     entry: 'dsv/src/index.ts',
@@ -13,12 +14,14 @@ export default defineConfig([
     deps: { neverBundle: [/lader\.cjs$/] },
   },
   {
-    entry: 'dsv-web/src/index.ts',
-    outDir: 'dsv-web/dist',
+    entry: { index: 'dsv/src/web.ts' },
+    outDir: 'dsv/web',
+    clean: false, // hier liegt schon, was `npm run wasm` erzeugt
     format: 'esm',
     platform: 'browser',
     target: 'es2022',
-    dts: true,
-    deps: { neverBundle: [/native\/dsv(-base64)?\.js$/] },
+    dts: false,
+    outExtensions: () => ({ js: '.mjs' }),
+    deps: { neverBundle: [/web\/(glue|base64)\.mjs$/] },
   },
 ]);

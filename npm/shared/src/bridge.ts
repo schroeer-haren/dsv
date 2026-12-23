@@ -1,5 +1,6 @@
 import { DsvError, isDsvError } from './errors.js';
 import type { Diagnostic, DsvErrorCode } from './errors.js';
+import { encoder } from './text.js';
 
 /** Was beide Hüllen aus Rust bereitstellen: Bytes und JSON-Text hinein, JSON-Text heraus. */
 export interface Bridge {
@@ -34,7 +35,11 @@ interface Failure {
 /** Ruft die Hülle auf und macht aus einem Fehler einen `DsvError`. */
 export function call<T>(use: (bridge: Bridge) => string): T {
   if (bridge === undefined) {
-    throw new DsvError('not-initialized', 'Call init() and wait for it before using the library.');
+    throw new DsvError(
+      'not-initialized',
+      'The library is not loaded yet. Run `await init()` once before the first call; `init` comes ' +
+        'from the same import. Only Node.js with a native file needs no init().',
+    );
   }
   let response: Response;
   try {
@@ -49,8 +54,6 @@ export function call<T>(use: (bridge: Bridge) => string): T {
   }
   return response.ok as T;
 }
-
-const encoder = new TextEncoder();
 
 /** Nimmt eine Datei so, wie `fetch`, `File` und `readFile` sie liefern. */
 export function toBytes(data: Uint8Array | ArrayBuffer | string): Uint8Array {

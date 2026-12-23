@@ -8,9 +8,14 @@ import { gzipSync } from 'node:zlib';
 import { chromium } from 'playwright';
 import { read } from '@schroeer-haren/dsv';
 
-const root = new URL('./node_modules/@schroeer-haren/dsv-web/', import.meta.url).pathname;
+const root = new URL('./node_modules/@schroeer-haren/dsv/', import.meta.url).pathname;
 const fixtures = new URL('../test/fixtures/', import.meta.url).pathname;
-const types = { '.js': 'text/javascript', '.wasm': 'application/wasm', '.html': 'text/html' };
+const types = {
+  '.js': 'text/javascript',
+  '.mjs': 'text/javascript',
+  '.wasm': 'application/wasm',
+  '.html': 'text/html',
+};
 const server = createServer((request, response) => {
   const path = new URL(request.url, 'http://x').pathname;
   if (path === '/')
@@ -29,16 +34,11 @@ const url = `http://localhost:${server.address().port}`;
 const kb = (n) => `${(n / 1024).toFixed(1)} KB`;
 const gz = (file) => gzipSync(readFileSync(join(root, file)), { level: 9 }).length;
 console.log('## Größe im Browser\n');
-for (const file of [
-  'native/dsv_bg.wasm',
-  'native/dsv-base64.js',
-  'native/dsv.js',
-  'dist/index.js',
-]) {
+for (const file of ['web/dsv.wasm', 'web/base64.mjs', 'web/glue.mjs', 'web/index.mjs']) {
   console.log(`- ${file}: ${kb(readFileSync(join(root, file)).length)}, gzip ${kb(gz(file))}`);
 }
 const LIMIT = 350 * 1024;
-const loaded = gz('native/dsv-base64.js') + gz('native/dsv.js');
+const loaded = gz('web/base64.mjs') + gz('web/glue.mjs');
 console.log(`- was init() lädt: gzip ${kb(loaded)}, Grenze ${kb(LIMIT)}`);
 
 const browser = await chromium.launch();
@@ -53,7 +53,7 @@ for (const name of [
   'synth/ergebnis-staffel.dsv7',
 ]) {
   const result = await page.evaluate(async (path) => {
-    const dsv = await import('/dist/index.js');
+    const dsv = await import('/web/index.mjs');
     const beforeInit = performance.now();
     await dsv.init();
     const init = performance.now() - beforeInit;
