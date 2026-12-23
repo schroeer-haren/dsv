@@ -240,8 +240,12 @@ jobs:
               'npm install --no-audit --no-fund --no-save ./dsv.tgz && node pruefe.mjs linux-${{ matrix.arch }}-musl fixtures soll.json'
           done
 
-  # GitHub findet für macOS mit ARM oft keinen Runner und gibt nach einer Viertelstunde auf. Jeder
-  # Versuch fragt deshalb eine andere Fassung an. Fehlt am Ende das Ergebnis, ist nicht bestanden.
+  # GitHub findet für macOS mit ARM oft keinen Runner und gibt nach einer Viertelstunde auf. Die
+  # Versuche fragen deshalb nacheinander alle drei Fassungen an, die es mit ARM gibt, und nach gut
+  # 45 Minuten noch einmal die erste. Fehlt am Ende das Ergebnis, ist nicht bestanden.
+  #
+  # Eine Fassung, die GitHub nicht mehr anbietet, bricht sofort ab. Die aktuellen stehen unter
+  # https://docs.github.com/en/actions/reference/runners/github-hosted-runners
   mac-1:
     name: Laden darwin-arm64, 1. Versuch
     needs: packen
@@ -273,7 +277,20 @@ jobs:
     if: >-
       ${{ !cancelled() && needs.packen.result == 'success'
       && needs.mac-1.outputs.bestanden != 'ja' && needs.mac-2.outputs.bestanden != 'ja' }}
-    runs-on: macos-14
+    runs-on: xcode-27 # bei GitHub noch als Beta geführt, zum Laden genügt das
+    timeout-minutes: 20
+    continue-on-error: true
+    outputs:
+      bestanden: ${{ steps.fertig.outputs.bestanden }}
+    steps: *mac
+  mac-4:
+    name: Laden darwin-arm64, 4. Versuch
+    needs: [packen, mac-1, mac-2, mac-3]
+    if: >-
+      ${{ !cancelled() && needs.packen.result == 'success'
+      && needs.mac-1.outputs.bestanden != 'ja' && needs.mac-2.outputs.bestanden != 'ja'
+      && needs.mac-3.outputs.bestanden != 'ja' }}
+    runs-on: macos-15
     timeout-minutes: 20
     continue-on-error: true
     outputs:
@@ -336,14 +353,14 @@ jobs:
 
   bestanden:
     name: Alle acht Systeme geprüft
-    needs: [packen, form, laden, alpine, mac-1, mac-2, mac-3, next, umgebungen]
+    needs: [packen, form, laden, alpine, mac-1, mac-2, mac-3, mac-4, next, umgebungen]
     if: always()
     runs-on: ubuntu-24.04
     steps:
       - name: Urteil
         env:
           PFLICHT: ${{ needs.packen.result }} ${{ needs.form.result }} ${{ needs.laden.result }} ${{ needs.alpine.result }} ${{ needs.next.result }} ${{ needs.umgebungen.result }}
-          MAC: ${{ needs.mac-1.outputs.bestanden }}${{ needs.mac-2.outputs.bestanden }}${{ needs.mac-3.outputs.bestanden }}
+          MAC: ${{ needs.mac-1.outputs.bestanden }}${{ needs.mac-2.outputs.bestanden }}${{ needs.mac-3.outputs.bestanden }}${{ needs.mac-4.outputs.bestanden }}
         run: |
           echo "packen, form, laden, alpine, next, umgebungen: $PFLICHT; macOS mit ARM: ${MAC:-nicht geprüft}"
           test "$PFLICHT" = 'success success success success success success'

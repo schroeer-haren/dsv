@@ -1931,7 +1931,7 @@ mit dem verständlichen Code `wasm-blocked` scheitern.
 | `x86_64-pc-windows-msvc`     | `windows-latest`                       | ebenda                                 |
 | `aarch64-pc-windows-msvc`    | `windows-11-arm`                       | ebenda                                 |
 | `x86_64-apple-darwin`        | `macos-15-intel`                       | ebenda                                 |
-| `aarch64-apple-darwin`       | `macos-15-intel`                       | `macos-15`, `macos-26` oder `macos-14` |
+| `aarch64-apple-darwin`       | `macos-15-intel`                       | `macos-15`, `macos-26` oder `xcode-27` |
 | `x86_64-unknown-linux-gnu`   | `ubuntu-24.04`, `--use-napi-cross`     | ebenda und in AlmaLinux 8 (glibc 2.28) |
 | `aarch64-unknown-linux-gnu`  | `ubuntu-24.04-arm`, `--use-napi-cross` | ebenda und in AlmaLinux 8 (glibc 2.28) |
 | `x86_64-unknown-linux-musl`  | `ubuntu-24.04`, `--cross-compile`      | dort in `node:22-`, `24-`, `26-alpine` |
@@ -2468,7 +2468,7 @@ einem Format, das keine nachgeladenen Teile kennt. Das steht in der LIESMICH und
 - **`pakete.yml`** baut acht Dateien, vergleicht ihren Commit, packt einmal und prüft genau diesen
   Tarball: Windows, macOS und Linux je x64 und ARM64 mit Node.js 22, 24 und 26, dazu Alpine und
   glibc 2.28. Überall ergeben 173 Dateien dieselben Prüfsummen für Lesen, Prüfen, Schreiben und
-  Packen. Für macOS mit ARM fragt ein zweiter und dritter Versuch eine andere Fassung an; ohne
+  Packen. Für macOS mit ARM fragen bis zu drei weitere Versuche nach einem Gerät; ohne
   bestandenen Versuch bleibt der Lauf rot.
 - **`THIRD-PARTY-LICENSES`** nennt alle eingebauten Bibliotheken samt denen der
   Standardbibliothek. `npm run licenses` erzeugt die Datei, die CI vergleicht sie.
