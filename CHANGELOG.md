@@ -1,5 +1,39 @@
 # Changelog
 
+## 2.0.0
+
+Neu geschrieben in Rust, mit neuer Schnittstelle. Sie liest und schreibt dieselben Dateien wie 1.x.
+
+**Vor dem Umstieg lesen:** Die [Anleitung](docs/migration-2.md) zeigt für jede Liste vorher und nachher
+und nennt jede gewollte Abweichung. Wer bei 1.x bleibt, installiert `@schroeer-haren/dsv@1`.
+
+### Neu
+
+- **Drei Funktionen für alle vier Listen:** `read`, `check` und `write` ersetzen `parse…`, `project…`,
+  `write…` und `build…`. Codes heißen wie ihre Bedeutung, etwa `freistil` statt `F`.
+- **Nichts geht still verloren.** Was sich nicht lesen ließ, steht in `losses`, und `write` lehnt eine
+  solche Liste ab.
+- **`neueMeldung`** legt eine Meldung aus der Ausschreibung an, **`convert`** bereitet eine Liste für die
+  andere Version vor und nennt jede Änderung, **`fuerVerein`** holt einen Verein aus dem Protokoll.
+- **Befunde auf Deutsch oder Englisch**, mit Zeile und Stelle im Modell.
+- **`DsvDocument`** ändert einzelne Felder einer Datei und lässt jedes andere Zeichen stehen.
+- **Ein Paket für Node.js und den Browser.** Im Browser rechnet WebAssembly, nach einmal
+  `await init()`; die Datei verlässt das Gerät nicht.
+- **Auch als Rust-Crate** nutzbar.
+
+### Anders
+
+- Node.js ab 22.12, Windows, macOS und Linux, jeweils x64 und ARM64. Anderswo läuft
+  `@schroeer-haren/dsv/web`.
+- Next.js braucht `serverExternalPackages: ['@schroeer-haren/dsv']`.
+- Der Einstieg `@schroeer-haren/dsv/zip` entfällt; `read` und `write` können gepackte Dateien selbst.
+- Unbrauchbare Dateien werfen einen `DsvError`, statt einen Befund der Stufe `fatal` zu liefern.
+
+### Grenzen
+
+Für DSV8 und für Vereinsergebnislisten gab es bis zum Erscheinen keine echten Dateien zum Prüfen. Dort
+stützt sich die Bibliothek allein auf die Norm.
+
 ## 1.2.0
 
 Eine Prüfung Regel für Regel gegen beide Standards ergab, dass der Schreiber

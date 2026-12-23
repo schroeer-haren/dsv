@@ -1,0 +1,7 @@
+[alias]
+xtask = "run --quiet --package xtask --"
+
+# Ohne dies verlangte die Datei die Laufzeitbibliothek von Visual C++, die auf einem frischen
+# Windows fehlt; Node.js selbst braucht sie nicht.
+[target.'cfg(target_env = "msvc")']
+rustflags = ["-C", "target-feature=+crt-static"]

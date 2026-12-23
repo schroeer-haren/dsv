@@ -1,0 +1,23 @@
+//! Einzige Quelle des Formatwissens: Elemente, Felder und Codes der Norm.
+//!
+//! `elements!` macht aus einer Tabelle zweierlei: die Beschreibung zur Laufzeit
+//! ([`ElementDef`]) und je Element einen Zeilentyp. Die Übersetzung in `format`
+//! zerlegt jeden Zeilentyp vollständig; ein neues Feld übersetzt deshalb erst
+//! wieder, wenn alle Stellen es behandeln.
+
+#[macro_use]
+mod macros;
+pub(crate) mod codes;
+pub(crate) mod common;
+pub(crate) mod ergebnisliste;
+mod field;
+mod list;
+pub(crate) mod vereinsmeldeliste;
+pub(crate) mod wettkampfdefinitionsliste;
+
+pub use field::Note;
+pub(crate) use field::{
+    Allowed, Cell, FieldDef, FieldType, Format, JaNein, JgAk, Text, Vorzeichen,
+};
+pub(crate) use list::{ElementDef, ListDef, Occurrence, ReadCells, Row, WriteCells, list_def};
+pub use list::{Listenart, Version};

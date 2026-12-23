@@ -1,0 +1,39 @@
+[package]
+name = "dsv-schwimmen"
+description = "DSV-Dateien des Deutschen Schwimm-Verbands (DSV7 und DSV8) lesen, prüfen und schreiben"
+keywords = ["dsv", "dsv7", "dsv8", "schwimmen", "swimming"]
+categories = ["parser-implementations"]
+readme = "README.md"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+name = "dsv"
+
+[features]
+default = ["zip"]
+# Gepackte Dateien (`.DSV8z`) lesen und schreiben.
+zip = ["dep:miniz_oxide"]
+# Modelle als JSON lesen und schreiben.
+serde = ["dep:serde"]
+# Nur für `cargo xtask`, kein Teil der Schnittstelle: TypeScript-Typen und Schematabellen.
+# Braucht die Standardbibliothek.
+tooling = ["serde", "zip", "dep:ts-rs"]
+
+[dependencies]
+miniz_oxide = { version = "0.9.1", default-features = false, features = [
+    "with-alloc",
+], optional = true }
+serde = { workspace = true, optional = true }
+ts-rs = { version = "12.0.1", optional = true }
+
+[dev-dependencies]
+proptest = "1.12"
+serde_json = { workspace = true, features = ["std"] }
+unicode-normalization = { version = "0.1.26", default-features = false }
+
+[lints]
+workspace = true

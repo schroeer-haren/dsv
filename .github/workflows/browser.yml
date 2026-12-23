@@ -1,0 +1,126 @@
+# Prüft das Paket im Browser, wie es veröffentlicht würde: gleiches Verhalten wie nativ, Laden,
+# Content-Security-Policy, Worker, Vite und Next.js, in drei Browsern.
+name: Browser
+
+on:
+  pull_request:
+    branches: [main, v2]
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      fertig:
+        description: Das Paket liegt schon als Artefakt `pakete` am Lauf
+        type: boolean
+        default: false
+  schedule:
+    - cron: '43 3 * * 0'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: browser-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: 0
+  NEXT_TELEMETRY_DISABLED: 1
+  WASM_BINDGEN: 0.2.130 # wie in crates/dsv-wasm/Cargo.toml
+  WASM_BINDGEN_SHA256: 9687f3bb551b9f66f37ed32a40d7913a00f7962db653054e56857bc306c3227f
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  pakete:
+    name: Paket bauen, gemeinsame Tests
+    if: ${{ !inputs.fertig }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install && rustup target add wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: npm/package-lock.json
+      - run: npm ci
+        working-directory: npm
+      - name: wasm-bindgen
+        run: |
+          name="wasm-bindgen-$WASM_BINDGEN-x86_64-unknown-linux-musl"
+          url="https://github.com/wasm-bindgen/wasm-bindgen/releases/download/$WASM_BINDGEN/$name.tar.gz"
+          curl -fsSLO "$url"
+          echo "$WASM_BINDGEN_SHA256  $name.tar.gz" | sha256sum -c
+          tar xzf "$name.tar.gz" && echo "$PWD/$name" >> "$GITHUB_PATH"
+      - run: npm --prefix npm run wasm
+      # Vor dem nativen Modul: Griffe der Ersatz nicht, schlüge jeder Test fehl.
+      - run: npm --prefix npm run build
+      - run: npm --prefix npm run test:web
+      - run: npm --prefix npm run native
+        if: '!cancelled()'
+      - run: |
+          mkdir -p pakete
+          (cd npm/dsv && npm pack --pack-destination ../../pakete)
+      - name: Größe höchstens 350 KB für init(), 20 KB davor
+        if: '!cancelled()'
+        run: |
+          cd npm/dsv/web
+          size() { cat "$@" | gzip -9 | wc -c; }
+          before=$(size index.mjs) loaded=$(( $(size base64.mjs) + $(size glue.mjs) ))
+          echo "Vor init(): $before Bytes, init(): $loaded Bytes (gzip)" | tee -a "$GITHUB_STEP_SUMMARY"
+          test "$before" -le 20480 && test "$loaded" -le 358400
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pakete
+          path: pakete/*.tgz
+
+  browser:
+    name: ${{ matrix.browser }}
+    needs: pakete
+    if: ${{ !cancelled() && (inputs.fertig || needs.pakete.result == 'success') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    env:
+      BROWSER: ${{ matrix.browser }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pakete
+          path: pakete
+      - run: npm install --no-audit --no-fund --no-save ../pakete/*.tgz
+        working-directory: probes
+      - run: npx playwright install --with-deps "$BROWSER"
+        working-directory: probes
+      - run: node --test web/gleichheit.probe.mjs web/laden.probe.mjs
+        working-directory: probes
+      - name: Beispiele bauen
+        if: '!cancelled()'
+        run: |
+          for name in react next; do
+            cd "$GITHUB_WORKSPACE/examples/$name"
+            npm pkg set "dependencies.@schroeer-haren/dsv=file:$(ls "$GITHUB_WORKSPACE"/pakete/*.tgz)"
+            npm install --no-audit --no-fund
+            npm run build
+          done
+      - name: Next.js ohne Einstellung, mit dem Einstieg `/web`
+        if: '!cancelled()'
+        run: |
+          cp -r examples/next examples/next-web && cd examples/next-web && rm -rf .next
+          sed -i "s#'@schroeer-haren/dsv'#'@schroeer-haren/dsv/web'#" app/Ergebnisse.tsx
+          sed -i '/serverExternalPackages/d' next.config.mjs
+          npm run build
+      - run: node --test web/beispiele.probe.mjs
+        if: '!cancelled()'
+        working-directory: probes

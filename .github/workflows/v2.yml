@@ -1,0 +1,131 @@
+# Prüft die Rust-Fassung und die neuen npm-Pakete. Die TypeScript-Fassung 1.x prüft ci.yml.
+name: v2
+
+on:
+  push:
+    branches: ['feature/**', 'fix/**']
+  pull_request:
+    branches: [main, v2]
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: v2-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  # Wer kein Rust installiert hat, holt sich hier die fehlende Formatierung und die
+  # erzeugten Dateien: `gh run download <lauf> -n korrektur && git apply korrektur.patch`.
+  generated:
+    name: Format und erzeugte Dateien
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: npm/package-lock.json
+      - run: npm ci
+        working-directory: npm
+      - run: node npm/scripts/version.mjs
+      - name: Formatieren und erzeugen
+        run: |
+          cargo fmt --all || true
+          cargo fmt --manifest-path fuzz/Cargo.toml || true
+          cargo metadata --manifest-path fuzz/Cargo.toml --format-version 1 > /dev/null || touch gescheitert # ergänzt fuzz/Cargo.lock
+          npm --prefix npm run generate || touch gescheitert
+          rustup component add rust-src # die Standardbibliothek gehört zu den Lizenztexten
+          npm --prefix npm run licenses || touch gescheitert
+          git add --all --intent-to-add -- . ':!gescheitert'
+          git diff -- . ':!gescheitert' > korrektur.patch
+          test ! -s korrektur.patch || touch abweichung
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: hashFiles('abweichung') != ''
+        with:
+          name: korrektur
+          path: korrektur.patch
+      - name: Es darf keine Abweichung geben
+        run: |
+          git diff --stat
+          test ! -e gescheitert && test ! -e abweichung
+
+  rust:
+    name: Clippy und Tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+      - run: cargo clippy -p dsv-schwimmen --all-targets -- -D warnings
+        if: '!cancelled()'
+      - run: cargo clippy -p dsv-schwimmen --no-default-features -- -D warnings
+        if: '!cancelled()'
+      - run: cargo test --workspace --features dsv-schwimmen/serde --no-fail-fast -- --nocapture
+        if: '!cancelled()'
+      - run: cargo clippy --manifest-path fuzz/Cargo.toml -- -D warnings
+        if: '!cancelled()'
+      - run: cargo doc -p dsv-schwimmen --no-deps
+        if: '!cancelled()'
+        env:
+          RUSTDOCFLAGS: -D warnings
+
+  platforms:
+    name: no_std, WebAssembly, Rust 1.88
+    runs-on: ubuntu-24.04
+    env:
+      RUSTUP_TOOLCHAIN: '1.88' # Mindestversion aus Cargo.toml, geht rust-toolchain.toml vor
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal \
+            -t thumbv7em-none-eabi -t wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Kern ohne Standardbibliothek
+        run: cargo check -p dsv-schwimmen --features serde --target thumbv7em-none-eabi
+      - run: cargo check -p dsv-wasm --target wasm32-unknown-unknown
+        if: '!cancelled()'
+      - run: cargo check -p dsv-node
+        if: '!cancelled()'
+
+  node:
+    name: Node.js ${{ matrix.node }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22, 26]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: node
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+          cache-dependency-path: npm/package-lock.json
+      - run: npm ci
+        working-directory: npm
+      - run: npm run native
+        working-directory: npm
+      - run: npm run typecheck
+        working-directory: npm
+        if: '!cancelled()'
+      - run: npm run build
+        working-directory: npm
+        if: '!cancelled()'
+      - run: npm test
+        working-directory: npm
+        if: '!cancelled()'

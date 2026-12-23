@@ -112,6 +112,82 @@ schreibe('dsv8-neue-werte.dsv8', [
   line('MELDEGELD', 'Wkmeldegeld', '3,00', '1'),
 ]);
 
+// Eine vollständige Ausschreibung ohne Mängel: jedes Element außer LASTSCHRIFT, das neben
+// BANKVERBINDUNG nicht stehen darf, dazu Finale, Staffel, Masters und jede Art von Meldegeld.
+schreibe('ausschreibung.dsv8', [
+  '(* synthetische Fixture — von scripts/build-synth-fixtures.ts erzeugt *)',
+  line('FORMAT', 'Wettkampfdefinitionsliste', '8'),
+  line('ERZEUGER', 'dsv-testdaten', '1.0', 'test@example.org'),
+  line('VERANSTALTUNG', 'Synthetischer Wettkampf', 'Haren', '25', 'HANDZEIT'),
+  line(
+    'VERANSTALTUNGSORT',
+    'Hallenbad',
+    'Musterweg 1',
+    '01067',
+    'Musterstadt',
+    'GER',
+    '0351 1',
+    '0351 2',
+    'bad@example.org',
+  ),
+  line('AUSSCHREIBUNGIMNETZ', 'www.example.org'),
+  line('VERANSTALTER', 'Schwimmverband Musterland'),
+  line(
+    'AUSRICHTER',
+    'SV Musterstadt',
+    'Muster, Max',
+    'Musterweg 2',
+    '01067',
+    'Musterstadt',
+    'GER',
+    '0351 3',
+    '0351 4',
+    'ausrichter@example.org',
+  ),
+  line(
+    'MELDEADRESSE',
+    'Muster, Mia',
+    'Musterweg 3',
+    '01069',
+    'Musterstadt',
+    'GER',
+    '0351 5',
+    '0351 6',
+    'meldung@example.org',
+  ),
+  line('MELDESCHLUSS', '03.01.2027', '18:00'),
+  line(
+    'BANKVERBINDUNG',
+    'Sparkasse Musterstadt',
+    'DE02120300000000202051',
+    'BYLADEM1001',
+    'SV Musterstadt',
+  ),
+  line('BESONDERES', 'Badekappen sind Pflicht.'),
+  line('NACHWEIS', '01.01.2026', '31.12.2026', 'AL'),
+  line('ABSCHNITT', '1', '10.01.2027', '08:00', '08:30', '09:00', 'N'),
+  line('ABSCHNITT', '2', '10.01.2027', '00:00', '00:15', '00:30', 'J'),
+  line('WETTKAMPF', '1', 'V', '1', '1', '100', 'F', 'GL', 'W', 'SW', '', ''),
+  line('WETTKAMPF', '12', 'E', '1', '4', '50', 'L', 'GL', 'W', 'SW', '', ''),
+  line('WETTKAMPF', '3', 'E', '1', '1', '25', 'S', 'KB', 'D', 'KG', '', ''),
+  line('WETTKAMPF', '101', 'F', '2', '1', '100', 'F', 'GL', 'W', 'SW', '1', 'V'),
+  line('WERTUNG', '1', 'V', '1', 'JG', '2012', '2013', 'W', 'Jugend D'),
+  line('WERTUNG', '1', 'V', '2', 'JG', '0', '9999', 'W', 'Offene Wertung'),
+  line('WERTUNG', '1', 'V', '3', 'AK', '25', '25', 'W', 'Masters 25'),
+  line('WERTUNG', '12', 'E', '4', 'AK', '100+', '100+', 'W', 'Masters-Staffel 100+'),
+  line('WERTUNG', '3', 'E', '5', 'JG', '2018', '0', 'D', 'Jahrgang 2018 und jünger'),
+  line('WERTUNG', '101', 'F', '6', 'JG', '0', '9999', 'W', 'Offene Wertung'),
+  line('PFLICHTZEIT', '1', 'V', 'JG', '2012', '2013', '00:01:30,00', ''),
+  line('PFLICHTZEIT', '1', 'V', 'JG', '2010', '2011', '00:01:20,50', 'W'),
+  line('MELDEGELD', 'Meldegeldpauschale', '10,00', ''),
+  line('MELDEGELD', 'Einzelmeldegeld', '5,00', ''),
+  line('MELDEGELD', 'Staffelmeldegeld', '8,50', ''),
+  line('MELDEGELD', 'Wkmeldegeld', '7,00', '101'),
+  line('MELDEGELD', 'Mannschaftmeldegeld', '20,00', ''),
+  line('MELDEGELD', 'Teilnehmermeldegeld', '2,00', ''),
+  line('MELDEGELD', 'Abschnittspauschale', '1,00', ''),
+]);
+
 // ---------------------------------------------------------------------------
 // Wettkampfergebnisliste
 // ---------------------------------------------------------------------------
@@ -162,11 +238,11 @@ schreibe('ergebnis-staffel.dsv7', [
   line('WETTKAMPF', '10', 'Z', '1', '4', '100', 'F', 'GL', 'X', 'SW', '10', 'V'),
   line('WETTKAMPF', '10', 'A', '1', '4', '100', 'F', 'GL', 'X', 'SW', '', ''),
   line('WETTKAMPF', '10', 'N', '1', '4', '100', 'F', 'GL', 'X', 'SW', '', ''),
-  line('WERTUNG', '10', 'V', '1', 'AK', '100', '', 'X', 'Staffel offen'),
-  line('WERTUNG', '10', 'F', '2', 'AK', '100', '', 'X', 'Staffel Finale'),
-  line('WERTUNG', '10', 'Z', '3', 'AK', '100', '', 'X', 'Staffel Zwischenlauf'),
-  line('WERTUNG', '10', 'A', '4', 'AK', '100', '', 'X', 'Staffel Ausschwimmen'),
-  line('WERTUNG', '10', 'N', '5', 'AK', '100', '', 'X', 'Staffel Nachschwimmen'),
+  line('WERTUNG', '10', 'V', '1', 'AK', '100+', '', 'X', 'Staffel offen'),
+  line('WERTUNG', '10', 'F', '2', 'AK', '100+', '', 'X', 'Staffel Finale'),
+  line('WERTUNG', '10', 'Z', '3', 'AK', '100+', '', 'X', 'Staffel Zwischenlauf'),
+  line('WERTUNG', '10', 'A', '4', 'AK', '100+', '', 'X', 'Staffel Ausschwimmen'),
+  line('WERTUNG', '10', 'N', '5', 'AK', '100+', '', 'X', 'Staffel Nachschwimmen'),
   ...vereine,
   // Staffel im Vorlauf, mit allen vier Schwimmerinnen und Schwimmern.
   line(
@@ -342,7 +418,7 @@ schreibe('ergebnis-nichtwertung.dsv7', [
   line('WETTKAMPF', '1', 'V', '1', '1', '100', 'F', 'GL', 'W', 'SW', '', ''),
   line('WETTKAMPF', '20', 'E', '1', '4', '200', 'L', 'GL', 'X', 'SW', '', ''),
   line('WERTUNG', '1', 'V', '1', 'JG', '0', '9999', 'W', 'Offene Wertung'),
-  line('WERTUNG', '20', 'E', '2', 'AK', '100', '', 'X', 'Staffelwertung'),
+  line('WERTUNG', '20', 'E', '2', 'AK', '100+', '', 'X', 'Staffelwertung'),
   ...vereine,
   // Ein gewertetes Ergebnis als Gegenprobe, danach je ein Grund.
   line(
@@ -989,7 +1065,7 @@ schreibe('vereinsergebnis.dsv8', [
   line('WERTUNG', '1', 'V', '1', 'JG', '0', '9999', '', 'Offene Wertung'),
   line('WERTUNG', '2', 'Z', '2', 'JG', '2008', '', 'W', 'Jahrgang 2008'),
   line('WERTUNG', '3', 'F', '3', 'AK', '100', '120', 'M', 'Masters 100 bis 120'),
-  line('WERTUNG', '4', 'E', '4', 'AK', '100', '', 'D', 'Masters 100'),
+  line('WERTUNG', '4', 'E', '4', 'AK', '100+', '', 'D', 'Masters 100'),
   // Zweite Wertung desselben Wettkampfes: Erst dadurch kann ein Start zwei
   // Platzierungen tragen, ohne dass dieselbe Wertung zweimal vergeben wird.
   line('WERTUNG', '4', 'E', '8', 'JG', '2008', '2010', 'X', 'Jahrgangswertung'),
@@ -1023,7 +1099,7 @@ schreibe('vereinsergebnis.dsv8', [
   // 9003 schwimmt denselben Wettkampf wie 9001 und wird disqualifiziert; sie
   // trägt damit den Disqualifikationsfall, der nicht an 9001 hängen darf.
   line('STAFFEL', '1', '9001', 'JG', '2008', '2010'),
-  line('STAFFEL', '2', '9002', 'AK', '100', ''),
+  line('STAFFEL', '2', '9002', 'AK', '100+', ''),
   line('STAFFEL', '3', '9003', 'JG', '2008', '2010'),
   line(
     'STAFFELPERSON',

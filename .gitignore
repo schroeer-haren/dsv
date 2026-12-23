@@ -6,3 +6,14 @@ coverage/
 *.log
 .DS_Store
 .npmrc
+target/
+*.node
+*.wasm
+*.tgz
+npm/dsv/web/*.mjs
+npm/dsv/native/generated.d.ts
+.next/
+probes/next/dsv.tgz
+examples/next/next-env.d.ts
+probes/web/react/dist/
+examples/next-web/

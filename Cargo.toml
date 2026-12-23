@@ -1,0 +1,41 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+default-members = ["crates/dsv", "crates/dsv-bridge"]
+
+[workspace.package]
+version = "2.0.0"
+edition = "2024"
+rust-version = "1.88"
+license = "MIT"
+repository = "https://github.com/schroeer-haren/dsv"
+
+[workspace.dependencies]
+dsv = { path = "crates/dsv", package = "dsv-schwimmen" }
+dsv-bridge = { path = "crates/dsv-bridge" }
+serde = { version = "1.0.230", default-features = false, features = ["alloc", "derive"] }
+serde_json = { version = "1.0.157", default-features = false, features = ["alloc"] }
+
+[workspace.lints.rust]
+missing_docs = "warn"
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(pending)"] }
+
+[workspace.lints.clippy]
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"
+indexing_slicing = "warn"
+
+# Auf Größe übersetzt: Alle acht nativen Dateien liegen in einem Paket, und im Browser zählt
+# jedes Kilobyte. `panic = "unwind"` bleibt für die native Hülle, damit napi-rs einen Fehler
+# abfangen kann.
+[profile.release]
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+strip = true
+
+[profile.wasm]
+inherits = "release"
+opt-level = "z"
+panic = "abort"

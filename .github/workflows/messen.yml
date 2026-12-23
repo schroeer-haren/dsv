@@ -1,0 +1,96 @@
+# Messungen und Proben am fertigen Paket, siehe probes/README.md. Läuft nur auf Wunsch: von
+# Hand oder mit einem Push auf einen Zweig `messung/…`, solange die Datei nicht auf dem
+# Standardzweig liegt.
+name: Messen
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['messung/**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: messen-${{ github.ref_name }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: 0
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  bauen:
+    name: Bauen
+    uses: ./.github/workflows/pakete.yml
+
+  # Für das Prüfprogramm auf einem Rechner ohne Rust, siehe docs/design/version-2.md, 12.
+  adapter:
+    name: Adapter für das Prüfprogramm
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install && rustup target add aarch64-apple-darwin
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo build --release -p xtask --target aarch64-apple-darwin
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: xtask-aarch64-apple-darwin
+          path: target/aarch64-apple-darwin/release/xtask
+
+  groesse:
+    name: Größe der acht Binärdateien
+    needs: bauen
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: native-*
+          path: native
+          merge-multiple: true
+      - run: |
+          {
+            echo "| Datei | entpackt | gzip |"
+            echo "|---|---|---|"
+            for file in native/*.node; do
+              echo "| $(basename "$file") | $(stat -c %s "$file") | $(gzip -9c "$file" | wc -c) |"
+            done
+            echo "| **alle acht** | $(cat native/*.node | wc -c) | $(tar c native/*.node | gzip -9 | wc -c) |"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      # Grenzen aus Abschnitt 11.3 des Entwurfs: 16 MB entpackt, 8 MB gepackt.
+      - run: |
+          test "$(cat native/*.node | wc -c)" -le 16000000
+          test "$(tar c native/*.node | gzip -9 | wc -c)" -le 8000000
+
+  proben:
+    name: ${{ matrix.name }}
+    needs: bauen
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Dauer gegenüber 1.2.0, script: bench.mjs }
+          - { name: WebAssembly in Chromium, script: browser.mjs }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pakete
+          path: pakete
+      - run: npm install --no-audit --no-fund --no-save ../pakete/*.tgz
+        working-directory: probes
+      - if: matrix.script == 'browser.mjs'
+        run: npx playwright install --with-deps chromium
+        working-directory: probes
+      - run: node ${{ matrix.script }} | tee -a "$GITHUB_STEP_SUMMARY"
+        working-directory: probes

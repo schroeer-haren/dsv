@@ -1,0 +1,125 @@
+{
+  "name": "@schroeer-haren/dsv",
+  "version": "2.0.0",
+  "description": "DSV-Dateien des Deutschen Schwimm-Verbands (DSV7 und DSV8) lesen, prüfen und schreiben",
+  "keywords": [
+    "dsv",
+    "dsv7",
+    "dsv8",
+    "schwimmen",
+    "swimming",
+    "wettkampf",
+    "parser",
+    "native",
+    "webassembly",
+    "browser"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/schroeer-haren/dsv.git",
+    "directory": "npm/dsv"
+  },
+  "homepage": "https://github.com/schroeer-haren/dsv#readme",
+  "bugs": {
+    "url": "https://github.com/schroeer-haren/dsv/issues"
+  },
+  "type": "commonjs",
+  "sideEffects": [
+    "./index.mjs",
+    "./dist/index.cjs",
+    "./lader.cjs"
+  ],
+  "main": "./dist/index.cjs",
+  "types": "./dist/index.d.cts",
+  "exports": {
+    ".": {
+      "workerd": {
+        "types": "./web/index.d.mts",
+        "default": "./web/index.mjs"
+      },
+      "edge-light": {
+        "types": "./web/index.d.mts",
+        "default": "./web/index.mjs"
+      },
+      "browser": {
+        "module": {
+          "types": "./web/index.d.mts",
+          "default": "./web/index.mjs"
+        },
+        "import": {
+          "types": "./web/index.d.mts",
+          "default": "./web/index.mjs"
+        },
+        "require": {
+          "types": "./dist/index.d.cts",
+          "default": "./dist/index.cjs"
+        },
+        "default": {
+          "types": "./web/index.d.mts",
+          "default": "./web/index.mjs"
+        }
+      },
+      "import": {
+        "types": "./index.d.mts",
+        "default": "./index.mjs"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    },
+    "./web": {
+      "types": "./web/index.d.mts",
+      "default": "./web/index.mjs"
+    },
+    "./dsv.wasm": {
+      "types": "./web/dsv.wasm.d.mts",
+      "default": "./web/dsv.wasm"
+    },
+    "./package.json": "./package.json"
+  },
+  "typesVersions": {
+    "*": {
+      "web": [
+        "./web/index.d.mts"
+      ],
+      "dsv.wasm": [
+        "./web/dsv.wasm.d.mts"
+      ]
+    }
+  },
+  "files": [
+    "dist",
+    "lader.cjs",
+    "native/*.node",
+    "index.mjs",
+    "index.d.mts",
+    "web/*.mjs",
+    "web/*.wasm",
+    "web/index.d.mts",
+    "web/dsv.wasm.d.mts",
+    "README.en.md",
+    "THIRD-PARTY-LICENSES"
+  ],
+  "engines": {
+    "node": ">=22.12"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "napi": {
+    "binaryName": "dsv",
+    "targets": [
+      "x86_64-pc-windows-msvc",
+      "aarch64-pc-windows-msvc",
+      "x86_64-apple-darwin",
+      "aarch64-apple-darwin",
+      "x86_64-unknown-linux-gnu",
+      "aarch64-unknown-linux-gnu",
+      "x86_64-unknown-linux-musl",
+      "aarch64-unknown-linux-musl"
+    ]
+  }
+}

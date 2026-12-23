@@ -1,0 +1,66 @@
+[package]
+name = "dsv-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+arbitrary = "1.5"
+dsv = { path = "../crates/dsv", package = "dsv-schwimmen", features = ["serde"] }
+libfuzzer-sys = "0.4.13"
+serde_json = "1.0.157"
+
+[[bin]]
+name = "document"
+path = "fuzz_targets/document.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "read"
+path = "fuzz_targets/read.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "write"
+path = "fuzz_targets/write.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "modell"
+path = "fuzz_targets/modell.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "archiv"
+path = "fuzz_targets/archiv.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "werte"
+path = "fuzz_targets/werte.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "auszug"
+path = "fuzz_targets/auszug.rs"
+test = false
+doc = false
+bench = false
+
+# Ein eigener Arbeitsbereich: Fuzzing braucht Nightly und soll den übrigen Bau nicht berühren.
+[workspace]

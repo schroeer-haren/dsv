@@ -1,0 +1,17 @@
+[package]
+name = "xtask"
+description = "Werkzeuge des Repositorys"
+publish = false
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+dsv = { workspace = true, features = ["tooling"] }
+serde_json = { workspace = true, features = ["std"] }
+ts-rs = { version = "12.0.1", features = ["no-serde-warnings"] }
+
+[lints]
+workspace = true
