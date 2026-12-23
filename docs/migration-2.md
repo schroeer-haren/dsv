@@ -4,11 +4,12 @@ Version 2 liest und schreibt dieselben Dateien, hat aber eine neue Schnittstelle
 Funktionen je Schritt und Listenart werden drei für alle: `read`, `check` und `write`. Die
 Beispiele unten laufen in der Prüfung mit, die alten gegen 1.2.0.
 
-1.x bleibt unter `latest`, solange 2.0 eine Vorversion ist:
-
 ```bash
-npm install @schroeer-haren/dsv@next
+npm install @schroeer-haren/dsv
 ```
+
+Wer noch bei 1.x bleibt, installiert `@schroeer-haren/dsv@1`. Diese Reihe bekommt nur noch Fehler- und
+Sicherheitskorrekturen, sechs Monate lang nach 2.0.0.
 
 ## In Kürze
 

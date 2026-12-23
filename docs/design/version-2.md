@@ -229,18 +229,18 @@ bietet es erst für einen vorhandenen Crate an.
 
 ### 3.3 Was aus 1.x wird
 
-- 2.0 entsteht auf dem Zweig `v2`; seine Pull Requests gehen dorthin. **Auf `main`
-  bleibt die TypeScript-Fassung**, bis die erste Vorversion veröffentlicht ist. Bis
-  dahin sind Korrekturen an 1.x Alltag auf `main` und keine Sonderbehandlung.
-- Mit der ersten Vorversion geht von `main` der Zweig `1.x` ab, und `v2` wird nach
-  `main` übernommen. `1.x` bekommt danach nur Fehler- und Sicherheitskorrekturen.
-- `release.yml` heißt auf allen Zweigen gleich, weil die Verknüpfung bei npm am
-  Dateinamen hängt.
+- 2.0 entstand auf dem Zweig `v2`. Kurz vor 2.0.0 geht `v2` mit einem gewöhnlichen Merge nach
+  `main`. `v2` bleibt stehen, neue Arbeit geht nach `main`.
+- **1.x** lebt auf dem Zweig `1.x` weiter, abgezweigt vom letzten Stand davor. Er bekommt nur Fehler-
+  und Sicherheitskorrekturen.
+- `release.yml` heißt auf allen Zweigen gleich, weil die Verknüpfung bei npm am Dateinamen hängt. Ein
+  Release benutzt die Fassung aus dem Commit seines Tags.
 - **Vergleichsmaßstab ist das veröffentlichte Paket**, als Entwicklungsabhängigkeit
   `"dsv-1": "npm:@schroeer-haren/dsv@1.2.0"`. Es kann nicht versehentlich
   mitgeändert werden.
-- npm-Marken: `latest` bleibt bis 2.0.0 auf 1.x, Vorversionen erscheinen unter
-  `next`. Danach erscheinen Korrekturen an 1.x unter `v1`.
+- npm-Marken: Vorversionen erscheinen unter `next`, fertige Versionen von 2.x unter `latest`,
+  Korrekturen an 1.x unter `latest-1`. `v1` oder `1.x` lehnt npm als Marke ab, weil es
+  Versionsbereiche sind. `npm install @schroeer-haren/dsv@1` findet 1.x auch ohne Marke.
 - 1.x endet sechs Monate nach 2.0.0, frühestens wenn SwimDesk umgestellt ist.
 
 ### 3.4 Stabilitätsregeln
@@ -1997,11 +1997,13 @@ verknüpft es mit `npm trust github <Paket> --file release.yml --repo schroeer-h
 ### 11.5 Ablauf eines Releases
 
 1. Ein Pull Request setzt die Version überall mit `node npm/scripts/version.mjs 2.0.0-beta.2`.
-2. Ein GitHub-Release startet `release.yml`. Der Dateiname bleibt, weil die Verknüpfung bei npm
-   an ihm hängt. Ohne `--target v2` entstünde der Tag auf `main` und damit der Ablauf für 1.x:
+2. Ein GitHub-Release startet `release.yml`. Der Tag muss zur Version passen, das Kennzeichen
+   „Vorversion“ zum Tag, und der Commit muss auf `main` liegen, bei einer Vorversion auch auf `v2`:
 
    ```bash
-   gh release create v2.0.0-beta.2 --target v2 --prerelease --latest=false --title v2.0.0-beta.2 --generate-notes
+   gh release create v2.1.0 --title v2.1.0 --generate-notes
+   gh release create v2.1.0-beta.1 --prerelease --latest=false --title v2.1.0-beta.1 --generate-notes
+   gh release create v1.2.1 --target 1.x --latest=false --title v1.2.1 --generate-notes
    ```
 
 3. Tag und Versionen vergleichen, alle Prüfungen des Kerns.
@@ -2010,15 +2012,16 @@ verknüpft es mit `npm trust github <Paket> --file release.yml --repo schroeer-h
    in drei Browsern.
 6. Der Job „Paket ist geprüft“ verlangt den Nachweis, dass jedes System genau diesen Tarball
    geladen hat.
-7. Erst wenn alles grün ist, über OIDC mit Provenance veröffentlichen,
-   Vorversionen mit `--tag next`.
+7. Erst wenn alles grün ist, über OIDC mit Provenance veröffentlichen:
+   Vorversionen unter `next`, fertige unter `latest`. Der Lauf prüft danach, worauf `latest` steht.
+   Zurück geht es nie: 2.0.1 nach 2.1.0 hält er an.
 
 **Wiederholen** immer nur den gescheiterten Job (`gh run rerun <Lauf> --failed` oder
 `gh run rerun --job <Job>`), nie den ganzen Lauf: Er baute neu, und eine Datei mit anderem Inhalt
 lehnt `veroeffentlichen.mjs` unter derselben Version ab. GitHub erlaubt das Wiederholen 30 Tage lang.
 
-**Nach 2.0.0** braucht jede Korrektur an 1.x ein eigenes `npm publish --tag v1` in der
-`release.yml` ihres Zweigs. Ohne die Angabe zeigte `latest` wieder auf 1.x.
+**Korrekturen an 1.x** kommen aus dem Zweig `1.x`, dessen `release.yml` nur Tags von 1.x annimmt und
+unter `latest-1` veröffentlicht. `latest` bleibt so auf 2.x.
 
 **Probelauf:** Ein Push auf `release-probe/…` spielt alles bis `npm publish --dry-run` durch. Er
 hat kein Recht, sich bei npm anzumelden; das hat nur der Job eines Releases.
