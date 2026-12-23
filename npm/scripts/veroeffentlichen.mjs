@@ -76,4 +76,18 @@ if (real === '--echt') {
     );
   }
   console.log(`${full}@${version} ist da, latest steht auf ${after}.`);
+
+  // Wer `@next` installiert, soll nach 2.0.0 nicht auf einer Beta bleiben. Das Recht dazu ist bei npm
+  // eine eigene Einstellung der Verknüpfung; ohne sie bleibt das Release trotzdem gelungen.
+  if (tag === 'latest') {
+    try {
+      npm('dist-tag', 'add', `${full}@${version}`, 'next');
+      console.log(`next steht jetzt auch auf ${version}.`);
+    } catch {
+      console.log(
+        `::warning::next bleibt, wo es war. Bei npm in der Verknüpfung „Allow npm dist-tag“ ` +
+          `einschalten oder von Hand: npm dist-tag add ${full}@${version} next`,
+      );
+    }
+  }
 }
