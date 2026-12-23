@@ -136,25 +136,30 @@ Vite braucht dafür `worker: { format: 'es' }` in seiner Konfiguration.
 
 ## Welche Umgebung welche Fassung bekommt
 
-| Umgebung                                        | Fassung         | Zu tun                                               |
-| ----------------------------------------------- | --------------- | ---------------------------------------------------- |
-| Browser, gebündelt mit Vite, webpack, Turbopack | WebAssembly     | `await init()`                                       |
-| Node.js, auch in Workern                        | nativ           | nichts                                               |
-| Next.js                                         | je Seite eigene | [eine Zeile](#nextjs), dazu `await init()`           |
-| Cloudflare Workers und andere Edge-Umgebungen   | WebAssembly     | [Modul übergeben](#edge-umgebungen)                  |
-| Jest mit jsdom                                  | nativ           | nichts                                               |
-| Vitest                                          | siehe unten     | `await init()`                                       |
-| Electron, Hauptprozess                          | nativ           | `.node`-Dateien außerhalb des `asar`-Archivs ablegen |
-| Electron, Fenster mit `nodeIntegration`         | nativ           | nichts                                               |
-| Electron, gewöhnliches Fenster                  | WebAssembly     | wie im Browser                                       |
-| Node.js auf einem System ohne native Datei      | keine           | [`/web` importieren](#überall-mit-webassembly)       |
+| Umgebung                                        | Fassung                     | Zu tun                                                                                 |
+| ----------------------------------------------- | --------------------------- | -------------------------------------------------------------------------------------- |
+| Browser, gebündelt mit Vite, webpack, Turbopack | WebAssembly                 | `await init()`                                                                         |
+| Node.js, auch in Workern                        | nativ                       | nichts                                                                                 |
+| Next.js                                         | je Seite eigene             | [eine Zeile](#nextjs), dazu `await init()`                                             |
+| Cloudflare Workers                              | WebAssembly                 | [Modul übergeben](#edge-umgebungen)                                                    |
+| Next.js, Route mit `runtime = 'edge'`           | WebAssembly                 | [Modul übergeben](#edge-umgebungen)                                                    |
+| Jest mit jsdom                                  | nativ                       | nichts                                                                                 |
+| Vitest                                          | siehe unten                 | `await init()`                                                                         |
+| Electron, Hauptprozess                          | nativ                       | `.node`-Dateien außerhalb des `asar`-Archivs ablegen                                   |
+| Electron, Fenster mit `nodeIntegration`         | nativ                       | nichts                                                                                 |
+| Electron, gewöhnliches Fenster                  | WebAssembly                 | wie im Browser                                                                         |
+| Node.js auf einem System ohne native Datei      | keine                       | [`/web` importieren](#überall-mit-webassembly)                                         |
+| Rollup ohne `browser: true`                     | nativ, scheitert im Browser | [`/web` importieren](#überall-mit-webassembly)                                         |
+| Metro (React Native)                            | ungeprüft                   | [`/web` importieren](#überall-mit-webassembly)                                         |
+| Fastly, Netlify Edge, Deno Deploy               | ungeprüft                   | [`/web` importieren](#überall-mit-webassembly) und [Modul übergeben](#edge-umgebungen) |
 
 `init()` gibt es überall. Wo die native Fassung läuft, ist es sofort fertig und bewirkt nichts. Wer
 nicht weiß, wo sein Code läuft, ruft es deshalb immer auf. In Tests gilt das auch: Vitest nimmt je
 nach Umgebung und Einstellung die eine oder die andere Fassung.
 
 Geprüft wird in Chromium, Firefox und WebKit, mit Vite und Next.js, in Jest, Vitest mit jsdom und
-happy-dom, Electron (Hauptprozess und Fenster mit `nodeIntegration`) und Cloudflare Workers.
+happy-dom, Electron (Hauptprozess und Fenster mit `nodeIntegration`), Cloudflare Workers und Edge-Routen von
+Next.js. Was in der Tabelle „ungeprüft“ heißt, sollte so gehen, ist aber nie gelaufen.
 
 ### Next.js
 
@@ -172,7 +177,8 @@ Einstellung weg. Den Aufruf von `init()` stellt man in einen Ereignis-Handler, i
 
 ### Edge-Umgebungen
 
-Sie verbieten, WebAssembly erst zur Laufzeit zu übersetzen. Das fertige Modul liefert der Import:
+Sie verbieten, WebAssembly erst zur Laufzeit zu übersetzen. Das fertige Modul liefert der Import, in
+**Cloudflare Workers** unmittelbar aus dem Paket:
 
 ```ts
 import { init, read } from '@schroeer-haren/dsv';
@@ -181,7 +187,21 @@ import wasm from '@schroeer-haren/dsv/dsv.wasm';
 await init(wasm);
 ```
 
-Ohne das Modul scheitert `init()` dort mit `wasm-blocked` und nennt diesen Weg.
+In **Next.js** muss die Datei im Projekt liegen und der Import auf `?module` enden. Am besten kopiert
+man sie bei jedem Bau, damit sie zur Version passt:
+
+```json
+"prebuild": "cp node_modules/@schroeer-haren/dsv/web/dsv.wasm app/edge/dsv.wasm"
+```
+
+```ts
+import { init, read } from '@schroeer-haren/dsv';
+import wasm from './dsv.wasm?module';
+
+export const runtime = 'edge';
+```
+
+Ohne das Modul scheitert `init()` mit `wasm-blocked` und nennt diesen Weg.
 
 ### Überall mit WebAssembly
 

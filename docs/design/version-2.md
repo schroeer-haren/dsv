@@ -1870,7 +1870,8 @@ kommt beides mit. Ausgeliefert wird trotzdem nur ein Teil, dafür sorgen die Bed
   keine Fallunterscheidung. Die Typen entstehen nur einmal.
 - **Fehlt `init()`**, nennt die Meldung den Aufruf.
 - **Edge-Umgebungen** verbieten das Übersetzen zur Laufzeit; `init` nimmt deshalb auch ein fertiges
-  `WebAssembly.Module`.
+  `WebAssembly.Module`, auch aus einer anderen JavaScript-Umgebung. In Next.js kopiert man `dsv.wasm`
+  ins Projekt: `?module` hielte es sonst für einen Teil des Unterpfads, den `exports` nicht kennt.
 - **In Node.js** lädt `/web` die mitgelieferte Fassung ohne Angabe einer Quelle.
 
 **Laden ohne Einstellungen am Bundler.** Der übliche Weg über
@@ -2015,6 +2016,9 @@ verknüpft es mit `npm trust github <Paket> --file release.yml --repo schroeer-h
 7. Erst wenn alles grün ist, über OIDC mit Provenance veröffentlichen:
    Vorversionen unter `next`, fertige unter `latest`. Der Lauf prüft danach, worauf `latest` steht.
    Zurück geht es nie: 2.0.1 nach 2.1.0 hält er an.
+8. Nach einer fertigen Version zieht `next` mit, damit dort keine ältere Beta stehen bleibt. Das geht
+   über OIDC nur, wenn der Inhaber in der Verknüpfung bei npm „Allow npm dist-tag“ einschaltet
+   (Vorgabe: aus). Sonst warnt der Lauf bloß und nennt den Befehl für die Hand.
 
 **Wiederholen** immer nur den gescheiterten Job (`gh run rerun <Lauf> --failed` oder
 `gh run rerun --job <Job>`), nie den ganzen Lauf: Er baute neu, und eine Datei mit anderem Inhalt
