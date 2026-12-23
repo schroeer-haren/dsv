@@ -7,7 +7,7 @@ use crate::diagnostic::{
     ArchiveProblem, Diagnostic, Direction, Loss, PackError, ReadError, Report, WriteError,
 };
 use crate::document::EditError;
-use crate::file::FileName;
+use crate::file::{FileName, Replaced};
 use crate::format::reader::Header;
 use crate::format::{RowSource, RowWriter, header, model_field};
 pub use crate::schema::Note;
@@ -303,9 +303,10 @@ pub struct NameParts<'a> {
     pub sequence_number: Option<u32>,
 }
 
-/// Der Dateiname nach der Norm; `None`, wenn eine Angabe fehlt.
+/// Der Dateiname nach der Norm und die Elemente, deren Name darin ersetzt ist; `None`, wenn eine
+/// Angabe fehlt.
 #[must_use]
-pub fn file_name(parts: NameParts<'_>) -> Option<String> {
+pub fn file_name(parts: NameParts<'_>) -> Option<(String, Vec<&'static str>)> {
     let NameParts { listenart, version, datum, ort, verein, sequence_number } = parts;
     // Ohne Ort oder Verein lehnt `write` ab; hier fehlt die ganze Liste.
     let club = matches!(listenart, Listenart::Vereinsmeldeliste | Listenart::Vereinsergebnisliste);
@@ -313,7 +314,12 @@ pub fn file_name(parts: NameParts<'_>) -> Option<String> {
         return None;
     }
     let name = FileName { listenart, version, datum, ort, verein, kennzahl: None, sequence_number };
-    name.build().map(|(name, _)| name)
+    let (name, replaced) = name.build()?;
+    let element = |part: &Replaced| match part {
+        Replaced::Ort => "VERANSTALTUNG",
+        Replaced::Verein(_) => "VEREIN",
+    };
+    Some((name, replaced.iter().map(element).collect()))
 }
 
 /// Entpackt eine gepackte Datei: Name und Inhalt.

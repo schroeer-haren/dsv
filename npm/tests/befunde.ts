@@ -30,6 +30,9 @@ const NEU: Record<string, string> = {
   'duplicate-entry warning PNMELDUNG.dsvId': '5 in 3',
   // Formen, die 1.2.0 nur in Meldelisten prüfte: fünfstellige DSV-ID und Nation „DK“.
   'implausible-value warning PNERGEBNIS.dsvId': '12 in 2',
+  // Vereine mit fremder Nation, aber deutscher Kennzahl oder deutschem Landesverband.
+  'implausible-value warning VEREIN.landesschwimmverband': '4 in 4',
+  'implausible-value warning VEREIN.vereinskennzahl': '13 in 8',
   'implausible-value warning PNERGEBNIS.nationalitaet1': '25 in 1',
   // Eine Datei schreibt die Listenart ganz in Großbuchstaben.
   'unknown-code warning FORMAT.listart': '1 in 1',
@@ -43,8 +46,8 @@ const NEU: Record<string, string> = {
   // Die Wertung eines Wettkampfs, den es nicht gibt. Beide melden den Verweis; hier hat sie
   // danach keinen Platz im Modell und steht in `losses`.
   'row-skipped error WERTUNG.': '2 in 2',
-  // Jahrgänge in vertauschter Reihenfolge, ein Hinweis je Ausschreibung.
-  'swapped-bounds info WERTUNG.mindestJgAk': '5 in 5',
+  // Jahrgänge in vertauschter Reihenfolge, ein Hinweis je Datei: 5 Ausschreibungen, 15 Protokolle.
+  'swapped-bounds info WERTUNG.mindestJgAk': '20 in 20',
   // Finals in Meldelisten. Die Norm nennt die Art dort nicht; 1.2.0 nahm sie ohne Hinweis an.
   'unlisted-code info WETTKAMPF.wettkampfart': '170 in 8',
 };

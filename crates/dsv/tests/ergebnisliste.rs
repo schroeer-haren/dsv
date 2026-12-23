@@ -3,6 +3,8 @@
 // Clippy erkennt nur Funktionen mit `#[test]` als Test, nicht ihre Helfer.
 #![allow(clippy::unwrap_used, clippy::panic)]
 
+mod gemeinsam;
+
 use std::path::{Path, PathBuf};
 
 use dsv::ergebnisliste::{Disqualifiziert, Ergebnisart, Vereinsbezug};
@@ -10,6 +12,8 @@ use dsv::{
     DiagnosticCode, Document, Ergebnisliste, Kennzahl, Language, Listenart, ReadError, Reading,
     Severity, Version, Wertungsklasse, Zeit,
 };
+
+use gemeinsam::Geordnet;
 
 const VEREIN: &str = include_str!("../../../test/fixtures/synth/vereinsergebnis.dsv8");
 const STAFFEL: &str = include_str!("../../../test/fixtures/synth/ergebnis-dsv8.dsv8");
@@ -66,8 +70,9 @@ fn rundreise_ueber_alle_fixtures() {
             }
         };
         let wieder = read(geschrieben.text());
-        if wieder.liste != gelesen.liste {
-            panic!("{name}: {}", first_difference(&gelesen.liste, &wieder.liste));
+        let erwartet = gelesen.liste.clone().geordnet();
+        if wieder.liste != erwartet {
+            panic!("{name}: {}", first_difference(&erwartet, &wieder.liste));
         }
         assert!(!wieder.has_errors(), "{name}: {:?}", wieder.diagnostics);
         match gelesen.liste.listenart {
@@ -755,8 +760,9 @@ fn veraenderte_dateien_ueberstehen_die_rundreise() {
         written += 1;
         let wieder = read(datei.text());
         assert!(!wieder.has_errors() && wieder.is_complete(), "{:?}\n{text}", wieder.diagnostics);
-        if wieder.liste != gelesen.liste {
-            panic!("{}\n{text}", first_difference(&gelesen.liste, &wieder.liste));
+        let erwartet = gelesen.liste.geordnet();
+        if wieder.liste != erwartet {
+            panic!("{}\n{text}", first_difference(&erwartet, &wieder.liste));
         }
     }
     println!("{written} von {runs} veränderten Dateien geschrieben");
@@ -909,4 +915,162 @@ fn fuer_verein_trennt_startgemeinschaften() {
     sg.staffeln[0].klasse = Some(jugend);
     let datei = dsv::write(&sg, Version::Dsv7).unwrap();
     assert_eq!(read(datei.text()).liste, sg);
+}
+
+/// Das Protokoll und die Vereinsliste prüfen Wettkämpfe und Klassen wie die Ausschreibung: Lesen
+/// mit Warnung, und was dort nicht geschrieben wird, auch hier nicht.
+#[test]
+fn klassen_wie_in_der_ausschreibung() {
+    use DiagnosticCode::{
+        ConditionalFieldRequired, ContradictoryValue, ImplausibleValue, InvalidValue,
+    };
+    let zeile = |text: &str, start: &str, feld: usize, wert: &str| {
+        let alt = text.lines().find(|line| line.starts_with(start)).unwrap();
+        let mut fields: Vec<_> = alt.split(';').collect();
+        fields[feld] = wert;
+        text.replace(alt, &fields.join(";"))
+    };
+    let klasse = |text: &str, start: &str, typ: &str, von: &str, bis: &str| {
+        let at = if start.starts_with("STAFFEL") { 2 } else { 3 };
+        zeile(&zeile(&zeile(text, start, at, typ), start, at + 1, von), start, at + 2, bis)
+    };
+    let staffel = "WERTUNG:4;E;4;";
+    let cases = [
+        (klasse(VEREIN, staffel, "AK", "2010", ""), InvalidValue, true),
+        (klasse(VEREIN, "STAFFEL:2;9002;", "AK", "2010", ""), InvalidValue, true),
+        (klasse(VEREIN, staffel, "AK", "100", ""), InvalidValue, true),
+        (klasse(VEREIN, "STAFFEL:2;9002;", "AK", "100", ""), InvalidValue, true),
+        (zeile(VEREIN, "WETTKAMPF:4;E;", 3, ""), ConditionalFieldRequired, true),
+        (klasse(VEREIN, staffel, "JG", "10", "12"), ImplausibleValue, true),
+        (zeile(VEREIN, "WERTUNG:1;V;1;", 6, "M"), ContradictoryValue, false),
+    ];
+    let original = read(VEREIN);
+    let known = |d: &dsv::Diagnostic| {
+        original.diagnostics.iter().any(|o| (o.code, &o.path) == (d.code, &d.path))
+    };
+    for (text, code, sperrt) in cases {
+        for listenart in ["Vereinsergebnisliste", "Wettkampfergebnisliste"] {
+            // Ein Protokoll kennt die Klasse einer Staffel nicht.
+            let protokoll = listenart == "Wettkampfergebnisliste";
+            let mut gelesen = read(&text);
+            if protokoll {
+                gelesen.liste.listenart = Ergebnisart::Wettkampfergebnisliste;
+                gelesen.liste.staffeln.clear();
+            } else {
+                let found: Vec<_> = gelesen.diagnostics.iter().filter(|d| !known(d)).collect();
+                assert!(
+                    found.iter().any(|d| (d.code, d.severity) == (code, Severity::Warning)),
+                    "{code:?} {found:?}"
+                );
+                assert!(!gelesen.has_errors() && gelesen.is_complete());
+            }
+            if protokoll && !text.contains("STAFFEL:2;9002;AK;100+;") {
+                continue;
+            }
+            let found = dsv::check(&gelesen.liste, Version::Dsv8);
+            let severity = if sperrt { Severity::Error } else { Severity::Warning };
+            assert!(
+                found.iter().any(|d| (d.code, d.severity) == (code, severity)),
+                "{listenart} {code:?} {found:?}"
+            );
+        }
+    }
+}
+
+/// Ein Verein im Ausland gehört keinem deutschen Landesverband an.
+#[test]
+fn landesverband_im_ausland() {
+    let gelesen = read(
+        &VEREIN.replace("VEREIN:SV Musterstadt;1234;10;GER;", "VEREIN:SV Musterstadt;0;10;AUT;"),
+    );
+    let is_landesverband = |d: &&dsv::Diagnostic| {
+        d.code == DiagnosticCode::ImplausibleValue
+            && d.path.as_deref() == Some("vereine[0].landesverband")
+    };
+    let found = gelesen.diagnostics.iter().find(is_landesverband).unwrap();
+    assert_eq!(found.severity, Severity::Warning);
+    // Echte Protokolle verstoßen dagegen, und oft ist die Nation falsch: Schreiben geht trotzdem.
+    assert!(found.message(Language::De).contains("oder die Nation ist falsch"));
+    let mut liste = gelesen.liste;
+    for listenart in [Ergebnisart::Vereinsergebnisliste, Ergebnisart::Wettkampfergebnisliste] {
+        liste.listenart = listenart;
+        let found = dsv::check(&liste, Version::Dsv8);
+        assert_eq!(found.iter().find(is_landesverband).unwrap().severity, Severity::Warning);
+    }
+}
+
+/// In beiden Richtungen ein Hinweis, und geschrieben wird die Reihenfolge der Norm.
+#[test]
+fn vertauschte_jahrgaenge_werden_geordnet() {
+    let mut liste = read(VEREIN).liste;
+    liste.wettkaempfe[0].wertungen[0].klasse = Wertungsklasse::jahrgang(2013, 2012);
+    let datei = dsv::write(&liste, Version::Dsv8).unwrap();
+    let swapped = |found: &[dsv::Diagnostic]| {
+        found.iter().filter(|d| d.code == DiagnosticCode::SwappedBounds).count()
+    };
+    assert_eq!(swapped(datei.diagnostics()), 1);
+    assert!(datei.text().contains(";JG;2012;2013;"));
+    let gelesen = read(&datei.text().replace(";JG;2012;2013;", ";JG;2013;2012;"));
+    assert_eq!(swapped(&gelesen.diagnostics), 1);
+    assert_eq!(gelesen.liste.wettkaempfe, liste.wettkaempfe);
+}
+
+/// Eine Zwischenzeit liegt auf der geschwommenen Strecke; an ihrem Ende ist noch erlaubt.
+#[test]
+fn zwischenzeiten_liegen_auf_der_strecke() {
+    let original = read(VEREIN).liste;
+    let found = |change: &dyn Fn(&mut Ergebnisliste)| {
+        let mut liste = original.clone();
+        change(&mut liste);
+        let found = dsv::check(&liste, Version::Dsv8).into_iter();
+        found
+            .filter(|d| d.code == DiagnosticCode::ContradictoryValue)
+            .filter(|d| d.field.as_deref() == Some("distanz"))
+            .map(|d| (d.severity, d.expected.unwrap()))
+            .collect::<Vec<_>>()
+    };
+    let person = original.personen.iter().position(|p| !p.starts[0].zwischenzeiten.is_empty());
+    let staffel = original.staffeln.iter().position(|s| !s.starts[0].zwischenzeiten.is_empty());
+    let (person, staffel) = (person.unwrap(), staffel.unwrap());
+    let strecke = |starter, einzel| {
+        move |liste: &mut Ergebnisliste| {
+            for wettkampf in &mut liste.wettkaempfe {
+                wettkampf.strecke.starter = starter;
+                wettkampf.strecke.meter = einzel;
+            }
+        }
+    };
+    for (starter, einzel, meter, last) in [
+        (Some(1), 100, 0, Some("1..100")),
+        (Some(1), 100, 100, None),
+        (Some(1), 100, 101, Some("1..100")),
+        (Some(4), 100, 400, None),
+        (Some(4), 100, 401, Some("1..400")),
+        // Offen, wie weit es geht.
+        (None, 100, 500, None),
+        (Some(1), 0, 500, None),
+    ] {
+        let expected: Vec<_> =
+            last.into_iter().map(|last| (Severity::Warning, last.to_owned())).collect();
+        let einzeln = found(&|liste| {
+            strecke(starter, einzel)(liste);
+            liste.staffeln.clear();
+            liste.personen.drain(..person);
+            liste.personen.truncate(1);
+            liste.personen[0].starts.truncate(1);
+            liste.personen[0].starts[0].zwischenzeiten.truncate(1);
+            liste.personen[0].starts[0].zwischenzeiten[0].meter = meter;
+        });
+        assert_eq!(einzeln, expected, "{starter:?} {einzel} {meter}");
+        let als_staffel = found(&|liste| {
+            strecke(starter, einzel)(liste);
+            liste.personen.clear();
+            liste.staffeln.drain(..staffel);
+            liste.staffeln.truncate(1);
+            liste.staffeln[0].starts.truncate(1);
+            liste.staffeln[0].starts[0].zwischenzeiten.truncate(1);
+            liste.staffeln[0].starts[0].zwischenzeiten[0].meter = meter;
+        });
+        assert_eq!(als_staffel, expected, "{starter:?} {einzel} {meter}");
+    }
 }

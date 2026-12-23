@@ -388,8 +388,8 @@ Werte und Befunde liefert wie 1.2.0.
 - Wiederholt eine Datei eine Zwischenzeit wörtlich, steht sie einmal da. 1.x nannte jede
   Wiederholung; viele Programme schreiben sie je Wertung.
 - Nennt eine Wertung kein Geschlecht, gilt das ihres Wettkampfs. 1.x gab `''` zurück.
-- Vertauschte Grenzen einer Klasse bleiben stehen, wie sie sind; `umfasst` und
-  `Wertungsklasse.format` ordnen sie. `0` und `9999` heißen „offen“ und fehlen im Modell.
+- Vertauschte Jahrgänge einer Klasse stehen im Modell, wie die Datei sie nennt; `umfasst`,
+  `Wertungsklasse.format` und `write` ordnen sie. `0` und `9999` heißen „offen“ und fehlen im Modell.
 - Eine Zeile, die auf nichts verweist, hat keinen Platz im Modell und steht in `losses`.
 
 ### Befunde

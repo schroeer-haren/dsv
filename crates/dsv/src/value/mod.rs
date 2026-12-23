@@ -168,7 +168,8 @@ mod tests {
 
             // Geschrieben und wieder gelesen bleibt die Bedeutung.
             let (typ, von, bis) = klasse.to_fields();
-            assert_eq!(Wertungsklasse::from_fields(Some(typ), &von, &bis), klasse, "{row:?}");
+            let again = Wertungsklasse::from_fields(Some(typ), &von, &bis);
+            assert_eq!(again, klasse.ordered(), "{row:?}");
         }
         for row in table("/umfasst") {
             let klasse: Wertungsklasse = value(&row[0]);

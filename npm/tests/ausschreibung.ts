@@ -173,6 +173,21 @@ const VERLUSTE: Record<string, string[]> = {
 const plain = (value: unknown): unknown =>
   JSON.parse(JSON.stringify(value, (_key, item: unknown) => (item === null ? undefined : item)));
 
+/** `write` nennt den ältesten Jahrgang zuerst. */
+const geordnet = (liste: Wettkampfdefinitionsliste): Wettkampfdefinitionsliste => ({
+  ...liste,
+  wettkaempfe: liste.wettkaempfe.map((wettkampf) => ({
+    ...wettkampf,
+    wertungen: wettkampf.wertungen.map((wertung) => {
+      const { klasse } = wertung;
+      if (klasse.typ !== 'jahrgang') return wertung;
+      const { von, bis } = klasse;
+      if (von === undefined || bis === undefined || von <= bis) return wertung;
+      return { ...wertung, klasse: { ...klasse, von: bis, bis: von } };
+    }),
+  })),
+});
+
 await test('Werte aller Ausschreibungen gleichen 1.2.0', () => {
   let wettkaempfe = 0;
   let geschrieben = 0;
@@ -195,7 +210,7 @@ await test('Werte aller Ausschreibungen gleichen 1.2.0', () => {
 
     try {
       const datei = write(gelesen.liste, { version: gelesen.version });
-      assert.deepEqual(read(datei.text).liste, gelesen.liste, name);
+      assert.deepEqual(read(datei.text).liste, geordnet(gelesen.liste), name);
       geschrieben++;
     } catch (error) {
       if (!isDsvError(error)) throw error;

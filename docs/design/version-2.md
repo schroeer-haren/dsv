@@ -570,8 +570,9 @@ impl Wertungsklasse {
 - **Altersklassen** beantwortet `umfasst` mit `None`: Welche Jahrgänge hinter `A` bis
   `E` und `J` stehen, sagt die Norm nicht. Wer Vorschläge macht, zeigt solche
   Wertungen als „bitte prüfen“ und verschweigt sie nicht.
-- **Vertauschte Grenzen** kommen in echten Dateien vor (829 Wertungen). Die Werte
-  bleiben, wie sie sind, `umfasst` kommt mit beiden Reihenfolgen zurecht.
+- **Vertauschte Grenzen** kommen in echten Dateien vor (829 Wertungen). Im Modell
+  stehen sie, wie die Datei sie nennt; `umfasst` kommt mit beiden Reihenfolgen zurecht, und
+  `write` nennt den ältesten Jahrgang zuerst.
 - **Ein Weg zu jedem Text:** `0` und `9999` heißen in der Datei „ohne Grenze“. Eine Klasse mit
   solchen Werten, eine ohne jede Grenze und `Unbekannt` mit deutbarem Inhalt würden als etwas
   anderes wieder gelesen; `write` lehnt sie mit `invalid-value` ab.
@@ -922,9 +923,9 @@ Kennung (`unlisted-code`). Teilen sich zwei Vereine mit verschiedenem Namen eine
 Gemischte Wettkämpfe ohne Zuordnung `SW` sind in echten Dateien häufig und bleiben
 in beiden Richtungen eine Warnung.
 
-² In Ausschreibung und Vereinsmeldeliste, dort außer bei Pflichtzeiten von 0 und Jahrgängen mit
-weniger als vier Ziffern. In den Ergebnislisten eine Warnung, denn echte Protokolle
-verstoßen dagegen.
+² In Ausschreibung und Vereinsmeldeliste, dort außer bei Pflichtzeiten von 0. In den
+Ergebnislisten eine Warnung, denn echte Protokolle verstoßen dagegen; nur Jahrgänge mit weniger als
+vier Ziffern lehnt `write` in jeder Liste ab.
 
 ³ Beide zählen ihre Fälle, statt jeden zu nennen: Eine echte Datei wiederholt Tausende Zeilen.
 Einen Bezug vor seinem Ziel rät die Norm nur ab, die Datei bleibt eindeutig.
@@ -2227,7 +2228,7 @@ nativen Dateien haben 12,4 MB, gepackt 5,4 MB. Damit waren die ersten Grenzen ü
 sind jetzt 350 KB (Abschnitt 10.2), 16 und 8 MB (Abschnitt 11.3). Paket 8 sucht nach Einsparungen
 für den Browser. `read()` braucht 0,40 bis 0,48 der Zeit von 1.2.0, `write()` 0,74.
 
-**Prüfprogramm:** Bei der Meldeliste bestehen in DSV8 277 von 280 Regeln, in DSV7 266 von 269. 1.2.0
+**Prüfprogramm:** Bei der Meldeliste bestehen in DSV8 276 von 280 Regeln, in DSV7 265 von 269. 1.2.0
 bestand 275 und 264.
 
 **Warnungen für Verdächtiges**, das die Norm nicht verbietet: Eine Person startet in einem
@@ -2260,12 +2261,20 @@ erscheint so von selbst im Bericht.
 - Ein Meldeschluss mit unlesbarer Uhrzeit behält sein Datum, etwa bei `24:00`.
 - Beträge wie `5`, `5,0` und `5.00` werden mit Warnung gelesen und immer als `5,00` geschrieben.
   `1.234` bleibt ein Verlust, denn der Punkt kann Tausender trennen.
-- Unwahrscheinliches ist in beiden Richtungen eine Warnung: ein Jahrgang `12`, Klassen von `E` bis
-  `A`, eine Pflichtzeit von 0, eine Wertung für Frauen in einem Wettkampf für Männer und ein
+- Ein Jahrgang `12` ist beim Lesen eine Warnung und beim Schreiben ein Fehler, in jeder Liste.
+- Unwahrscheinliches ist in beiden Richtungen eine Warnung: Klassen von `E` bis `A` oder `30` bis `25`, eine Pflichtzeit von 0, eine Wertung für Frauen in einem Wettkampf für Männer und ein
   Meldeschluss nach dem letzten Abschnitt. Fehlt die Zahl der Teilnehmenden, obwohl eine Wertung auf
   eine Staffel deutet, gibt es einen Hinweis. Keine der 31 echten Ausschreibungen ist betroffen.
-- Vertauschte Jahrgänge gelten und werden so geschrieben, wie sie dastehen. Echte Ausschreibungen
-  tun das hundertfach; gemeldet wird es einmal je Liste (`swapped-bounds`).
+- Vertauschte Jahrgänge gelten und stehen im Modell, wie sie dastehen. Echte Dateien tun das
+  hundertfach; gemeldet wird es einmal je Liste (`swapped-bounds`). `write` nennt den ältesten
+  zuerst, die Bedeutung bleibt gleich. Nur die Meldeliste lehnt sie bei Staffelklassen ab, wie schon
+  1.2.0.
+- Beide Ergebnislisten prüfen Wettkämpfe und Klassen mit demselben Code wie die Ausschreibung
+  (`check/wettkampf.rs`). Ein Verein im Ausland hat weder Kennzahl noch Landesverband. In
+  der Meldeliste ist das ein Fehler, in den Ergebnislisten eine Warnung: 13 Vereine in 8 echten
+  Protokollen verstoßen dagegen, und meist ist wohl die Nation falsch.
+- Zwischenzeiten liegen auf der geschwommenen Strecke, sonst gibt es eine Warnung. Keine echte
+  verstößt dagegen.
 - Eine Altersklasse ab 1000 ist ein Jahrgang, und eine gemischte Strecke ohne Zahl der
   Teilnehmenden ist unklar. Beides ist beim Lesen eine Warnung und beim Schreiben ein Fehler.
 - Eine Zeile `BESONDERES` ohne Text ergibt beim Lesen einen Befund und entfällt beim Schreiben.
@@ -2278,18 +2287,27 @@ echten Ausschreibungen. 28 davon lassen sich wieder schreiben und ergeben beim L
 Modell. Die übrigen drei verstoßen gegen die Norm: ein Verweis auf einen Wettkampf, den es nicht
 gibt, eine Wertung ohne ihren Wettkampf und eine doppelte Kennung.
 
-**Prüfprogramm:** Bei der Ausschreibung bestehen in DSV8 261 von 272 Regeln, in DSV7 251 von 262.
-1.2.0 bestand 247 und 237. Die elf übrigen sind in beiden Versionen dieselben und so gewollt:
+**Prüfprogramm**, bestandene Regeln mit dem berichtigten Programm:
+
+| Liste                  | DSV8        | DSV7        |
+| ---------------------- | ----------- | ----------- |
+| Ausschreibung          | 265 von 272 | 255 von 262 |
+| Meldeliste             | 276 von 280 | 265 von 269 |
+| Vereinsergebnisliste   | 376 von 398 | 375 von 397 |
+| Wettkampfergebnisliste | 369 von 389 | 368 von 388 |
+
+Bei der Ausschreibung sind es in beiden Versionen dieselben sieben, und sie sind so gewollt:
 
 - Aus- und Nachschwimmen nimmt auch die Ausschreibung an, mit Hinweis (drei Regeln).
-- Vertauschte Jahrgänge bleiben stehen (zwei Regeln).
 - Ein Finale ohne Qualifikation ist nur eine Warnung (Abschnitt 13.3).
 - Eine leere Zahl der Teilnehmenden wird nicht zu 1. Sie könnte auch bei einer Staffel fehlen.
 - Fehlt die Pflichtzeile `AUSSCHREIBUNGIMNETZ`, ergänzt der Schreiber sie leer.
 - Eine leere Zeile `BESONDERES` entfällt, statt das Schreiben zu verhindern.
-- Die Warnung, dass eine Wertung nicht zum Geschlecht des Wettkampfs passt, zählt zweimal: Das
-  Programm probiert jedes Geschlecht in nur einer der beiden Zeilen aus. Gelesen und geschrieben
-  wird richtig.
+
+Bei den Ergebnislisten bleiben vor allem Formen, die `write` nur anmahnt, weil echte Protokolle
+dagegen verstoßen: kurze DSV-IDs, Nationen und Landesverbände, auch bei Vereinen im Ausland. Auch
+Zwischenzeiten jenseits der Strecke mahnt `write` nur an; das Programm verlangt eine Ablehnung. Ob jede passende
+Wertung eine Zeile hat, wird nicht geprüft; die Norm ist dort mehrdeutig.
 
 **Fuzzing** fand einen stillen Fehler: `Technik::Unbekannt(" R")` wurde als `R` geschrieben und kam
 als Rücken zurück. Das lehnt der Schreiber jetzt ab.
