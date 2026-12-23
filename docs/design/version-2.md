@@ -2003,14 +2003,16 @@ Schleife über acht weitere Namen: ein Skript statt acht Rundgänge auf npmjs.co
 4. Acht Ziele und das WebAssembly bauen, je Paket **ein** Tarball.
 5. Genau diese Tarballs installieren, laden und testen: auf allen acht Systemen und
    in drei Browsern.
-6. Erst wenn alles grün ist, beide über OIDC mit Provenance veröffentlichen,
+6. Der Job „Pakete sind geprüft“ verlangt den Nachweis, dass jedes System genau diese Tarballs
+   geladen hat.
+7. Erst wenn alles grün ist, beide über OIDC mit Provenance veröffentlichen,
    Vorversionen mit `--tag next`.
 
 **Wiederholen** immer nur den gescheiterten Job (`gh run rerun <Lauf> --failed` oder
 `gh run rerun --job <Job>`), nie den ganzen Lauf: Er baute neu, und eine Datei mit anderem Inhalt
 lehnt `veroeffentlichen.mjs` unter derselben Version ab. So wird auch `dsv-web` nachgeholt: Paket
-einrichten (11.4), `DSV_WEB` auf `ja` setzen, nur diesen Job wiederholen. GitHub erlaubt das
-Wiederholen 30 Tage lang.
+einrichten (11.4), `DSV_WEB` auf `ja` setzen, den Job `dsv` wiederholen. Er überspringt, was schon
+da ist, danach folgt `dsv-web`. GitHub erlaubt das Wiederholen 30 Tage lang.
 
 **Nach 2.0.0** braucht jede Korrektur an 1.x ein eigenes `npm publish --tag v1` in der
 `release.yml` ihres Zweigs. Ohne die Angabe zeigte `latest` wieder auf 1.x.
@@ -2020,8 +2022,9 @@ hat kein Recht, sich bei npm anzumelden; das haben nur die beiden Jobs eines Rel
 
 ### 11.6 Vorschlag: Freigabe vor dem Veröffentlichen
 
-Noch nicht eingerichtet, entscheiden muss der Inhaber. Heute genügt das Recht, ein Release
-anzulegen, um zu veröffentlichen. Zwei Einstellungen im Repository änderten das:
+Noch nicht eingerichtet, entscheiden muss der Inhaber. Heute genügt Schreibrecht, um zu
+veröffentlichen: mit einem Release oder mit einer geänderten `release.yml` auf einem Zweig
+`release-probe/…`. Zwei Einstellungen im Repository änderten das:
 
 - **Umgebung `npm`** mit einer Person, die jede Veröffentlichung freigibt, und nur für Tags `v*`.
   Beide Jobs bekämen `environment: npm`, ebenso die `release.yml` auf `main`. Bei npm gehört die
