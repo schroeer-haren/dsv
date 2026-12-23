@@ -2291,7 +2291,7 @@ gibt, eine Wertung ohne ihren Wettkampf und eine doppelte Kennung.
 als Rücken zurück. Das lehnt der Schreiber jetzt ab.
 
 **Gemessen** (`messen.yml`), mit allen vier Listenarten: Die acht nativen Dateien haben 13,8 MB,
-gepackt 6,0 MB. Im Browser lädt `init()` 331 KB. Eine Ausschreibung von 90 KB liest Version 2 in
+gepackt 6,0 MB. Im Browser lädt `init()` 267 KB. Eine Ausschreibung von 90 KB liest Version 2 in
 0,72 bis 0,89 der Zeit von 1.2.0 und schreibt sie in 0,70 bis 0,85. Das ist weniger Vorsprung als
 bei Protokollen, weil 1.2.0 hier schneller ist; `probes/bench.mjs` hat deshalb eigene Grenzen.
 
@@ -2314,6 +2314,7 @@ Zusammen lädt `init()`:
 | ----------------------------- | ------- | ------- |
 | beide Ergebnislisten          | 247 KB  | 177 KB  |
 | dazu die Meldeliste (Paket 5) | 303 KB  | 235 KB  |
+| alle vier Listen (Paket 6)    | 331 KB  | 267 KB  |
 | acht native Dateien, entpackt | 12,4 MB | 11,6 MB |
 | acht native Dateien, mit gzip | 5,4 MB  | 5,0 MB  |
 
@@ -2325,8 +2326,8 @@ Zusammen lädt `init()`:
 - **Was bleibt,** wächst mit jeder Listenart: das Lesen des Modells aus JSON (bei zwei Listen rund
   100 KB entpackt), Leser und Schreiber. `npm/scripts/wasm-groesse.mjs` schlüsselt es auf.
 
-**Geprüft** in Chromium 161, Firefox 162 und WebKit 27 auf GitHub: 172 Dateien ergeben dasselbe wie
-nativ, darunter 44, deren Listenart noch nicht gelesen wird und denselben Fehler ergibt. `init()`
+**Geprüft** in Chromium 161, Firefox 162 und WebKit 27 auf GitHub: 173 Dateien ergeben dasselbe wie
+nativ, auch beim Umwandeln und beim Anlegen einer Meldung. `init()`
 dauert dort 27 bis 48 ms ohne Netz.
 
 **Vite und Worker:** Vite baut Worker ohne `worker: { format: 'es' }` laut seiner Dokumentation in
