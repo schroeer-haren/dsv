@@ -32,6 +32,7 @@ const MARK = Symbol.for('@schroeer-haren/dsv/error');
 
 /** Der einzige Fehler, den die Bibliothek wirft. */
 export class DsvError extends Error {
+  /** Immer `DsvError`. */
   override readonly name = 'DsvError';
   /** Stabile Kennung. */
   readonly code: DsvErrorCode;

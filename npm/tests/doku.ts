@@ -94,12 +94,14 @@ await test('Jede exportierte Angabe ist beschrieben', () => {
     (symbol.declarations ?? []).some((at) => at.getSourceFile().fileName.includes('/npm/shared/'));
   const visit = (symbol: ts.Symbol, path: string): void => {
     const target = symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol;
-    if (seen.has(target) || !own(target)) return;
+    const [declaration] = target.declarations ?? [];
+    if (seen.has(target) || !own(target) || declaration === undefined) return;
+    // `#feld` ist von außen nicht zu sehen.
+    const name = ts.getNameOfDeclaration(declaration);
+    if (name !== undefined && ts.isPrivateIdentifier(name)) return;
     seen.add(target);
-    const flags = ts.getCombinedModifierFlags(
-      (target.declarations?.[0] ?? source) as ts.Declaration,
-    );
-    if (flags & ts.ModifierFlags.Private || target.name.startsWith('__')) return;
+    const flags = ts.getCombinedModifierFlags(declaration);
+    if (flags & ts.ModifierFlags.Private || /^__/.test(target.name)) return;
     const onlyNamespace = target.flags === ts.SymbolFlags.NamespaceModule;
     if (!onlyNamespace) {
       count++;
