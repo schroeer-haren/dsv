@@ -146,6 +146,7 @@ fn wettkaempfe(rows: Rows<'_, WettkampfRow<'_>>, report: &mut Report) -> Vec<Wet
             ausuebung: kern.ausuebung,
             geschlecht: kern.geschlecht,
             qualifikation: kern.qualifikation,
+            kommentar: source.kommentar(),
         });
     }
     wettkaempfe
@@ -350,7 +351,7 @@ fn staffeln(
         list.push(Staffel {
             id,
             mannschaft,
-            klasse: Wertungsklasse::from_fields(
+            klasse: Wertungsklasse::from_cells(
                 wertungsklasse_typ.value(),
                 mindest_jg_ak.raw(),
                 maximal_jg_ak.raw(),

@@ -204,6 +204,11 @@ pub struct Wettkampf {
     /// Lauf, über den man sich qualifiziert.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub qualifikation: Option<Qualifikation>,
+    /// Kommentar in derselben Zeile der Datei, ohne die Klammern `(*` und `*)`. Die Norm hat kein
+    /// Feld für den Namen einer Sonderform; Programme schreiben ihn hierher. Geschrieben wird er
+    /// nur, wenn er dasteht; ein Semikolon und die Klammern selbst darf er nicht enthalten.
+    #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+    pub kommentar: Option<String>,
     /// Wertungen dieses Wettkampfs.
     #[cfg_attr(feature = "serde", serde(default))]
     pub wertungen: Vec<Wertung>,
@@ -232,6 +237,7 @@ impl Wettkampf {
             geschlecht,
             bestenliste,
             qualifikation: None,
+            kommentar: None,
             wertungen: Vec::new(),
         }
     }

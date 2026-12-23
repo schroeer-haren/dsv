@@ -94,6 +94,8 @@ fn head(liste: &Vereinsmeldeliste, w: &mut RowWriter<'_>) {
                 qualifikationswettkampfart,
             },
         );
+        let place = Place::ROOT.at("wettkaempfe", index);
+        w.kommentar(place, "WETTKAMPF", wettkampf.kommentar.as_ref());
     }
     let verein = &liste.verein;
     w.row(
@@ -201,7 +203,7 @@ fn write_person(person: &Person, place: Place, w: &mut RowWriter<'_>) {
 }
 
 fn write_staffel(staffel: &Staffel, place: Place, w: &mut RowWriter<'_>) {
-    let (typ, von, bis) = staffel.klasse.to_fields();
+    let (typ, von, bis) = staffel.klasse.to_cells();
     w.row(
         place,
         &StmeldungRow {

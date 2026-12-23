@@ -613,6 +613,7 @@ impl Builder {
                 geschlecht,
                 bestenliste: bestenliste.value().unwrap_or_else(Bestenliste::missing),
                 qualifikation,
+                kommentar: source.kommentar(),
                 wertungen: Vec::new(),
             });
             report.locate(source.line, Place::ROOT.at("wettkaempfe", index));
@@ -954,7 +955,7 @@ impl Builder {
                 skip(source, report);
                 continue;
             };
-            let klasse = Wertungsklasse::from_fields(
+            let klasse = Wertungsklasse::from_cells(
                 wertungsklasse_typ.value(),
                 mindest_jg_ak.raw(),
                 maximal_jg_ak.raw(),

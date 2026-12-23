@@ -1,9 +1,15 @@
-use alloc::{string::ToString, vec, vec::Vec};
+use alloc::{
+    borrow::ToOwned,
+    string::{String, ToString},
+    vec,
+    vec::Vec,
+};
 
 use super::{check_cell, check_format};
 use crate::check::rows::{Origin, RowRules};
 use crate::diagnostic::{DiagnosticCode, Finding, ReadError, Report, Severity};
 use crate::document::lexer::{self, BOM, Fields, Lexed, RawElement};
+use crate::document::trim;
 use crate::schema::{
     Cell, ElementDef, FieldDef, FieldType, ListDef, Listenart, ReadCells, Version, list_def,
 };
@@ -42,6 +48,19 @@ pub(crate) struct SourceRow<'a> {
 }
 
 impl<'a> SourceRow<'a> {
+    /// Der Text des Kommentars hinter dem letzten Feld, ohne seine Klammern. Stehen dort
+    /// mehrere, werden sie zu einem.
+    pub(crate) fn kommentar(&self) -> Option<String> {
+        let inside = self.raw.comment?.strip_prefix("(*")?.strip_suffix("*)")?;
+        let text = if inside.contains("(*") || inside.contains("*)") {
+            let text = inside.replace("*)", " ").replace("(*", " ");
+            text.split_whitespace().collect::<Vec<_>>().join(" ")
+        } else {
+            trim(inside).to_owned()
+        };
+        (!text.is_empty()).then_some(text)
+    }
+
     /// Liest die Felder und meldet jeden Mangel daran.
     pub(crate) fn read<T>(
         &self,

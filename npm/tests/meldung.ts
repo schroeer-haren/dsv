@@ -5,7 +5,16 @@ import { test } from 'node:test';
 
 import * as v1 from 'dsv-1';
 
-import { index, isDsvError, read, write, Zeit } from '@schroeer-haren/dsv';
+import {
+  check,
+  DsvDocument,
+  index,
+  isDsvError,
+  read,
+  unpack,
+  write,
+  Zeit,
+} from '@schroeer-haren/dsv';
 import type { DiagnosticCode, Input, Vereinsmeldeliste } from '@schroeer-haren/dsv';
 
 const fixtures = new URL('../../test/fixtures/', import.meta.url);
@@ -180,7 +189,15 @@ await test('Packen und wieder lesen', () => {
   const datei = write(meldung, { version: 8 });
   const { name, bytes } = datei.pack();
   assert.equal(name, '2027-01-10-Haren-SVMusterstadt-Me.DSV8z');
-  assert.deepEqual(read(bytes), read(datei.text));
+  assert.deepEqual(read(bytes), { name: datei.name, ...read(datei.text) });
+  assert.deepEqual(unpack(bytes), { name: datei.name, text: datei.text });
+  assert.deepEqual(unpack(datei.text), { text: datei.text });
+  const document = DsvDocument.parse(bytes);
+  assert.equal(document.name, datei.name);
+  assert.equal(document.text, datei.text);
+  document.setField(2, 'software', 'Neu');
+  assert.match(document.text, /^ERZEUGER:Neu;/m);
+  assert.equal(DsvDocument.parse(datei.text).name, undefined);
   // Auch als Nachricht an einen Worker, dann ohne die Methode.
   assert.equal(structuredClone(datei).text, datei.text);
 
@@ -189,7 +206,107 @@ await test('Packen und wieder lesen', () => {
   const readLimited = (): unknown => read(bytes, { maxUnpackedBytes: 100 });
   assert.equal(codeOf(readLimited), 'too-large');
   const readPart = (): unknown => read(bytes.subarray(0, 200));
-  assert.equal(codeOf(readPart), 'invalid-archive');
+  assert.equal(codeOf(readPart), 'archive-damaged');
+  // Das Kennzeichen für ein Kennwort steht im Verzeichnis am Ende, 8 Bytes hinter dessen Beginn.
+  const encrypted = bytes.slice();
+  const directory = new DataView(bytes.buffer).getUint32(bytes.length - 6, true);
+  encrypted[directory + 8] = 1;
+  for (const open of [read, unpack, DsvDocument.parse]) {
+    assert.equal(
+      codeOf(() => open(encrypted)),
+      'archive-encrypted',
+    );
+    assert.equal(
+      codeOf(() => open(bytes, { maxUnpackedBytes: 100 })),
+      'too-large',
+    );
+  }
+});
+
+await test('Fehler beim Lesen nennen Wert und Zeile als Feld', () => {
+  const fail = (text: string | Uint8Array): unknown => {
+    try {
+      return read(text, { expect: 'Vereinsmeldeliste' });
+    } catch (error) {
+      if (!isDsvError(error)) throw error;
+      const { code, line, value, expected } = error;
+      return { code, line, value, expected };
+    }
+  };
+  const nothing = { line: undefined, value: undefined, expected: undefined };
+  assert.deepEqual(fail('FORMAT:Vereinsmeldeliste;6;'), {
+    ...nothing,
+    code: 'unsupported-version',
+    value: '6',
+    expected: '7, 8',
+  });
+  assert.deepEqual(fail('FORMAT:Vereinsergebnisliste;8;'), {
+    ...nothing,
+    code: 'wrong-listenart',
+    value: 'Vereinsergebnisliste',
+    expected: 'Vereinsmeldeliste',
+  });
+  assert.deepEqual(fail(Uint8Array.of(97, 10, 255)), {
+    ...nothing,
+    code: 'invalid-encoding',
+    line: 2,
+  });
+});
+
+await test('Ein Kommentar am Wettkampf kommt hin und zurück', () => {
+  const mit = (kommentar: string): Input<Vereinsmeldeliste> => ({
+    ...meldung,
+    wettkaempfe: meldung.wettkaempfe.map((wettkampf, i) =>
+      i === 0 ? { ...wettkampf, kommentar } : wettkampf,
+    ),
+  });
+  const { text } = write(mit(' 25 m Brustlage '), { version: 8 });
+  assert.match(text, /^WETTKAMPF:1;E;1;1;50;F;GL;W;;; \(\* 25 m Brustlage \*\)\r$/m);
+  const { liste, complete } = read(text, { expect: 'Vereinsmeldeliste' });
+  assert.ok(complete);
+  assert.equal(liste.wettkaempfe[0]?.kommentar, '25 m Brustlage');
+  assert.equal(liste.wettkaempfe[1]?.kommentar, undefined);
+  assert.equal(write(mit(' '), { version: 8 }).text, write(meldung, { version: 8 }).text);
+  for (const kommentar of ['a; b', 'a *) b', '(* a', 'a\nb']) {
+    assert.deepEqual(rejected(mit(kommentar)), [
+      ['forbidden-character', 'wettkaempfe[0].kommentar'],
+    ]);
+  }
+});
+
+await test('Alle Formfehler auf einmal, dazu die fachlichen', () => {
+  const [person, ...personen] = meldung.personen;
+  const kaputt = {
+    ...meldung,
+    verein: { ...meldung.verein, kennzahl: '12' },
+    abschnitte: [{ ...meldung.abschnitte[0], nummer: Number.NaN }, meldung.abschnitte[1]],
+    ansprechpartner: { name: 'Meier, Anna', email: 5, mail: 'x' },
+    personen: [
+      { ...person, id: new Date() },
+      { ...personen[0], jahrgang: 1850 },
+    ],
+  };
+  const stellen = [
+    ['invalid-input', 'abschnitte[0].nummer'],
+    ['invalid-input', 'personen[0].id'],
+    ['invalid-input', 'verein.kennzahl'],
+    ['invalid-input', 'ansprechpartner.email'],
+    ['invalid-input', 'ansprechpartner.mail'],
+    ['implausible-value', 'personen[1].jahrgang'],
+  ];
+  const sorted = (list: unknown[]): unknown[] => list.map(String).toSorted();
+  assert.deepEqual(sorted(rejected(kaputt)), sorted(stellen));
+  assert.throws(
+    () => check(kaputt as unknown as Input<Vereinsmeldeliste>, { version: 8, language: 'de' }),
+    (error) =>
+      isDsvError(error) &&
+      error.message ===
+        'abschnitte[0].nummer: NaN ist keine endliche Zahl. Dazu 5 weitere Fehler.' &&
+      error.diagnostics.every(({ dataLost }) => !dataLost),
+  );
+  const viele = Array.from({ length: 80 }, () => ({ ...person, id: Number.NaN }));
+  assert.equal(rejected({ ...meldung, personen: viele }).length, 51);
+  assert.equal(rejected({ ...meldung, personen: viele }).at(-1)?.[0], 'too-many-diagnostics');
 });
 
 await test('Nachmelden und Nachschlagen', () => {

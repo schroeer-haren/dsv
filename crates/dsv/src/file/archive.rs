@@ -41,7 +41,6 @@ pub(crate) fn is_archive(data: &[u8]) -> bool {
 /// Der einzige Inhalt eines Archivs.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Unpacked {
-    #[cfg_attr(not(any(test, feature = "tooling")), allow(dead_code, reason = "nur geprüft"))]
     pub(crate) name: String,
     pub(crate) content: Vec<u8>,
 }
@@ -50,7 +49,8 @@ pub(crate) struct Unpacked {
 ///
 /// Gedacht für Dateien von außen: Es zählt die tatsächliche Menge, nicht die Angabe im Archiv.
 /// Ein Name mit Pfad wird abgewiesen, die Prüfsumme muss stimmen. Der Ordner `__MACOSX/`, den
-/// macOS beim Komprimieren hinzufügt, bleibt außer Acht, zählt aber zur Grenze.
+/// macOS beim Komprimieren hinzufügt, bleibt außer Acht, zählt aber zur Grenze. Ein bloßer Ordner
+/// ist keine Datei; steckt sie darin, sagt das ihr Name.
 pub(crate) fn unpack(data: &[u8], limit: usize) -> Result<Unpacked, ReadError> {
     let problem = |reason| ReadError::InvalidArchive { reason };
     let damaged = || problem(ArchiveProblem::Damaged);
@@ -68,18 +68,22 @@ pub(crate) fn unpack(data: &[u8], limit: usize) -> Result<Unpacked, ReadError> {
         return Err(ReadError::TooLarge { limit });
     }
 
-    let mut files = entries.iter().filter(|entry| !entry.name.starts_with(b"__MACOSX/"));
+    let mut files = entries.iter().filter(|entry| {
+        let is_folder = entry.name.ends_with(b"/") && entry.size == 0;
+        !is_folder && !entry.name.starts_with(b"__MACOSX/")
+    });
     let (Some(entry), None) = (files.next(), files.next()) else {
         return Err(problem(ArchiveProblem::WrongFileCount));
     };
+    // Zuerst das Kennwort: Manche Programme nennen dann auch ein eigenes Verfahren.
+    if entry.flags & FLAG_ENCRYPTED != 0 {
+        return Err(problem(ArchiveProblem::Encrypted));
+    }
     let is_deflated = match entry.method {
         DEFLATE => true,
         STORED => false,
         _ => return Err(problem(ArchiveProblem::Unsupported)),
     };
-    if entry.flags & FLAG_ENCRYPTED != 0 {
-        return Err(problem(ArchiveProblem::Unsupported));
-    }
     let name = decode_name(entry)
         .filter(|name| is_plain_name(name))
         .ok_or_else(|| problem(ArchiveProblem::InvalidName))?;
@@ -413,6 +417,11 @@ mod tests {
         assert_eq!(reason(&stored(&[mac])), ArchiveProblem::WrongFileCount);
         let two = stored(&[file("a.DSV8", TEXT), file("b.DSV8", TEXT)]);
         assert_eq!(reason(&two), ArchiveProblem::WrongFileCount);
+        let folder = file("x/", "");
+        assert_eq!(reason(&stored(&[folder])), ArchiveProblem::WrongFileCount);
+        let inside = stored(&[folder, file("x/a.DSV8", TEXT)]);
+        assert_eq!(reason(&inside), ArchiveProblem::InvalidName);
+        assert!(unpack(&stored(&[folder, file(NAME, TEXT)]), LIMIT).is_ok());
         for name in ["../a.DSV8", "/a.DSV8", "x\\a.DSV8", "C:a.DSV8", "..", "a\0.DSV8"] {
             assert_eq!(
                 reason(&stored(&[file(name, TEXT)])),
@@ -459,7 +468,9 @@ mod tests {
         let directory = archive.len() - END_OF_DIRECTORY_SIZE - CENTRAL_HEADER_SIZE - NAME.len();
         let mut encrypted = archive.clone();
         encrypted[directory + 8] |= 1;
-        assert_eq!(reason(&encrypted), ArchiveProblem::Unsupported);
+        assert_eq!(reason(&encrypted), ArchiveProblem::Encrypted);
+        encrypted[directory + 10] = 99;
+        assert_eq!(reason(&encrypted), ArchiveProblem::Encrypted);
         let mut lzma = archive.clone();
         lzma[directory + 10] = 14;
         assert_eq!(reason(&lzma), ArchiveProblem::Unsupported);

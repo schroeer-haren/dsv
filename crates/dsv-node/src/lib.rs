@@ -28,10 +28,16 @@ pub fn pack(name: String, text: String) -> String {
     dsv_bridge::pack(&name, &text)
 }
 
+/// Holt die Datei aus einer gepackten.
+#[napi(catch_unwind)]
+pub fn unpack(data: &[u8], options: String) -> String {
+    dsv_bridge::unpack(data, &options)
+}
+
 /// Zerlegt eine Datei in Zeilen.
 #[napi(catch_unwind)]
-pub fn document(data: &[u8]) -> String {
-    dsv_bridge::document(data)
+pub fn document(data: &[u8], options: String) -> String {
+    dsv_bridge::document(data, &options)
 }
 
 /// Ändert Felder einer Datei.

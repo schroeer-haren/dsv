@@ -18,7 +18,13 @@ fuzz_target!(|data: &[u8]| {
     };
     let text = format!("FORMAT:Vereinsmeldeliste;8;\r\n{text}");
     let packed = PackedFile::new("a.DSV8", &text).unwrap();
-    assert_eq!(options.read(&packed.bytes), options.read(&text));
+    let unpacked = options.unpack(&packed.bytes).unwrap();
+    assert_eq!((unpacked.name.as_deref(), &unpacked.text), (Some("a.DSV8"), &text));
+    let ohne_namen = options.read(&packed.bytes).map(|mut reading| {
+        reading.name = None;
+        reading
+    });
+    assert_eq!(ohne_namen, options.read(&text));
     let short = ReadOptions::new().max_unpacked_bytes(text.len() - 1).read(&packed.bytes);
     assert_eq!(short, Err(ReadError::TooLarge { limit: text.len() - 1 }));
 });

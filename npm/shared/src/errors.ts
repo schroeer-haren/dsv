@@ -37,7 +37,11 @@ export type DsvErrorCode =
   | 'not-yet-supported'
   | 'wrong-listenart'
   | 'too-large'
-  | 'invalid-archive'
+  | 'archive-damaged'
+  | 'archive-encrypted'
+  | 'archive-unsupported'
+  | 'archive-file-count'
+  | 'archive-file-name'
   | 'not-packable'
   | 'invalid-list'
   | 'invalid-input'
@@ -53,6 +57,13 @@ export type DsvErrorCode =
 // Über Paketgrenzen hinweg gleich, damit ein Fehler aus dem einen Paket im anderen zählt.
 const MARK = Symbol.for('@schroeer-haren/dsv/error');
 
+/** Einzelheiten eines Fehlers. */
+interface ErrorDetails extends ErrorOptions {
+  line?: number;
+  value?: string;
+  expected?: string;
+}
+
 /** Der einzige Fehler, den die Bibliothek wirft. */
 export class DsvError extends Error {
   override readonly name = 'DsvError';
@@ -60,6 +71,12 @@ export class DsvError extends Error {
   readonly code: DsvErrorCode;
   /** Alle Befunde; beim Schreiben und bei falscher Eingabe gefüllt. */
   readonly diagnostics: Diagnostic[];
+  /** Zeile der Datei, ab 1, etwa bei `invalid-encoding`. */
+  declare readonly line?: number;
+  /** Was in der Datei steht, etwa die Version bei `unsupported-version`. */
+  declare readonly value?: string;
+  /** Was erwartet war. */
+  declare readonly expected?: string;
   /** @internal */
   readonly [MARK] = true;
 
@@ -67,11 +84,14 @@ export class DsvError extends Error {
     code: DsvErrorCode,
     message: string,
     diagnostics: Diagnostic[] = [],
-    options?: ErrorOptions,
+    { cause, line, value, expected }: ErrorDetails = {},
   ) {
-    super(message, options);
+    super(message, cause === undefined ? undefined : { cause });
     this.code = code;
     this.diagnostics = diagnostics;
+    if (line !== undefined) this.line = line;
+    if (value !== undefined) this.value = value;
+    if (expected !== undefined) this.expected = expected;
   }
 }
 

@@ -620,7 +620,41 @@ fn gepackt_ergibt_dasselbe() {
     let datei = dsv::write(&meldung(), Version::Dsv8).unwrap();
     let gepackt = datei.pack().unwrap();
     assert_eq!(gepackt.name, "2027-01-10-Haren-SVMusterstadt-Me.DSV8z");
-    assert_eq!(dsv::read(&gepackt.bytes).unwrap(), dsv::read(datei.text()).unwrap());
+    let mut gelesen = dsv::read(&gepackt.bytes).unwrap();
+    assert_eq!(gelesen.name.take().as_deref(), Some(datei.name()));
+    assert_eq!(gelesen, dsv::read(datei.text()).unwrap());
+    let entpackt = dsv::unpack(&gepackt.bytes).unwrap();
+    assert_eq!((entpackt.name.as_deref(), &*entpackt.text), (Some(datei.name()), datei.text()));
+    assert_eq!(dsv::unpack(datei.text()).unwrap().name, None);
+    let dokument = dsv::Document::parse(&gepackt.bytes).unwrap();
+    assert_eq!((dokument.name(), dokument.as_str()), (Some(datei.name()), datei.text()));
     let error = dsv::write(&meldung(), Version::Dsv7).unwrap().pack().unwrap_err();
     assert_eq!(error, dsv::PackError::NotDsv8);
+}
+
+/// Der Kommentar zum ersten Wettkampf, wenn die Zeile so endet.
+fn kommentar(ende: &str) -> Option<String> {
+    let zeile = MELDUNG.lines().find(|zeile| zeile.starts_with("WETTKAMPF:")).unwrap();
+    let text = MELDUNG.replacen(zeile, &format!("{zeile}{ende}"), 1);
+    let gelesen = dsv::read_as::<Vereinsmeldeliste>(&text).unwrap();
+    assert!(gelesen.is_complete());
+    gelesen.liste.wettkaempfe.into_iter().next()?.kommentar
+}
+
+#[test]
+fn kommentar_am_wettkampf() {
+    let cases = [
+        ("", None),
+        (" (* 25m Brustlage *)", Some("25m Brustlage")),
+        ("(*eng*)  ", Some("eng")),
+        (" (**)", None),
+        (" (* a *) (* b *)", Some("a b")),
+        (" (* a (* b *)", Some("a b")),
+        (" (* a; b *)", Some("a; b")),
+        // Eine eigene Zeile gehört zu keinem Wettkampf.
+        ("\r\n(* Mittagspause *)", None),
+    ];
+    for (ende, erwartet) in cases {
+        assert_eq!(kommentar(ende).as_deref(), erwartet, "{ende:?}");
+    }
 }

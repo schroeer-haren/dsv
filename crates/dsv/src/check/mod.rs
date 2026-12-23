@@ -22,8 +22,8 @@ pub(crate) fn check_klasse(
     if report.is_reading() {
         return;
     }
-    let (typ, von, bis) = klasse.to_fields();
-    let read = Wertungsklasse::from_fields(Some(typ), &von, &bis);
+    let (typ, von, bis) = klasse.to_cells();
+    let read = Wertungsklasse::from_cells(Some(typ), &von, &bis);
     if let Some(mismatch) = klasse.mismatch().filter(|_| read.mismatch().is_none()) {
         report.push(
             Finding::new(DiagnosticCode::InvalidValue)

@@ -3,17 +3,17 @@
 // `sealed::Sealed` ist außerhalb des Crates nicht benennbar und darf interne Typen nennen.
 #![allow(private_interfaces)]
 
-use alloc::vec::Vec;
+use alloc::{borrow::Cow, string::String, vec::Vec};
 
 use crate::check as rules;
 use crate::diagnostic::{
     Diagnostic, DiagnosticCode, Direction, Finding, Loss, Place, ReadError, Report, Severity,
     WriteError,
 };
-use crate::document::lexer;
-#[cfg(feature = "zip")]
-use crate::file::archive;
+use crate::document::{Document, lexer};
 use crate::file::{DsvFile, FileName, Replaced};
+#[cfg(feature = "zip")]
+use crate::file::{UnpackedFile, archive};
 use crate::format::{self, RowSource, RowWriter};
 use crate::model::ergebnisliste::Ergebnisart;
 use crate::model::{Ergebnisliste, Vereinsmeldeliste};
@@ -23,6 +23,8 @@ use crate::schema::{Listenart, Version, list_def};
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Reading<L = Liste> {
+    /// Name der Datei, die in einer gepackten steckt; `None` bei einer ungepackten.
+    pub name: Option<String>,
     /// Version der Datei.
     pub version: Version,
     /// Der Inhalt.
@@ -300,13 +302,59 @@ impl ReadOptions {
     ///
     /// Wie [`read_as`](fn@read_as).
     pub fn read_as<L: Model>(&self, data: impl AsRef<[u8]>) -> Result<Reading<L>, ReadError> {
-        let data = data.as_ref();
+        let (name, content) = self.open(data.as_ref())?;
+        read_text(&content).map(|reading| Reading { name, ..reading })
+    }
+
+    /// Nimmt eine Datei als [`Document`] an, auch eine gepackte. Wie [`Document::parse`], aber
+    /// mit der eigenen Grenze.
+    ///
+    /// # Errors
+    ///
+    /// Wie [`Document::parse`].
+    pub fn document(&self, data: impl AsRef<[u8]>) -> Result<Document, ReadError> {
+        let (name, content) = self.open(data.as_ref())?;
+        Ok(Document::new(name, lexer::decode(&content)?))
+    }
+
+    /// Holt die Datei aus einer gepackten (`.DSV8z`), ohne sie zu deuten.
+    ///
+    /// Eine ungepackte Datei kommt unverändert zurück, nur ohne Namen. So braucht niemand vorher
+    /// nachzusehen, was er bekommen hat.
+    ///
+    /// # Errors
+    ///
+    /// Wenn sich die Datei nicht entpacken lässt, leer oder nicht in UTF-8 geschrieben ist.
+    #[cfg(feature = "zip")]
+    pub fn unpack(&self, data: impl AsRef<[u8]>) -> Result<UnpackedFile, ReadError> {
+        let (name, content) = self.open(data.as_ref())?;
+        Ok(UnpackedFile { name, text: lexer::decode(&content)?.into() })
+    }
+
+    /// Der Inhalt und, bei einer gepackten Datei, sein Name.
+    #[cfg_attr(
+        not(feature = "zip"),
+        allow(clippy::unnecessary_wraps, clippy::unused_self, reason = "gibt es nur gepackt")
+    )]
+    fn open<'a>(&self, data: &'a [u8]) -> Result<(Option<String>, Cow<'a, [u8]>), ReadError> {
         #[cfg(feature = "zip")]
         if archive::is_archive(data) {
-            return read_text(&archive::unpack(data, self.max_unpacked_bytes)?.content);
+            let archive::Unpacked { name, content } =
+                archive::unpack(data, self.max_unpacked_bytes)?;
+            return Ok((Some(name), Cow::Owned(content)));
         }
-        read_text(data)
+        Ok((None, Cow::Borrowed(data)))
     }
+}
+
+/// Holt die Datei aus einer gepackten, siehe [`ReadOptions::unpack`].
+///
+/// # Errors
+///
+/// Wie [`ReadOptions::unpack`].
+#[cfg(feature = "zip")]
+pub fn unpack(data: impl AsRef<[u8]>) -> Result<UnpackedFile, ReadError> {
+    ReadOptions::new().unpack(data)
 }
 
 fn read_text<L: Model>(data: &[u8]) -> Result<Reading<L>, ReadError> {
@@ -323,7 +371,7 @@ fn read_text<L: Model>(data: &[u8]) -> Result<Reading<L>, ReadError> {
     liste.check(&mut report);
     let (diagnostics, losses) = report.finish();
     liste.set_losses(losses);
-    Ok(Reading { version, liste, diagnostics })
+    Ok(Reading { name: None, version, liste, diagnostics })
 }
 
 /// Prüft ein Modell, ohne es zu schreiben: dieselben Befunde wie bei [`write`](fn@write).

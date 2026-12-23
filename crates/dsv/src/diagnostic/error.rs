@@ -59,29 +59,45 @@ pub enum ReadError {
 pub enum ArchiveProblem {
     /// Beschädigt, abgeschnitten oder größer als angegeben.
     Damaged,
-    /// Verschlüsselt, mehrteilig, ZIP64 oder anders als mit Deflate gepackt.
+    /// Mit einem Kennwort geschützt.
+    Encrypted,
+    /// Mehrteilig, ZIP64 oder anders als mit Deflate gepackt.
     Unsupported,
     /// Nicht genau eine Datei im Archiv.
     WrongFileCount,
-    /// Der Name der Datei darin enthält einen Pfad oder Steuerzeichen.
+    /// Die Datei darin liegt in einem Ordner, oder ihr Name enthält Steuerzeichen.
     InvalidName,
 }
 
 impl ArchiveProblem {
+    const fn code(self) -> &'static str {
+        match self {
+            Self::Damaged => "archive-damaged",
+            Self::Encrypted => "archive-encrypted",
+            Self::Unsupported => "archive-unsupported",
+            Self::WrongFileCount => "archive-file-count",
+            Self::InvalidName => "archive-file-name",
+        }
+    }
+
     pub(super) const fn describe(self, language: Language) -> &'static str {
         match (self, language) {
             (Self::Damaged, Language::De) => "Sie ist beschädigt",
             (Self::Damaged, Language::En) => "it is damaged",
+            (Self::Encrypted, Language::De) => "Sie ist mit einem Kennwort geschützt",
+            (Self::Encrypted, Language::En) => "it is protected by a password",
             (Self::Unsupported, Language::De) => {
-                "Sie ist verschlüsselt, aufgeteilt, im Format ZIP64 oder ungewöhnlich gepackt"
+                "Sie ist aufgeteilt, im Format ZIP64 oder ungewöhnlich gepackt"
             }
-            (Self::Unsupported, Language::En) => {
-                "it is encrypted, split, in ZIP64 format or packed unusually"
-            }
+            (Self::Unsupported, Language::En) => "it is split, in ZIP64 format or packed unusually",
             (Self::WrongFileCount, Language::De) => "Sie muss genau eine Datei enthalten",
             (Self::WrongFileCount, Language::En) => "it must contain exactly one file",
-            (Self::InvalidName, Language::De) => "Der Name der Datei darin ist unzulässig",
-            (Self::InvalidName, Language::En) => "the name of the file inside is not allowed",
+            (Self::InvalidName, Language::De) => {
+                "Die Datei darin liegt in einem Ordner oder hat einen unzulässigen Namen"
+            }
+            (Self::InvalidName, Language::En) => {
+                "the file inside is in a folder or has a name that is not allowed"
+            }
         }
     }
 }
@@ -146,7 +162,7 @@ impl ReadError {
             Self::NotYetSupported { .. } => "not-yet-supported",
             Self::WrongListenart { .. } => "wrong-listenart",
             Self::TooLarge { .. } => "too-large",
-            Self::InvalidArchive { .. } => "invalid-archive",
+            Self::InvalidArchive { reason } => reason.code(),
         }
     }
 

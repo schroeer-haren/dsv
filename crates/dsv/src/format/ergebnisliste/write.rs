@@ -102,7 +102,9 @@ fn wettkaempfe(liste: &Ergebnisliste, w: &mut RowWriter<'_>) {
             qualifikation: wettkampf.qualifikation.clone(),
         };
         let row = kern.cells().join(wettkampf.bestenliste.clone());
-        w.row(Place::ROOT.at("wettkaempfe", index), &row);
+        let place = Place::ROOT.at("wettkaempfe", index);
+        w.row(place, &row);
+        w.kommentar(place, "WETTKAMPF", wettkampf.kommentar.as_ref());
     }
     write_wertungen(&liste.wettkaempfe, w);
 }
@@ -274,7 +276,7 @@ fn protokoll_staffel(staffel: &Staffel, place: Place, w: &mut RowWriter<'_>) {
 }
 
 fn verein_staffel(staffel: &Staffel, place: Place, w: &mut RowWriter<'_>) {
-    let fields = staffel.klasse.as_ref().map(Wertungsklasse::to_fields);
+    let fields = staffel.klasse.as_ref().map(Wertungsklasse::to_cells);
     let (typ, von, bis) = match fields {
         Some((typ, von, bis)) => (Some(typ), Some(von), Some(bis)),
         None => (None, None, None),

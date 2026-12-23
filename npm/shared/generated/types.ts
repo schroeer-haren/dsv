@@ -291,6 +291,12 @@ export namespace Ergebnisliste {
     bestenliste: Bestenliste;
     /** Lauf, über den man sich qualifiziert. */
     qualifikation?: Qualifikation;
+    /**
+     * Kommentar in derselben Zeile der Datei, ohne die Klammern `(*` und `*)`. Die Norm hat kein
+     * Feld für den Namen einer Sonderform; Programme schreiben ihn hierher. Geschrieben wird er
+     * nur, wenn er dasteht; ein Semikolon und die Klammern selbst darf er nicht enthalten.
+     */
+    kommentar?: string;
     /** Wertungen dieses Wettkampfs. */
     wertungen: Array<Wertung>;
   }
@@ -524,6 +530,12 @@ export namespace Vereinsmeldeliste {
     geschlecht: Geschlecht;
     /** Lauf, über den man sich qualifiziert. */
     qualifikation?: Qualifikation;
+    /**
+     * Kommentar in derselben Zeile der Datei, ohne die Klammern `(*` und `*)`. Die Norm hat kein
+     * Feld für den Namen einer Sonderform; Programme schreiben ihn hierher. Geschrieben wird er
+     * nur, wenn er dasteht; ein Semikolon und die Klammern selbst darf er nicht enthalten.
+     */
+    kommentar?: string;
   }
 
   /** Der meldende Verein. */

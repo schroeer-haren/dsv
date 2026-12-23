@@ -4,8 +4,8 @@
 const versuch = (tun) => {
   try {
     return tun();
-  } catch ({ name, code, message, diagnostics }) {
-    return { name, code, message, diagnostics };
+  } catch ({ name, code, message, diagnostics, line, value, expected }) {
+    return { name, code, message, diagnostics, line, value, expected };
   }
 };
 
@@ -19,18 +19,28 @@ export function ergebnis(dsv, bytes) {
       const { name, text, diagnostics } = datei;
       const packen = versuch(() => {
         const { name, bytes } = datei.pack();
-        const { liste, diagnostics } = dsv.read(bytes);
-        return { name, bytes: Array.from(bytes), liste, diagnostics };
+        const gelesen = dsv.read(bytes);
+        const dokument = dsv.DsvDocument.parse(bytes);
+        const entpackt = [dsv.unpack(bytes), dokument.name, dokument.text];
+        return { name, bytes: Array.from(bytes), gelesen, entpackt };
       });
       return { name, text, diagnostics, packen };
     });
   const pruefen = liste && versuch(() => dsv.check(liste, { version, language: 'de' }));
+  const formfehler =
+    liste &&
+    versuch(() => {
+      const { wettkaempfe } = liste;
+      const kaputt = { ...liste, veranstaltung: { ort: 5 }, erzeuger: Number.NaN };
+      dsv.check({ ...kaputt, wettkaempfe: [{}, ...wettkaempfe] }, { version, language: 'de' });
+    });
+  const entpacken = versuch(() => dsv.unpack(bytes));
   const dokument = versuch(() => {
     const document = dsv.DsvDocument.parse(bytes);
     const { text, listenart } = document;
     return { text, listenart, zeilen: document.lines(), elemente: document.elements() };
   });
-  return JSON.stringify({ lesen, schreiben, pruefen, dokument });
+  return JSON.stringify({ lesen, schreiben, pruefen, formfehler, entpacken, dokument });
 }
 
 export async function summe(text) {

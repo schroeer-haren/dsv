@@ -7,7 +7,8 @@ export interface Bridge {
   check(liste: string, options: string): string;
   write(liste: string, options: string): string;
   pack(name: string, text: string): string;
-  document(data: Uint8Array): string;
+  unpack(data: Uint8Array, options: string): string;
+  document(data: Uint8Array, options: string): string;
   documentSetFields(data: Uint8Array, edits: string): string;
 }
 
@@ -24,6 +25,9 @@ interface Failure {
   code: DsvErrorCode;
   message: string;
   diagnostics: Diagnostic[];
+  line?: number;
+  value?: string;
+  expected?: string;
 }
 
 /** Ruft die Hülle auf und macht aus einem Fehler einen `DsvError`. */
@@ -39,8 +43,8 @@ export function call<T>(use: (bridge: Bridge) => string): T {
     throw new DsvError('internal', 'The DSV library failed unexpectedly.', [], { cause });
   }
   if ('error' in response) {
-    const { code, message, diagnostics } = response.error;
-    throw new DsvError(code, message, diagnostics);
+    const { code, message, diagnostics, ...details } = response.error;
+    throw new DsvError(code, message, diagnostics, details);
   }
   return response.ok as T;
 }

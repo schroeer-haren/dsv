@@ -72,6 +72,9 @@ impl Bauer<'_, '_> {
                 self.vielleicht(|b| b.code(&["V", "Z"], Wettkampfart::from_code))?;
             wettkampf.qualifikation = Some(qualifikation);
         }
+        if self.u.ratio(1, 8)? {
+            wettkampf.kommentar = Some(self.text()?);
+        }
         Ok(wettkampf)
     }
 

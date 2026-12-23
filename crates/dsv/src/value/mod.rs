@@ -163,12 +163,15 @@ mod tests {
         for row in table("/klassen") {
             let text = |index: usize| row[index].as_str().unwrap();
             let typ = Klassentyp::from_code(text(0), Version::Dsv8);
-            let klasse = Wertungsklasse::from_fields(Some(typ), text(1), text(2));
+            let klasse = Wertungsklasse::from_cells(Some(typ), text(1), text(2));
             assert_eq!(klasse, value(&row[3]), "{row:?}");
 
             // Geschrieben und wieder gelesen bleibt die Bedeutung.
-            let (typ, von, bis) = klasse.to_fields();
-            assert_eq!(Wertungsklasse::from_fields(Some(typ), &von, &bis), klasse, "{row:?}");
+            let (typ, von, bis) = klasse.to_cells();
+            assert_eq!(Wertungsklasse::from_cells(Some(typ), &von, &bis), klasse, "{row:?}");
+
+            assert_eq!(Wertungsklasse::from_fields(text(0), text(1), text(2)), klasse, "{row:?}");
+            assert_eq!(value::<[String; 3]>(&row[4]), klasse.to_fields(), "{row:?}");
         }
         for row in table("/umfasst") {
             let klasse: Wertungsklasse = value(&row[0]);
@@ -194,7 +197,7 @@ mod tests {
                     }
                     "WERTUNG" => {
                         let typ = Klassentyp::from_code(fields[3], Version::Dsv7);
-                        let klasse = Wertungsklasse::from_fields(Some(typ), fields[4], fields[5]);
+                        let klasse = Wertungsklasse::from_cells(Some(typ), fields[4], fields[5]);
                         assert!(!matches!(klasse, Wertungsklasse::Unbekannt { .. }), "{fields:?}");
                         if let Wertungsklasse::Jahrgang { von: Some(von), bis: Some(bis) } = klasse
                             && von > bis

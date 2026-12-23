@@ -199,6 +199,9 @@ impl Bauer<'_, '_> {
                     b.vielleicht(|b| b.code(&["V", "Z"], Wettkampfart::from_code))?;
                 Ok(qualifikation)
             })?;
+            if self.u.ratio(1, 8)? {
+                wettkampf.kommentar = Some(self.text()?);
+            }
             for _ in 0..self.u.int_in_range(1..=2)? {
                 id += 1;
                 let id = if self.frei()? { self.u.arbitrary()? } else { id };
