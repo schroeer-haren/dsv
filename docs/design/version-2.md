@@ -1363,9 +1363,9 @@ export interface Diagnostic {
 export class DsvError extends Error {
   readonly code: DsvErrorCode; // 'invalid-encoding', 'unsupported-version', 'invalid-list', …
   readonly diagnostics: Diagnostic[]; // beim Schreiben gefüllt
-  readonly line?: number;
-  readonly value?: string; // etwa die Version bei 'unsupported-version'
-  readonly expected?: string;
+  readonly line: number | undefined;
+  readonly value: string | undefined; // etwa die Version bei 'unsupported-version'
+  readonly expected: string | undefined;
 }
 export function isDsvError(error: unknown): error is DsvError;
 

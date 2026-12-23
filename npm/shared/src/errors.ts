@@ -59,9 +59,9 @@ const MARK = Symbol.for('@schroeer-haren/dsv/error');
 
 /** Einzelheiten eines Fehlers. */
 interface ErrorDetails extends ErrorOptions {
-  line?: number;
-  value?: string;
-  expected?: string;
+  line?: number | undefined;
+  value?: string | undefined;
+  expected?: string | undefined;
 }
 
 /** Der einzige Fehler, den die Bibliothek wirft. */
@@ -72,11 +72,11 @@ export class DsvError extends Error {
   /** Alle Befunde; beim Schreiben und bei falscher Eingabe gefüllt. */
   readonly diagnostics: Diagnostic[];
   /** Zeile der Datei, ab 1, etwa bei `invalid-encoding`. */
-  declare readonly line?: number;
+  readonly line: number | undefined;
   /** Was in der Datei steht, etwa die Version bei `unsupported-version`. */
-  declare readonly value?: string;
+  readonly value: string | undefined;
   /** Was erwartet war. */
-  declare readonly expected?: string;
+  readonly expected: string | undefined;
   /** @internal */
   readonly [MARK] = true;
 
@@ -89,9 +89,10 @@ export class DsvError extends Error {
     super(message, cause === undefined ? undefined : { cause });
     this.code = code;
     this.diagnostics = diagnostics;
-    if (line !== undefined) this.line = line;
-    if (value !== undefined) this.value = value;
-    if (expected !== undefined) this.expected = expected;
+    // Immer setzen: Safari legt an jedem Fehler selbst `line` an, die Zeile im Skript.
+    this.line = line;
+    this.value = value;
+    this.expected = expected;
   }
 }
 
