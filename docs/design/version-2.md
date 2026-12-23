@@ -911,8 +911,11 @@ Zahl der Felder bestimmt beim Schreiben allein die Bibliothek.
 // Lesen. Nimmt &[u8], &str, Vec<u8>; eine .DSV8z wird am Inhalt erkannt und entpackt.
 pub fn read(data: impl AsRef<[u8]>) -> Result<Reading, ReadError>;
 pub fn read_as<L: Model>(data: impl AsRef<[u8]>) -> Result<Reading<L>, ReadError>;
+/// Name und Text der Datei in einer .DSV8z; eine ungepackte kommt ohne Namen zurück.
+pub fn unpack(data: impl AsRef<[u8]>) -> Result<UnpackedFile, ReadError>;
 
 pub struct Reading<L = Liste> {
+    pub name: Option<String>,                               // Datei in einer gepackten
     pub version: Version,
     pub liste: L,
     pub diagnostics: Vec<Diagnostic>,
@@ -983,7 +986,8 @@ impl WriteError { pub fn diagnostics(&self) -> &[Diagnostic]; }
 
 // Verlustfreie Ebene. Liest jede Version und jede Listenart, auch DSV6.
 impl Document {
-    pub fn parse(data: impl AsRef<[u8]>) -> Result<Document, ReadError>;
+    pub fn parse(data: impl AsRef<[u8]>) -> Result<Document, ReadError>;   // auch gepackt
+    pub fn name(&self) -> Option<&str>;                    // Datei in einer gepackten
     pub fn as_str(&self) -> &str;
     pub fn as_bytes(&self) -> &[u8];
     pub fn listenart(&self) -> Option<&str>;
@@ -1024,6 +1028,10 @@ impl Datum   { pub fn new(jahr: u16, monat: u8, tag: u8) -> Option<Datum>; /* ja
 impl Uhrzeit { pub fn new(stunde: u8, minute: u8) -> Option<Uhrzeit>; /* stunde(), minute() */ }
 // Alle vier: Copy, Ord, FromStr, Display. Datum zeigt sich als 2027-01-10, Zeit kurz als 1:02,45.
 // Strecke und Wertungsklasse: Display, etwa „4×50 m“ und „Jahrgang 2012 und jünger“.
+impl Wertungsklasse {                                      // wie in der Datei: "JG", "2012", "0"
+    pub fn from_fields(typ: &str, von: &str, bis: &str) -> Wertungsklasse;
+    pub fn to_fields(&self) -> [String; 3];
+}
 
 // Jeder Code-Typ. Die Version zählt, weil derselbe Code Verschiedenes heißen kann (Abschnitt 6.7).
 impl Technik {
@@ -1266,6 +1274,8 @@ export interface ReadOptions {
   language?: Language;
 }
 export interface Reading<L extends Liste = Liste> {
+  /** Name der Datei, die in einer gepackten steckt. */
+  name?: string;
   version: Version;
   liste: L;
   diagnostics: Diagnostic[];
@@ -1314,8 +1324,15 @@ export interface DsvFile {
   pack(): { name: string; bytes: Uint8Array };
 }
 
+/** Name und Text der Datei in einer .DSV8z; eine ungepackte kommt ohne Namen zurück. */
+export function unpack(
+  data: Uint8Array | ArrayBuffer | string,
+  options?: UnpackOptions, // language, maxUnpackedBytes
+): { name?: string; text: string };
+
 export class DsvDocument {
-  static parse(data: Uint8Array | ArrayBuffer | string): DsvDocument;
+  static parse(data: Uint8Array | ArrayBuffer | string, options?: UnpackOptions): DsvDocument;
+  readonly name: string | undefined; // Datei in einer gepackten
   readonly text: string;
   readonly listenart: string | undefined;
   readonly version: string | undefined;
@@ -1346,6 +1363,9 @@ export interface Diagnostic {
 export class DsvError extends Error {
   readonly code: DsvErrorCode; // 'invalid-encoding', 'unsupported-version', 'invalid-list', …
   readonly diagnostics: Diagnostic[]; // beim Schreiben gefüllt
+  readonly line?: number;
+  readonly value?: string; // etwa die Version bei 'unsupported-version'
+  readonly expected?: string;
 }
 export function isDsvError(error: unknown): error is DsvError;
 
@@ -1367,7 +1387,11 @@ export const Betrag: {
 export const Datum: { parse(text: string): Datum }; // prüft den Kalender
 export const Uhrzeit: { parse(text: string): Uhrzeit };
 export const Strecke: { format(strecke: Strecke): string };
-export const Wertungsklasse: { format(klasse: Wertungsklasse): string };
+export const Wertungsklasse: {
+  fromFields(typ: string, von: string, bis: string): Wertungsklasse; // 'JG', '2012', '0'
+  toFields(klasse: Wertungsklasse): [typ: string, von: string, bis: string];
+  format(klasse: Wertungsklasse): string;
+};
 // Ungültige Werte ergeben überall einen DsvError mit dem Code `invalid-input`.
 
 // Jeder Code-Typ, hier Technik
@@ -2199,9 +2223,23 @@ echten Meldelisten, jedes Mal bei verschiedenen Personen.
 übrig, steht dort `Ort` und die Kennzahl oder `Verein`, dazu eine Warnung mit dem echten Namen.
 
 **Falsche Eingaben** erklärt die Brücke in der Sprache des Aufrufs und mit einem Hinweis, etwa auf
-`Zeit.parse`. Doppelte Einträge nennen den Start oder die Stelle in der Besetzung.
+`Zeit.parse`. `invalid-input` nennt alle Stellen mit falscher Form auf einmal, höchstens 50, und
+dazu, was an den übrigen Angaben fachlich falsch ist: Jede kaputte Angabe bekommt einen Ersatzwert,
+und das Lesen beginnt von vorn (`dsv-bridge/src/repair.rs`). Was von einem Ersatzwert herrühren
+kann, etwa ein Verweis ins Leere, bleibt weg. Ein Test setzt an jede Stelle zweier Modelle neun
+falsche Werte und verlangt, dass ein zweiter Fehler sichtbar bleibt. Doppelte Einträge nennen den Start oder die Stelle in der Besetzung.
 
-**Gepackte Dateien** erkennt `read` am Inhalt. Entpackt werden höchstens 16 MiB, gezählt nach der
+**Ein Kommentar am Wettkampf** steht als `kommentar` im Modell. Für den Namen einer Sonderform hat
+die Norm kein Feld; 24 der 31 echten Ausschreibungen beschreiben ihre Wettkämpfe hinter der Zeile.
+Die Norm erlaubt Kommentare „innerhalb einer Datei“, solange sie in einer Zeile bleiben; wo in der Zeile,
+sagt sie nicht. Geschrieben wird er nur, wenn er angegeben ist. Ein Semikolon, `(*`, `*)` und
+Steuerzeichen lehnt `write` ab, weil sie die Zeile für andere Programme verändern könnten.
+
+**Gepackte Dateien** erkennen `read` und `Document` am Inhalt; `unpack` gibt Namen und Text heraus.
+Jeder Grund, aus dem das scheitert, hat seinen eigenen Code: `archive-damaged`,
+`archive-encrypted`, `archive-unsupported`, `archive-file-count`, `archive-file-name` und
+`too-large`. Einzelheiten stehen am `DsvError` in denselben Feldern wie an einem Befund: `line`,
+`value` und `expected`, etwa die gefundene Version. Entpackt werden höchstens 16 MiB, gezählt nach der
 Angabe und nach der tatsächlichen Menge. Pfade, mehrere Dateien, Verschlüsselung und falsche
 Prüfsummen sind ein `ReadError`. Gelesen wird auch eine gepackte DSV7-Datei, geschrieben nicht: Die
 Norm erlaubt das Packen erst seit DSV8.
