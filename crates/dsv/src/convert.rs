@@ -118,13 +118,6 @@ impl Changes {
             });
         }
     }
-
-    /// `false` bleibt stehen: In DSV7 sagt es dasselbe wie keine Angabe, und nichts geht verloren.
-    fn lastschrift(&mut self, value: &mut Option<bool>, path: &str) {
-        if *value == Some(true) {
-            self.dropped(value, path, ToString::to_string);
-        }
-    }
 }
 
 /// Die Ergebnislisten haben in beiden Versionen dieselben Felder. Codes, die es erst ab DSV8
@@ -142,7 +135,10 @@ pub(crate) fn vereinsmeldeliste(
         return;
     }
     let show = |geschlecht: &Geschlecht| geschlecht.json_name().to_owned();
-    changes.lastschrift(&mut liste.verein.lastschrift, "verein.lastschrift");
+    // Ohne Angabe liest DSV8 „nein“. Das sagt in DSV7 dasselbe wie keine Angabe und bleibt stehen.
+    if liste.verein.lastschrift == Some(true) {
+        changes.dropped(&mut liste.verein.lastschrift, "verein.lastschrift", ToString::to_string);
+    }
     for (index, person) in liste.kampfrichter.iter_mut().enumerate() {
         let path = format!("kampfrichter[{index}].geschlecht");
         changes.dropped(&mut person.geschlecht, path, show);
@@ -178,6 +174,7 @@ pub(crate) fn wettkampfdefinitionsliste(
             let kontoinhaber = &mut bankverbindung.kontoinhaber;
             changes.dropped(kontoinhaber, "bankverbindung.kontoinhaber", Clone::clone);
         }
-        changes.lastschrift(&mut liste.lastschrift, "lastschrift");
+        // Auch ein „nein“: Die Zeile steht nur da, wenn jemand sie wollte, und entfällt.
+        changes.dropped(&mut liste.lastschrift, "lastschrift", ToString::to_string);
     }
 }

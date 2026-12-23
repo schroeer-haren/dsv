@@ -30,6 +30,7 @@ npm install @schroeer-haren/dsv@next
 | `wettkampfByKey`, `personById` und weitere Verzeichnisse  | `index(liste)`                                                       |
 | `decodeZeit`, `encodeZeit`                                | `Zeit.parse`, `Zeit.format`                                          |
 | `decodeDatum`, `encodeDatum`, `decodeUhrzeit`, …          | entfallen: Datum und Uhrzeit sind Text, `'2027-01-10'` und `'09:00'` |
+| `maximalJgAk` leer: „wie das Minimum“                     | **`bis` fehlt: „und jünger“**, siehe [Achtung](#achtung-klasse-ohne-obergrenze) |
 | `isZeroZeit`                                              | entfällt: Eine fehlende Zeit ist `undefined`                         |
 | `VeranstaltungV7`, `WettkampfV8` und weitere Elementtypen | entfallen; Felder einer Zeile liest `element.field('…')`             |
 
@@ -273,6 +274,102 @@ datei.text.includes('STARTPN:1;1;00:01:12,10;'); // → true
 datei.name; // → '2027-01-10-Haren-SVHaren-Me.DSV8'
 datei.pack().name; // → '2027-01-10-Haren-SVHaren-Me.DSV8z'
 ```
+
+### Achtung: Klasse ohne Obergrenze
+
+**Fehlt bei einer Klasse `bis`, heißt das jetzt „und jünger“.** In 1.x hieß ein leeres oder fehlendes
+`maximalJgAk` „wie das Minimum“. Wer nur den Namen des Felds ändert, meldet eine Staffel still in der
+falschen Klasse. Für einen einzelnen Jahrgang oder eine einzelne Altersklasse stehen in 2.0 beide
+Grenzen da:
+
+| Gemeint                | 1.x                                             | 2.0                                         |
+| ---------------------- | ----------------------------------------------- | ------------------------------------------- |
+| nur Jahrgang 2012      | `{ mindestJgAk: '2012' }`                       | `{ typ: 'jahrgang', von: 2012, bis: 2012 }` |
+| Jahrgang 2012 und jünger | `{ mindestJgAk: '2012', maximalJgAk: '0' }`     | `{ typ: 'jahrgang', von: 2012 }`            |
+| nur Masters 100+       | `{ mindestJgAk: '100+' }`                       | `{ typ: 'altersklasse', von: '100+', bis: '100+' }` |
+
+**Vorher (1.x)**
+
+```ts
+import { buildVereinsmeldeliste } from '@schroeer-haren/dsv';
+
+const text = buildVereinsmeldeliste(
+  {
+    erzeuger: { software: 'Beispiel', version: '1.0', kontakt: 'info@example.org' },
+    veranstaltung: {
+      bezeichnung: 'Synthetischer Wettkampf',
+      ort: 'Haren',
+      bahnlaenge: '25',
+      zeitmessung: 'HANDZEIT',
+    },
+    abschnitte: [{ nummer: 1, datum: { day: 10, month: 1, year: 2027 }, anfangszeit: 540 }],
+    wettkaempfe: [
+      {
+        nummer: 12,
+        art: 'E',
+        abschnittsnr: 1,
+        anzahlStarter: 4,
+        einzelstrecke: 50,
+        technik: 'L',
+        ausuebung: 'GL',
+        geschlecht: 'W',
+      },
+    ],
+    verein: {
+      bezeichnung: 'SV Haren',
+      kennzahl: 1234,
+      landesschwimmverband: 9,
+      nationenkuerzel: 'GER',
+    },
+    ansprechpartner: { name: 'Meier, Anna', email: 'anna@example.org' },
+    staffeln: [
+      {
+        nummerDerMannschaft: 1,
+        veranstaltungsIdStaffel: 1,
+        wertungsklasseTyp: 'JG',
+        mindestJgAk: '2012', // ohne maximalJgAk: nur dieser Jahrgang
+        starts: [{ wettkampfnr: 12 }],
+      },
+    ],
+  },
+  { version: 8 },
+);
+text.includes('STMELDUNG:1;1;JG;2012;;'); // → true
+```
+
+**Nachher (2.0)**
+
+```ts
+import { readFile } from 'node:fs/promises';
+import { neueMeldung, read, write } from '@schroeer-haren/dsv';
+import type { Wertungsklasse } from '@schroeer-haren/dsv';
+
+const { liste: ausschreibung } = read(await readFile('ausschreibung.dsv8'), {
+  expect: 'Wettkampfdefinitionsliste',
+});
+
+const melden = (klasse: Wertungsklasse): string =>
+  write(
+    {
+      ...neueMeldung(ausschreibung, {
+        erzeuger: { software: 'Beispiel', version: '1.0', kontakt: 'info@example.org' },
+        verein: { name: 'SV Haren', kennzahl: '1234', landesverband: 9, nation: 'GER' },
+        ansprechpartner: { name: 'Meier, Anna', email: 'anna@example.org' },
+      }),
+      staffeln: [{ id: 1, mannschaft: 1, klasse, starts: [{ wettkampf: 12 }] }],
+    },
+    { version: 8 },
+  ).text;
+
+// Richtig: nur Jahrgang 2012
+melden({ typ: 'jahrgang', von: 2012, bis: 2012 }).includes('STMELDUNG:1;1;JG;2012;2012;'); // → true
+
+// Falsch übertragen: Die Staffel startet in „2012 und jünger“
+melden({ typ: 'jahrgang', von: 2012 }).includes('STMELDUNG:1;1;JG;2012;0;'); // → true
+```
+
+Aus den drei Feldern einer Datei baut `Wertungsklasse.fromFields('JG', '2012', '')` die richtige
+Klasse, denn es kennt die Regel für das leere Feld.
 
 ## Befunde und Fehler
 

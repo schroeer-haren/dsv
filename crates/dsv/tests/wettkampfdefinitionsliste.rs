@@ -391,11 +391,16 @@ fn nach_dsv7() {
     assert_eq!(neu.liste.lastschrift, None);
     assert!(dsv::write(&neu.liste, Version::Dsv7).is_ok());
 
-    // „Nein“ gilt in DSV7 auch ohne Angabe; es geht also nichts verloren.
+    // Auch ein „nein“ nennt der Bericht: Die Zeile entfällt.
     let nein = read(&LASTSCHRIFT.replace("LASTSCHRIFT:J;", "LASTSCHRIFT:N;")).liste;
     assert_eq!(nein.lastschrift, Some(false));
     let neu = dsv::convert(nein, Version::Dsv7);
-    assert!(neu.changes.iter().all(|c| c.path != "lastschrift"), "{:?}", neu.changes);
+    let lastschrift = neu.changes.iter().find(|c| c.path == "lastschrift").unwrap();
+    assert_eq!(
+        (lastschrift.kind, lastschrift.before.as_deref()),
+        (ChangeKind::Dropped, Some("false"))
+    );
+    assert_eq!(neu.liste.lastschrift, None);
     assert!(dsv::write(&neu.liste, Version::Dsv7).is_ok());
 }
 
@@ -815,4 +820,27 @@ fn kommentar_bleibt_beim_wettkampf() {
     assert_eq!(read(datei.text()).liste, liste);
     // In die Meldung gehört er nicht: Den hat der Veranstalter für sich geschrieben.
     assert!(neue_meldung(&text).wettkaempfe.iter().all(|w| w.kommentar.is_none()));
+}
+
+/// Eine Meldung ohne Kennzahl, obwohl der Verein einem Landesverband angehört, kommt nicht durch.
+#[test]
+fn neue_meldung_ohne_kennzahl() {
+    let meldung = |verein: Verein| {
+        read(VOLL).liste.neue_meldung(
+            Erzeuger::new("Vereinsverwaltung", "3.2", "info@example.org"),
+            verein,
+            Kontakt::new("Meier, Anna", "anna@example.org"),
+        )
+    };
+    let errors = |verein| {
+        let found = dsv::check(&meldung(verein), Version::Dsv8).into_iter();
+        found
+            .filter(|d| d.severity == Severity::Error)
+            .filter(|d| d.path.as_deref() == Some("verein.kennzahl"))
+            .map(|d| d.code)
+            .collect::<Vec<_>>()
+    };
+    let verein = || Verein::new("SV Musterstadt", "GER").landesverband(17);
+    assert_eq!(errors(verein()), [DiagnosticCode::ConditionalFieldRequired]);
+    assert_eq!(errors(verein().kennzahl("1234".parse().unwrap())), []);
 }

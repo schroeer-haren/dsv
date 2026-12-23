@@ -46,7 +46,8 @@ pub(crate) fn check_klasse(
 }
 
 /// Vereine im Ausland haben weder Kennzahl noch Landesverband. Ein deutscher Verein mit
-/// Kennzahl gehört dem DSV an und damit einem Landesverband.
+/// Kennzahl gehört dem DSV an und damit einem Landesverband. Umgekehrt hat jeder Verein eines
+/// Landesverbands eine Kennzahl; nur Auswahlmannschaften (99) kennen ihre nicht immer.
 ///
 /// Deutsche Vereine ohne beides gibt es: Echte Dateien führen Gliederungen der DLRG so.
 fn check_vereinsdaten(
@@ -78,6 +79,16 @@ fn check_vereinsdaten(
     if nation == "GER" {
         if kennzahl.is_some() && landesverband == Some(0) {
             wrong("landesschwimmverband", "0".to_owned(), "1..18, 99");
+        }
+        if kennzahl.is_none() && landesverband.is_some_and(|verband| (1..=18).contains(&verband)) {
+            report.push(
+                Finding::new(DiagnosticCode::ConditionalFieldRequired)
+                    .severity(severity)
+                    .place(place)
+                    .element("VEREIN")
+                    .field("vereinskennzahl")
+                    .expected("0001..9999"),
+            );
         }
         return;
     }

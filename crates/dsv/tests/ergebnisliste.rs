@@ -1146,3 +1146,20 @@ fn zwischenzeiten_liegen_auf_der_strecke() {
         assert_eq!(als_staffel, expected, "{starter:?} {einzel} {meter}");
     }
 }
+
+/// Beide Ergebnislisten warnen nur. `fuer_verein` wählt nach der Kennzahl; ohne eine gibt es keine
+/// Liste.
+#[test]
+fn fehlende_kennzahl_ist_eine_warnung() {
+    let zeile = VEREIN.lines().find(|line| line.starts_with("VEREIN:")).unwrap();
+    let mut liste = read(&VEREIN.replace(zeile, "VEREIN:SV Musterstadt;0;10;GER;")).liste;
+    assert_eq!(liste.fuer_verein(Kennzahl::new(0).unwrap()), None);
+    for listenart in [Ergebnisart::Vereinsergebnisliste, Ergebnisart::Wettkampfergebnisliste] {
+        liste.listenart = listenart;
+        let found = dsv::check(&liste, Version::Dsv8);
+        let path = Some("vereine[0].kennzahl");
+        let found = found.iter().find(|d| d.path.as_deref() == path).unwrap();
+        let expected = (DiagnosticCode::ConditionalFieldRequired, Severity::Warning);
+        assert_eq!((found.code, found.severity), expected);
+    }
+}

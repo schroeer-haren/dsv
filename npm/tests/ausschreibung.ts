@@ -10,6 +10,7 @@ import {
   Ausuebung,
   Bahnlaenge,
   Bestenliste,
+  convert,
   Geschlecht,
   isDsvError,
   Meldegeldtyp,
@@ -288,5 +289,16 @@ await test('Grenzen an der offenen Klasse sind ein Fehler', () => {
       isDsvError(error) &&
       error.code === 'invalid-input' &&
       error.diagnostics.some(({ path }) => path?.startsWith('wettkaempfe[0].wertungen[0]')),
+  );
+});
+
+await test('Beim Wechsel nach DSV7 nennt convert auch eine verneinte Lastschrift', () => {
+  const datei = readFileSync(new URL('synth/lastschrift-dsv8.dsv8', fixtures), 'utf8');
+  const { changes } = convert(ausschreibung(datei.replace('LASTSCHRIFT:J;', 'LASTSCHRIFT:N;')), {
+    version: 7,
+  });
+  assert.deepEqual(
+    changes.filter(({ path }) => path === 'lastschrift'),
+    [{ kind: 'dropped', path: 'lastschrift', before: 'false' }],
   );
 });

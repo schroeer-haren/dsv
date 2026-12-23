@@ -92,11 +92,13 @@ pub(crate) struct Allowed {
     since: Option<Version>,
     only_in: Option<Listenart>,
     pub(crate) note: Note,
+    /// Siehe [`warned`](Self::warned).
+    pub(crate) warned: bool,
 }
 
 impl Allowed {
     pub(crate) const fn new(code: &'static str) -> Self {
-        Self { code, since: None, only_in: None, note: Note::Regular }
+        Self { code, since: None, only_in: None, note: Note::Regular, warned: false }
     }
 
     pub(crate) const fn since(self, version: Version) -> Self {
@@ -113,6 +115,11 @@ impl Allowed {
 
     pub(crate) const fn gap(self) -> Self {
         Self { note: Note::Gap, ..self }
+    }
+
+    /// Eine Lücke, die vermutlich doch ein Fehler der Datei ist: Warnung statt Hinweis.
+    pub(crate) const fn warned(self) -> Self {
+        Self { warned: true, ..self }
     }
 
     pub(crate) fn applies(&self, version: Version, listenart: Listenart) -> bool {

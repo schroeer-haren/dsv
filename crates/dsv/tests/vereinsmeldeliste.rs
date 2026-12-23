@@ -264,11 +264,18 @@ fn starts_passen_zum_wettkampf() {
 fn verein_passt_zu_seiner_nation() {
     let code = DiagnosticCode::ImplausibleValue;
     let (kennzahl, verband) = ((code, "verein.kennzahl"), (code, "verein.landesverband"));
-    let cases: [(&str, Option<u16>, u16, Errors<'_>); 8] = [
+    let fehlt = (DiagnosticCode::ConditionalFieldRequired, "verein.kennzahl");
+    let cases: [(&str, Option<u16>, u16, Errors<'_>); 13] = [
         ("GER", Some(1234), 18, &[]),
         ("GER", Some(100), 99, &[]),
         // Etwa eine Gliederung der DLRG.
         ("GER", None, 0, &[]),
+        ("GER", Some(0), 0, &[]),
+        // Eine Auswahl, deren Kennzahl nicht bekannt ist.
+        ("GER", None, 99, &[]),
+        ("GER", None, 1, &[fehlt]),
+        ("GER", None, 18, &[fehlt]),
+        ("GER", Some(0), 17, &[fehlt]),
         ("GER", Some(1234), 0, &[verband]),
         ("GER", Some(1234), 19, &[verband]),
         ("AUT", None, 0, &[]),
@@ -721,5 +728,36 @@ fn saetze_kuerzen_lange_elementnamen() {
     for befund in &gelesen.diagnostics {
         let satz = befund.message(Language::De);
         assert!(!satz.contains(&"Mustermann Max ".repeat(3)), "{satz}");
+    }
+}
+
+/// Beim Lesen ist die fehlende Kennzahl eine Warnung; die Datei bleibt benutzbar.
+#[test]
+fn fehlende_kennzahl_beim_lesen() {
+    let zeile = MELDUNG.lines().find(|line| line.starts_with("VEREIN:")).unwrap();
+    let gelesen = read(&MELDUNG.replace(zeile, "VEREIN:SV Musterstadt;0;10;GER;J;"));
+    let found = gelesen.diagnostics.iter().find(|d| d.path.as_deref() == Some("verein.kennzahl"));
+    let found = found.unwrap();
+    let expected = (DiagnosticCode::ConditionalFieldRequired, Severity::Warning);
+    assert_eq!((found.code, found.severity), expected);
+    assert!(!gelesen.has_errors() && gelesen.is_complete());
+}
+
+/// Die Tabelle nennt Aus- und Nachschwimmen hier nicht. Eine echte Meldeliste führt eines; deshalb
+/// eine Warnung und kein Fehler. Zwischenlauf und Finale bleiben ein Hinweis.
+#[test]
+fn aus_und_nachschwimmen_sind_eine_warnung() {
+    let zeile = MELDUNG.lines().find(|line| line.starts_with("WETTKAMPF:5;E;")).unwrap();
+    for (art, severity) in
+        [("A", Severity::Warning), ("N", Severity::Warning), ("F", Severity::Info)]
+    {
+        let anders = zeile.replacen(";E;", &format!(";{art};"), 1);
+        let gelesen = read(&MELDUNG.replace(zeile, &anders));
+        let index = gelesen.liste.wettkaempfe.iter().position(|w| w.nummer == 5).unwrap();
+        let path = format!("wettkaempfe[{index}].art");
+        for found in [gelesen.diagnostics, dsv::check(&gelesen.liste, Version::Dsv8)] {
+            let found = found.iter().find(|d| d.path.as_deref() == Some(&path)).unwrap();
+            assert_eq!((found.code, found.severity), (DiagnosticCode::UnlistedCode, severity));
+        }
     }
 }

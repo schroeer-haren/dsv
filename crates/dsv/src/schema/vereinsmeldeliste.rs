@@ -23,8 +23,8 @@ elements! {
         wettkampfnr: "wettkampfnr" => u16, required, range(0..=999);
         /// Art des Wettkampfes.
         wettkampfart: "wettkampfart" => Wettkampfart[
-            Vorlauf, Zwischenlauf.gap(), Finale.gap(), Entscheidung, Ausschwimmen.gap(),
-            Nachschwimmen.gap()
+            Vorlauf, Zwischenlauf.gap(), Finale.gap(), Entscheidung,
+            Ausschwimmen.gap().warned(), Nachschwimmen.gap().warned()
         ], required;
         /// Nummer des Abschnitts, in dem der Wettkampf stattfindet.
         abschnittsnr: "abschnittsnr" => u8, required, range(0..=99);

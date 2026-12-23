@@ -79,7 +79,10 @@ fn check_cell(
         None => problem(DiagnosticCode::NotInVersion, None, String::new()),
         Some(allowed) => match allowed.note {
             Note::Regular if code == raw => None,
-            Note::Gap => problem(DiagnosticCode::UnlistedCode, None, String::new()),
+            Note::Gap => {
+                let severity = allowed.warned.then_some(Severity::Warning);
+                problem(DiagnosticCode::UnlistedCode, severity, String::new())
+            }
             Note::Regular | Note::Tolerated if reading => {
                 problem(DiagnosticCode::UnknownCode, Some(Severity::Warning), String::new())
             }
