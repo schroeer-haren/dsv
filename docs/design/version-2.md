@@ -2229,7 +2229,7 @@ nativen Dateien haben 12,4 MB, gepackt 5,4 MB. Damit waren die ersten Grenzen ü
 sind jetzt 350 KB (Abschnitt 10.2), 16 und 8 MB (Abschnitt 11.3). Paket 8 sucht nach Einsparungen
 für den Browser. `read()` braucht 0,40 bis 0,48 der Zeit von 1.2.0, `write()` 0,74.
 
-**Prüfprogramm:** Bei der Meldeliste bestehen in DSV8 277 von 280 Regeln, in DSV7 266 von 269. 1.2.0
+**Prüfprogramm:** Bei der Meldeliste bestehen in DSV8 276 von 280 Regeln, in DSV7 265 von 269. 1.2.0
 bestand 275 und 264.
 
 **Warnungen für Verdächtiges**, das die Norm nicht verbietet: Eine Person startet in einem
@@ -2284,18 +2284,29 @@ echten Ausschreibungen. 28 davon lassen sich wieder schreiben und ergeben beim L
 Modell. Die übrigen drei verstoßen gegen die Norm: ein Verweis auf einen Wettkampf, den es nicht
 gibt, eine Wertung ohne ihren Wettkampf und eine doppelte Kennung.
 
-**Prüfprogramm:** Bei der Ausschreibung bestehen in DSV8 261 von 272 Regeln, in DSV7 251 von 262.
-1.2.0 bestand 247 und 237. Die elf übrigen sind in beiden Versionen dieselben und so gewollt:
+**Prüfprogramm**, bestandene Regeln mit dem berichtigten Programm:
+
+| Liste                  | DSV8        | DSV7        |
+| ---------------------- | ----------- | ----------- |
+| Ausschreibung          | 262 von 272 | 252 von 262 |
+| Meldeliste             | 276 von 280 | 265 von 269 |
+| Vereinsergebnisliste   | 377 von 398 | 376 von 397 |
+| Wettkampfergebnisliste | 369 von 389 | 368 von 388 |
+
+Bei der Ausschreibung sind es in beiden Versionen dieselben zehn, und sie sind so gewollt:
 
 - Aus- und Nachschwimmen nimmt auch die Ausschreibung an, mit Hinweis (drei Regeln).
-- Vertauschte Jahrgänge bleiben stehen (zwei Regeln).
 - Ein Finale ohne Qualifikation ist nur eine Warnung (Abschnitt 13.3).
 - Eine leere Zahl der Teilnehmenden wird nicht zu 1. Sie könnte auch bei einer Staffel fehlen.
 - Fehlt die Pflichtzeile `AUSSCHREIBUNGIMNETZ`, ergänzt der Schreiber sie leer.
 - Eine leere Zeile `BESONDERES` entfällt, statt das Schreiben zu verhindern.
-- Die Warnung, dass eine Wertung nicht zum Geschlecht des Wettkampfs passt, zählt zweimal: Das
-  Programm probiert jedes Geschlecht in nur einer der beiden Zeilen aus. Gelesen und geschrieben
-  wird richtig.
+- Drei zählen nur wegen der Warnung, dass ein Geschlecht nicht zum Wettkampf passt: Das Programm
+  ändert es in Wettkampf und Wertung, aber nicht in der Pflichtzeit. Gelesen und geschrieben wird
+  richtig.
+
+Bei den Ergebnislisten bleiben vor allem Formen, die `write` nur anmahnt, weil echte Protokolle
+dagegen verstoßen: kurze DSV-IDs, Nationen und Landesverbände. Nicht geprüft werden Zwischenzeiten
+jenseits der Strecke und ob jede passende Wertung eine Zeile hat.
 
 **Fuzzing** fand einen stillen Fehler: `Technik::Unbekannt(" R")` wurde als `R` geschrieben und kam
 als Rücken zurück. Das lehnt der Schreiber jetzt ab.
