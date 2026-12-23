@@ -133,7 +133,7 @@ dependencies = [
 
 [[package]]
 name = "dsv-bridge"
-version = "2.0.0-beta.4"
+version = "2.0.0"
 dependencies = [
  "dsv-schwimmen",
  "serde",
@@ -142,7 +142,7 @@ dependencies = [
 
 [[package]]
 name = "dsv-node"
-version = "2.0.0-beta.4"
+version = "2.0.0"
 dependencies = [
  "dsv-bridge",
  "napi",
@@ -152,7 +152,7 @@ dependencies = [
 
 [[package]]
 name = "dsv-schwimmen"
-version = "2.0.0-beta.4"
+version = "2.0.0"
 dependencies = [
  "miniz_oxide",
  "proptest",
@@ -164,7 +164,7 @@ dependencies = [
 
 [[package]]
 name = "dsv-wasm"
-version = "2.0.0-beta.4"
+version = "2.0.0"
 dependencies = [
  "dsv-bridge",
  "wasm-bindgen",
@@ -882,7 +882,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "2.0.0-beta.4"
+version = "2.0.0"
 dependencies = [
  "dsv-schwimmen",
  "serde_json",
