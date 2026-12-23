@@ -241,7 +241,7 @@ bietet es erst für einen vorhandenen Crate an.
   `"dsv-1": "npm:@schroeer-haren/dsv@1.2.0"`. Es kann nicht versehentlich
   mitgeändert werden.
 - npm-Marken: `latest` bleibt bis 2.0.0 auf 1.x, Vorversionen erscheinen unter
-  `beta`. Danach erscheinen Korrekturen an 1.x unter `v1`.
+  `next`. Danach erscheinen Korrekturen an 1.x unter `v1`.
 - 1.x endet sechs Monate nach 2.0.0, frühestens wenn SwimDesk umgestellt ist.
 
 ### 3.4 Stabilitätsregeln
@@ -1821,11 +1821,11 @@ mit dem verständlichen Code `wasm-blocked` scheitern.
 | `x86_64-pc-windows-msvc`     | `windows-latest`                       | ebenda                                 |
 | `aarch64-pc-windows-msvc`    | `windows-11-arm`                       | ebenda                                 |
 | `x86_64-apple-darwin`        | `macos-15-intel`                       | ebenda                                 |
-| `aarch64-apple-darwin`       | `macos-15`                             | ebenda                                 |
-| `x86_64-unknown-linux-gnu`   | `ubuntu-24.04`, `--use-napi-cross`     | ebenda und in Debian mit älterer glibc |
-| `aarch64-unknown-linux-gnu`  | `ubuntu-24.04-arm`, `--use-napi-cross` | ebenda und in Debian mit älterer glibc |
-| `x86_64-unknown-linux-musl`  | `ubuntu-24.04`, `--cross-compile`      | dort per `docker run node:22-alpine`   |
-| `aarch64-unknown-linux-musl` | `ubuntu-24.04-arm`, `--cross-compile`  | dort per `docker run node:22-alpine`   |
+| `aarch64-apple-darwin`       | `macos-15-intel`                       | `macos-15`, `macos-26` oder `macos-14` |
+| `x86_64-unknown-linux-gnu`   | `ubuntu-24.04`, `--use-napi-cross`     | ebenda und in AlmaLinux 8 (glibc 2.28) |
+| `aarch64-unknown-linux-gnu`  | `ubuntu-24.04-arm`, `--use-napi-cross` | ebenda und in AlmaLinux 8 (glibc 2.28) |
+| `x86_64-unknown-linux-musl`  | `ubuntu-24.04`, `--cross-compile`      | dort in `node:22-`, `24-`, `26-alpine` |
+| `aarch64-unknown-linux-musl` | `ubuntu-24.04-arm`, `--cross-compile`  | dort in `node:22-`, `24-`, `26-alpine` |
 
 - **glibc**: `--use-napi-cross` baut gegen 2.17. Zugesagt wird 2.28, die
   Untergrenze der offiziellen Node-22-Pakete; ein Schritt liest die verlangten
@@ -1875,8 +1875,8 @@ niemand eine Version ohne ihre Binärdatei installiert, ist so von selbst erfül
 galten 5 und 12 MB, mit drei von vier Listenarten sind es 5,4 und 12,4. Entschieden ist: Die
 Grenze steigt, es bleibt bei **einem** Paket. Acht Plattformpakete müsste der Inhaber einzeln
 bei npm einrichten, und ein paar Megabyte mehr stören eine Serveranwendung nicht. Ein späterer
-Wechsel bliebe möglich, ohne dass Nutzer etwas ändern: Der von napi-rs erzeugte Lader sucht erst
-die Datei neben sich, dann das Plattformpaket.
+Wechsel bliebe möglich, ohne dass Nutzer etwas ändern: `lader.cjs` müsste dann statt der Datei
+neben sich das Plattformpaket nennen.
 
 ### 11.4 Was einmalig von Hand nötig ist
 
@@ -1890,7 +1890,9 @@ npm trust github @schroeer-haren/dsv-web --file release.yml --repo schroeer-hare
 ```
 
 Danach muss innerhalb von zwei Tagen eine Vorversion über GitHub Actions
-erscheinen. Den Platzhalter (leeres Paket mit README) erzeugt ein `xtask`. Bei
+erscheinen, und zwar mit der Repository-Variablen `DSV_WEB` auf `ja`; vorher überspringt
+`release.yml` das Paket. Der Platzhalter ist ein Ordner mit einer `package.json` und einer
+README. Bei
 `@schroeer-haren/dsv` ist nur nachzusehen, dass die bestehende Verknüpfung
 `npm publish` erlaubt; die Releases 1.1.0 und 1.2.0 liefen darüber.
 
@@ -1899,8 +1901,7 @@ Schleife über acht weitere Namen: ein Skript statt acht Rundgänge auf npmjs.co
 
 ### 11.5 Ablauf eines Releases
 
-1. Ein Pull Request setzt die Version in `Cargo.toml` und `package.json` und
-   schreibt das Changelog.
+1. Ein Pull Request setzt die Version überall mit `node npm/scripts/version.mjs 2.0.0-beta.2`.
 2. Ein GitHub-Release mit Tag `vX.Y.Z` startet `release.yml`. Der Dateiname bleibt,
    weil die Verknüpfung bei npm an ihm hängt.
 3. Tag und Versionen vergleichen, alle Prüfungen des Kerns.
@@ -1908,7 +1909,7 @@ Schleife über acht weitere Namen: ein Skript statt acht Rundgänge auf npmjs.co
 5. Genau diese Tarballs installieren, laden und testen: auf allen acht Systemen und
    in drei Browsern.
 6. Erst wenn alles grün ist, beide über OIDC mit Provenance veröffentlichen,
-   Vorversionen mit `--tag beta`. Bricht es zwischen beiden ab, lässt sich der
+   Vorversionen mit `--tag next`. Bricht es zwischen beiden ab, lässt sich der
    Schritt wiederholen; er überspringt, was schon da ist.
 
 ## 12. Nachweis: Gleichheit, Norm, Robustheit, Leistung
