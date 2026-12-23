@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-require-imports -- hier geht es um `require` */
 // Hauptprozess, und ein Fenster mit `nodeIntegration`. Ein gewöhnliches Fenster ist Chromium und
 // bekommt sein Bündel wie jeder Browser.
 const { readFileSync } = require('node:fs');

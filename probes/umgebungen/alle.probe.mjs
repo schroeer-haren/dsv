@@ -25,7 +25,7 @@ await test('Jest mit jsdom', () => {
 
 for (const environment of ['node', 'jsdom', 'happy-dom']) {
   await test(`Vitest mit ${environment}`, () => {
-    const output = run('npx', 'vitest', 'run', `--environment=${environment}`, 'vitest.probe.js');
+    const output = run('npx', 'vitest', 'run', `--environment=${environment}`);
     console.log(environment, output.match(/Fassung: .*/)?.[0]);
   });
 }

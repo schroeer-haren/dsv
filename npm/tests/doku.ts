@@ -35,7 +35,7 @@ const blocks = ['docs/migration-2.md', 'npm/dsv/README.md', 'npm/dsv/README.en.m
 
 /** Aus `ausdruck; // → wert` wird eine Prüfung. */
 const executable = ({ code, old }: (typeof blocks)[number]): string =>
-  `import assert from 'node:assert/strict';\n${code}`
+  `${code.includes('; // → ') ? "import assert from 'node:assert/strict';\n" : ''}${code}`
     .replaceAll("'@schroeer-haren/dsv'", old ? "'dsv-1'" : "'@schroeer-haren/dsv'")
     .replaceAll("'@schroeer-haren/dsv/zip'", "'dsv-1/zip'")
     .replaceAll(/^(\S.*); \/\/ → (.+)$/gm, 'assert.deepEqual($1, $2);');

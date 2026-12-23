@@ -1,6 +1,7 @@
 import { connect } from '../../shared/src/bridge.js';
 import type { Bridge } from '../../shared/src/bridge.js';
 import { DsvError, isDsvError } from '../../shared/src/errors.js';
+import { decoder } from '../../shared/src/text.js';
 import type { FetchedFile, InitOptions, InitSource } from '../../shared/src/init.js';
 
 export * from '../../shared/src/index.js';
@@ -64,7 +65,7 @@ async function load(source: InitSource | undefined): Promise<void> {
     compiled ? source : compile(source),
   ]);
   const [section] = WebAssembly.Module.customSections(module, 'dsv-version');
-  const version = section === undefined ? 'unknown' : new TextDecoder().decode(section);
+  const version = section === undefined ? 'unknown' : decoder.decode(section);
   if (version !== glue.VERSION) {
     throw failed(`the file has version ${version}, but this package needs ${glue.VERSION}`);
   }

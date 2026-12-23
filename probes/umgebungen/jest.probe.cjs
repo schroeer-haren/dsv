@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-require-imports -- hier geht es um `require` */
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { init, isDsvError, read } = require('@schroeer-haren/dsv');

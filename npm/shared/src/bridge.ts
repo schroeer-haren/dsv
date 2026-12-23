@@ -1,5 +1,6 @@
 import { DsvError, isDsvError } from './errors.js';
 import type { Diagnostic, DsvErrorCode } from './errors.js';
+import { encoder } from './text.js';
 
 /** Was beide Hüllen aus Rust bereitstellen: Bytes und JSON-Text hinein, JSON-Text heraus. */
 export interface Bridge {
@@ -53,8 +54,6 @@ export function call<T>(use: (bridge: Bridge) => string): T {
   }
   return response.ok as T;
 }
-
-const encoder = new TextEncoder();
 
 /** Nimmt eine Datei so, wie `fetch`, `File` und `readFile` sie liefern. */
 export function toBytes(data: Uint8Array | ArrayBuffer | string): Uint8Array {
