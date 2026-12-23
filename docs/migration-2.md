@@ -542,6 +542,10 @@ Werte und Befunde liefert wie 1.2.0.
   lässt, steht in `losses`.
 - Nennt eine Datei unter einer Kennung zwei verschiedene Personen, bleiben es zwei. 1.x nahm die
   Angaben der ersten.
+- Die Personen stehen wie in `personById` von 1.x in der Reihenfolge ihrer ersten Ergebniszeile, ihre
+  Starts ebenso. Anders ist die Folge innerhalb eines Wettkampfs: `index(liste).starts(…)` und
+  `staffeln(…)` gehen nach Personen und Staffeln, `wettkampf.starts` in 1.x nach den Zeilen der Datei.
+  Das zeigt sich in fast jedem Protokoll. Wer nach Platz oder Zeit anzeigt, sortiert deshalb selbst.
 - Wiederholt eine Datei eine Zwischenzeit wörtlich, steht sie einmal da. 1.x nannte jede
   Wiederholung; viele Programme schreiben sie je Wertung.
 - Nennt eine Wertung kein Geschlecht, gilt das ihres Wettkampfs. 1.x gab `''` zurück.
