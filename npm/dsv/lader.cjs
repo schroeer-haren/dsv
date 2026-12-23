@@ -1,5 +1,6 @@
 // Die nativen Dateien nach System. Jeder Pfad steht wörtlich da, damit Next.js und Bundler die
 // Dateien finden und mitnehmen; geladen wird nur die eine, die gebraucht wird.
+/* oxlint-disable typescript/no-require-imports -- CommonJS, damit nur eine Datei geladen wird */
 module.exports = {
   'darwin-arm64': () => require('./native/dsv.darwin-arm64.node'),
   'darwin-x64': () => require('./native/dsv.darwin-x64.node'),
