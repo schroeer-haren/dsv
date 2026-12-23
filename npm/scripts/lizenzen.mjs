@@ -43,7 +43,10 @@ Copyright (c) 2020-present LongYinan
 `;
 
 const metadata = QUELLEN.map(({ manifest }) => {
-  const args = ['metadata', '--format-version', '1', '--locked', '--manifest-path', manifest];
+  const args = [
+    ...['metadata', '--format-version', '1', '--locked', '--all-features'],
+    ...['--manifest-path', manifest],
+  ];
   const { packages } = JSON.parse(run('cargo', args));
   return new Map(packages.map((entry) => [`${entry.name} v${entry.version}`, entry]));
 });
