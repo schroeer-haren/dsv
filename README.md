@@ -1,4 +1,8 @@
-# @schroeer-haren/dsv
+# @schroeer-haren/dsv 1.x
+
+> **Hier steht 1.x.** Neu ist [Version 2](https://github.com/schroeer-haren/dsv), mit einer
+> [Anleitung zum Umstieg](https://github.com/schroeer-haren/dsv/blob/main/docs/migration-2.md). 1.x
+> bekommt nur noch Fehler- und Sicherheitskorrekturen; `npm i @schroeer-haren/dsv@1` installiert es.
 
 [![CI](https://github.com/schroeer-haren/dsv/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/schroeer-haren/dsv/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/@schroeer-haren/dsv.svg)](https://www.npmjs.com/package/@schroeer-haren/dsv)
@@ -15,7 +19,7 @@ Schwimm-Verbands – Formate **DSV7** und **DSV8**, alle vier Listenarten.
 ## Installation
 
 ```
-npm i @schroeer-haren/dsv
+npm i @schroeer-haren/dsv@1
 ```
 
 Benötigt Node.js >= 18. Die Bibliothek hat keine Runtime-Abhängigkeiten und wird
@@ -946,7 +950,7 @@ npm run generate   # generierte Elementtypen neu erzeugen
 npm run check      # lint + typecheck + test + build + publint + attw
 ```
 
-Dieselben Schritte laufen bei jedem Push und Pull-Request auf `main`
+Dieselben Schritte laufen bei jedem Push und Pull-Request auf `1.x`
 automatisch über GitHub Actions.
 
 ## Release
@@ -957,8 +961,10 @@ baut, prüft und via **npm Trusted Publishing (OIDC)** mit Provenance nach npm
 veröffentlicht. Es wird kein npm-Token im Repository benötigt.
 
 ```
-gh release create v1.0.0 --title v1.0.0 --generate-notes
+gh release create v1.2.1 --target 1.x --latest=false --title v1.2.1 --generate-notes
 ```
+
+Korrekturen erscheinen unter der Marke `latest-1`; `latest` gehört Version 2.
 
 ## Built With
 

@@ -1,3 +1,5 @@
+# Corrections to 1.x, from the branch `1.x`. Version 2 comes from `main` with its own file; the file
+# name must stay the same everywhere because npm trusted publishing is bound to it.
 name: Release
 
 on:
@@ -53,5 +55,7 @@ jobs:
       - name: Test (Vitest)
         run: npm test
 
+      # Never without a tag: npm would move `latest` from 2.x back to 1.x. `1.x` and `v1` are not
+      # allowed as tags because they are version ranges.
       - name: Publish to npm (trusted publishing via OIDC)
-        run: npm publish
+        run: npm publish --tag latest-1
