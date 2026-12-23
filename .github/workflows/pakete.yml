@@ -47,9 +47,6 @@ jobs:
         include:
           - { target: x86_64-pc-windows-msvc, runner: windows-latest }
           - { target: aarch64-pc-windows-msvc, runner: windows-11-arm }
-          - { target: x86_64-apple-darwin, runner: macos-15-intel }
-          # Übersetzt auf Intel: Runner mit ARM sind knapp, und nur zum Laden braucht es einen.
-          - { target: aarch64-apple-darwin, runner: macos-15-intel }
           - { target: x86_64-unknown-linux-gnu, runner: ubuntu-24.04, flags: --use-napi-cross }
           - { target: aarch64-unknown-linux-gnu, runner: ubuntu-24.04-arm, flags: --use-napi-cross }
           - { target: x86_64-unknown-linux-musl, runner: ubuntu-24.04, flags: --cross-compile }
@@ -97,9 +94,80 @@ jobs:
             npm/dsv/native/*.commit
           if-no-files-found: error
 
+  # Runner mit macOS sind knapp. Findet GitHub keinen, gibt es nach einer Viertelstunde auf und meldet
+  # den Job als abgebrochen. Deshalb gibt es für alles auf macOS mehrere Versuche auf verschiedenen
+  # Fassungen, und gebaut wird für beide Prozessoren auf einem Gerät; welches, ist gleich. Ob die
+  # Dateien laufen, zeigt erst das Laden auf dem jeweiligen Prozessor.
+  #
+  # Eine Fassung, die GitHub nicht mehr anbietet, bricht sofort ab. Die aktuellen stehen unter
+  # https://docs.github.com/en/actions/reference/runners/github-hosted-runners
+  bau-mac-1:
+    name: Bauen darwin, 1. Versuch
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    continue-on-error: true
+    outputs:
+      fertig: ${{ steps.fertig.outputs.fertig }}
+    steps: &bau-mac
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install && rustup target add x86_64-apple-darwin aarch64-apple-darwin
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: darwin
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: npm/package-lock.json
+      - run: npm ci
+        working-directory: npm
+      - name: Beide nativen Module
+        run: |
+          for target in x86_64-apple-darwin aarch64-apple-darwin; do
+            npm --prefix npm run native -- --target $target
+          done
+          test "$(ls npm/dsv/native/*.node | wc -l)" -eq 2
+          for file in npm/dsv/native/*.node; do git rev-parse HEAD > "$file.commit"; done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: native-darwin
+          path: |
+            npm/dsv/native/*.node
+            npm/dsv/native/*.commit
+          if-no-files-found: error
+          overwrite: true
+      - id: fertig
+        run: echo fertig=ja >> "$GITHUB_OUTPUT"
+  bau-mac-2:
+    name: Bauen darwin, 2. Versuch
+    needs: bau-mac-1
+    if: ${{ !cancelled() && needs.bau-mac-1.outputs.fertig != 'ja' }}
+    runs-on: macos-26-intel
+    timeout-minutes: 30
+    continue-on-error: true
+    outputs:
+      fertig: ${{ steps.fertig.outputs.fertig }}
+    steps: *bau-mac
+  bau-mac-3:
+    name: Bauen darwin, 3. Versuch
+    needs: [bau-mac-1, bau-mac-2]
+    if: ${{ !cancelled() && needs.bau-mac-1.outputs.fertig != 'ja' && needs.bau-mac-2.outputs.fertig != 'ja' }}
+    runs-on: macos-15
+    timeout-minutes: 30
+    continue-on-error: true
+    outputs:
+      fertig: ${{ steps.fertig.outputs.fertig }}
+    steps: *bau-mac
+
   packen:
     name: Paket packen
-    needs: nativ
+    needs: [nativ, bau-mac-1, bau-mac-2, bau-mac-3]
+    # Ein Versuch ohne Runner darf nicht aufhalten, was ein späterer geschafft hat. Fehlt eine Datei,
+    # scheitert `vollstaendig.mjs`. Dieselbe Bedingung brauchen alle Jobs danach: Die Vorgabe
+    # `success()` sähe auch hier noch den abgebrochenen Versuch.
+    if: >-
+      ${{ !cancelled() && needs.nativ.result == 'success' && (needs.bau-mac-1.outputs.fertig == 'ja'
+      || needs.bau-mac-2.outputs.fertig == 'ja' || needs.bau-mac-3.outputs.fertig == 'ja') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -164,6 +232,7 @@ jobs:
   form:
     name: Form des Pakets
     needs: packen
+    if: ${{ !cancelled() && needs.packen.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -192,6 +261,7 @@ jobs:
   laden:
     name: Laden ${{ matrix.target }}
     needs: packen
+    if: ${{ !cancelled() && needs.packen.result == 'success' }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     strategy:
@@ -200,7 +270,6 @@ jobs:
         include:
           - { target: win32-x64-msvc, runner: windows-latest }
           - { target: win32-arm64-msvc, runner: windows-11-arm }
-          - { target: darwin-x64, runner: macos-15-intel }
           - { target: linux-x64-gnu, runner: ubuntu-24.04 }
           - { target: linux-arm64-gnu, runner: ubuntu-24.04-arm }
     steps:
@@ -220,6 +289,7 @@ jobs:
   alpine:
     name: Laden linux-${{ matrix.arch }}-musl
     needs: packen
+    if: ${{ !cancelled() && needs.packen.result == 'success' }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     strategy:
@@ -240,66 +310,113 @@ jobs:
               'npm install --no-audit --no-fund --no-save ./dsv.tgz && node pruefe.mjs linux-${{ matrix.arch }}-musl fixtures soll.json'
           done
 
-  # GitHub findet für macOS mit ARM oft keinen Runner und gibt nach einer Viertelstunde auf. Die
-  # Versuche fragen deshalb nacheinander alle drei Fassungen an, die es mit ARM gibt, und nach gut
-  # 45 Minuten noch einmal die erste. Fehlt am Ende das Ergebnis, ist nicht bestanden.
-  #
-  # Eine Fassung, die GitHub nicht mehr anbietet, bricht sofort ab. Die aktuellen stehen unter
-  # https://docs.github.com/en/actions/reference/runners/github-hosted-runners
-  mac-1:
+  # Wie beim Bauen mehrere Versuche, hier je Prozessor. Fehlt am Ende das Ergebnis für einen, ist nicht
+  # bestanden.
+  arm-1:
     name: Laden darwin-arm64, 1. Versuch
     needs: packen
+    if: ${{ !cancelled() && needs.packen.result == 'success' }}
     runs-on: macos-15
     timeout-minutes: 20
     continue-on-error: true
+    env:
+      ZIEL: darwin-arm64
     outputs:
       bestanden: ${{ steps.fertig.outputs.bestanden }}
-    steps: &mac
+    steps: &laden-mac
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/laden
         with:
-          target: darwin-arm64
+          target: ${{ env.ZIEL }}
       - id: fertig
         run: echo bestanden=ja >> "$GITHUB_OUTPUT"
-  mac-2:
+  arm-2:
     name: Laden darwin-arm64, 2. Versuch
-    needs: [packen, mac-1]
-    if: ${{ !cancelled() && needs.packen.result == 'success' && needs.mac-1.outputs.bestanden != 'ja' }}
+    needs: [packen, arm-1]
+    if: ${{ !cancelled() && needs.packen.result == 'success' && needs.arm-1.outputs.bestanden != 'ja' }}
     runs-on: macos-26
     timeout-minutes: 20
     continue-on-error: true
+    env:
+      ZIEL: darwin-arm64
     outputs:
       bestanden: ${{ steps.fertig.outputs.bestanden }}
-    steps: *mac
-  mac-3:
+    steps: *laden-mac
+  arm-3:
     name: Laden darwin-arm64, 3. Versuch
-    needs: [packen, mac-1, mac-2]
+    needs: [packen, arm-1, arm-2]
     if: >-
       ${{ !cancelled() && needs.packen.result == 'success'
-      && needs.mac-1.outputs.bestanden != 'ja' && needs.mac-2.outputs.bestanden != 'ja' }}
+      && needs.arm-1.outputs.bestanden != 'ja' && needs.arm-2.outputs.bestanden != 'ja' }}
     runs-on: xcode-27 # bei GitHub noch als Beta geführt, zum Laden genügt das
     timeout-minutes: 20
     continue-on-error: true
+    env:
+      ZIEL: darwin-arm64
     outputs:
       bestanden: ${{ steps.fertig.outputs.bestanden }}
-    steps: *mac
-  mac-4:
+    steps: *laden-mac
+  arm-4:
     name: Laden darwin-arm64, 4. Versuch
-    needs: [packen, mac-1, mac-2, mac-3]
+    needs: [packen, arm-1, arm-2, arm-3]
     if: >-
       ${{ !cancelled() && needs.packen.result == 'success'
-      && needs.mac-1.outputs.bestanden != 'ja' && needs.mac-2.outputs.bestanden != 'ja'
-      && needs.mac-3.outputs.bestanden != 'ja' }}
+      && needs.arm-1.outputs.bestanden != 'ja' && needs.arm-2.outputs.bestanden != 'ja'
+      && needs.arm-3.outputs.bestanden != 'ja' }}
     runs-on: macos-15
     timeout-minutes: 20
     continue-on-error: true
+    env:
+      ZIEL: darwin-arm64
     outputs:
       bestanden: ${{ steps.fertig.outputs.bestanden }}
-    steps: *mac
+    steps: *laden-mac
+  intel-1:
+    name: Laden darwin-x64, 1. Versuch
+    needs: packen
+    if: ${{ !cancelled() && needs.packen.result == 'success' }}
+    runs-on: macos-15-intel
+    timeout-minutes: 20
+    continue-on-error: true
+    env:
+      ZIEL: darwin-x64
+    outputs:
+      bestanden: ${{ steps.fertig.outputs.bestanden }}
+    steps: *laden-mac
+  intel-2:
+    name: Laden darwin-x64, 2. Versuch
+    needs: [packen, intel-1]
+    if: >-
+      ${{ !cancelled() && needs.packen.result == 'success'
+      && needs.intel-1.outputs.bestanden != 'ja' }}
+    runs-on: macos-26-intel
+    timeout-minutes: 20
+    continue-on-error: true
+    env:
+      ZIEL: darwin-x64
+    outputs:
+      bestanden: ${{ steps.fertig.outputs.bestanden }}
+    steps: *laden-mac
+  intel-3:
+    name: Laden darwin-x64, 3. Versuch
+    needs: [packen, intel-1, intel-2]
+    if: >-
+      ${{ !cancelled() && needs.packen.result == 'success'
+      && needs.intel-1.outputs.bestanden != 'ja'
+      && needs.intel-2.outputs.bestanden != 'ja' }}
+    runs-on: macos-15-intel
+    timeout-minutes: 20
+    continue-on-error: true
+    env:
+      ZIEL: darwin-x64
+    outputs:
+      bestanden: ${{ steps.fertig.outputs.bestanden }}
+    steps: *laden-mac
 
   next:
     name: Next.js 16 in node:26-slim
     needs: packen
+    if: ${{ !cancelled() && needs.packen.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -334,6 +451,7 @@ jobs:
   umgebungen:
     name: Jest, Vitest, Electron, Cloudflare Workers
     needs: packen
+    if: ${{ !cancelled() && needs.packen.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -353,18 +471,34 @@ jobs:
 
   bestanden:
     name: Alle acht Systeme geprüft
-    needs: [packen, form, laden, alpine, mac-1, mac-2, mac-3, mac-4, next, umgebungen]
+    needs:
+      - packen
+      - form
+      - laden
+      - alpine
+      - next
+      - umgebungen
+      - arm-1
+      - arm-2
+      - arm-3
+      - arm-4
+      - intel-1
+      - intel-2
+      - intel-3
     if: always()
     runs-on: ubuntu-24.04
     steps:
       - name: Urteil
         env:
           PFLICHT: ${{ needs.packen.result }} ${{ needs.form.result }} ${{ needs.laden.result }} ${{ needs.alpine.result }} ${{ needs.next.result }} ${{ needs.umgebungen.result }}
-          MAC: ${{ needs.mac-1.outputs.bestanden }}${{ needs.mac-2.outputs.bestanden }}${{ needs.mac-3.outputs.bestanden }}${{ needs.mac-4.outputs.bestanden }}
+          ARM: ${{ needs.arm-1.outputs.bestanden }}${{ needs.arm-2.outputs.bestanden }}${{ needs.arm-3.outputs.bestanden }}${{ needs.arm-4.outputs.bestanden }}
+          INTEL: ${{ needs.intel-1.outputs.bestanden }}${{ needs.intel-2.outputs.bestanden }}${{ needs.intel-3.outputs.bestanden }}
         run: |
-          echo "packen, form, laden, alpine, next, umgebungen: $PFLICHT; macOS mit ARM: ${MAC:-nicht geprüft}"
+          echo "packen, form, laden, alpine, next, umgebungen: $PFLICHT"
+          echo "macOS mit ARM: ${ARM:-nicht geprüft}, mit Intel: ${INTEL:-nicht geprüft}"
           test "$PFLICHT" = 'success success success success success success'
-          test "$MAC" = ja
+          test "$ARM" = ja
+          test "$INTEL" = ja
       # Der Nachweis nennt die Prüfsummen und gilt damit nur für genau diese Pakete.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
