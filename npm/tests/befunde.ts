@@ -26,6 +26,8 @@ const CODES: Record<string, string> = {
 const NEU: Record<string, string> = {
   // Ein Platz von 0 ohne Grund. 1.2.0 prüfte Ergebnisse nur auf Bezüge.
   'conditional-field-required warning PNERGEBNIS.platz': '9 in 2',
+  // Verschiedene Personen einer Meldung mit derselben DSV-ID.
+  'duplicate-entry warning PNMELDUNG.dsvId': '5 in 3',
   // Formen, die 1.2.0 nur in Meldelisten prüfte: fünfstellige DSV-ID und Nation „DK“.
   'implausible-value warning PNERGEBNIS.dsvId': '12 in 2',
   'implausible-value warning PNERGEBNIS.nationalitaet1': '25 in 1',

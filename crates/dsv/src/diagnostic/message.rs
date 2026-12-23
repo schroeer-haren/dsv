@@ -64,6 +64,13 @@ pub(super) fn diagnostic(d: &Diagnostic, language: Language) -> String {
             format!("{subject}: „{value}“ passt nicht zu den übrigen Angaben"),
             format!("{subject}: \"{value}\" does not fit the other values")
         ),
+        DiagnosticCode::ReplacedInFileName => text!(
+            language,
+            format!("Aus „{value}“ lässt sich kein Dateiname bilden; dort steht „{expected}“"),
+            format!(
+                "\"{value}\" cannot be part of the file name, which has \"{expected}\" instead"
+            )
+        ),
         DiagnosticCode::StartTypeMismatch => text!(
             language,
             format!("Die Meldung passt nicht zu Wettkampf {value}"),
@@ -256,10 +263,12 @@ pub(super) fn diagnostic(d: &Diagnostic, language: Language) -> String {
         ),
     };
 
-    // Diese beiden nennen `expected` schon im Satz.
+    // Diese nennen `expected` schon im Satz.
     let mentioned = matches!(
         d.code,
-        DiagnosticCode::MutuallyExclusiveElements | DiagnosticCode::ReferenceBeforeTarget
+        DiagnosticCode::MutuallyExclusiveElements
+            | DiagnosticCode::ReferenceBeforeTarget
+            | DiagnosticCode::ReplacedInFileName
     );
     if !expected.is_empty() && !mentioned && !open_class {
         sentence.push_str(&text!(

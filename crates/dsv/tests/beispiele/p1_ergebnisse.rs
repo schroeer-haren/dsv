@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use dsv::{Ergebnisliste, Zeit};
+use dsv::{Ergebnisliste, Kennzahl, Zeit};
 
 use crate::Test;
 
@@ -13,7 +13,7 @@ fn bestzeiten_eines_vereins() -> Test {
     let index = ergebnisse.index();
 
     let mut zeilen = Vec::new();
-    for person in ergebnisse.personen.iter().filter(|p| p.verein.kennzahl == Some(1234)) {
+    for person in ergebnisse.personen.iter().filter(|p| p.verein.kennzahl == Kennzahl::new(1234)) {
         let mut bestzeiten = BTreeMap::<String, Zeit>::new();
 
         for start in &person.starts {

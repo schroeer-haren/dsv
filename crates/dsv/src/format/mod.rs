@@ -60,6 +60,10 @@ fn check_cell(
     }
     let code = def.spelling(raw);
     let mut matching = def.codes.iter().filter(|allowed| allowed.code == code).peekable();
+    if let Some((_, usual)) = def.alias.filter(|&(alias, _)| alias == raw) {
+        let severity = reading.then_some(Severity::Warning);
+        return problem(DiagnosticCode::UnknownCode, severity, usual.to_owned());
+    }
     if matching.peek().is_none() {
         let mut known: Vec<_> = def
             .codes

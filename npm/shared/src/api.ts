@@ -124,7 +124,7 @@ export function read(
 
 /** Prüft ein Modell, ohne es zu schreiben: dieselben Befunde wie bei `write`. */
 export function check(liste: Input<Liste>, options: CheckOptions): Diagnostic[] {
-  return call((bridge) => bridge.check(stringify(liste), stringify(options)));
+  return call((bridge) => bridge.check(stringify(liste, options.language), stringify(options)));
 }
 
 /**
@@ -133,7 +133,9 @@ export function check(liste: Input<Liste>, options: CheckOptions): Diagnostic[] 
  * Wirft einen `DsvError` mit allen Befunden, wenn mindestens einer ein Fehler ist.
  */
 export function write(liste: Input<Liste>, options: WriteOptions): DsvFile {
-  return new WrittenFile(call((bridge) => bridge.write(stringify(liste), stringify(options))));
+  return new WrittenFile(
+    call((bridge) => bridge.write(stringify(liste, options.language), stringify(options))),
+  );
 }
 
 /** Ein umgewandeltes Modell und was sich dabei geändert hat. */
@@ -157,7 +159,7 @@ type ModellZu<Listenart> = {
  */
 export function convert<L extends Input<Liste>>(
   liste: L,
-  options: { version: Version },
+  options: { version: Version; language?: Language },
 ): Conversion<ModellZu<L['listenart']>> {
   return call((bridge) => bridge.convert(stringify(liste), stringify(options)));
 }

@@ -13,10 +13,10 @@ pub(crate) use super::common::{
     WettkampfRow,
 };
 use super::{
-    Allowed, Cell, ElementDef, FieldDef, FieldType, JgAk, Kennzahl, ListDef, Listenart, Occurrence,
+    Allowed, Cell, ElementDef, FieldDef, FieldType, JgAk, ListDef, Listenart, Occurrence,
     ReadCells, Row, Text, Vorzeichen, WriteCells,
 };
-use crate::value::Zeit;
+use crate::value::{Kennzahl, Zeit};
 
 elements! {
     /// Ein Einsatz im Kampfgericht.

@@ -19,7 +19,7 @@ use crate::schema::codes::{
     Ausuebung, Bestenliste, Enm, Geschlecht, Kampfrichterposition, Nichtwertung, Technik,
     Wettkampfart,
 };
-use crate::value::{Datum, Strecke, Uhrzeit, Wertungsklasse, Zeit};
+use crate::value::{Datum, Kennzahl, Strecke, Uhrzeit, Wertungsklasse, Zeit};
 
 /// Welche der beiden Ergebnisdateien ein Modell beschreibt.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -126,13 +126,16 @@ impl Ergebnisliste {
     ///
     /// `losses` kommen mit, außer sie betreffen erkennbar nur einen anderen Verein.
     #[must_use]
-    pub fn fuer_verein(&self, kennzahl: u16) -> Option<Self> {
+    pub fn fuer_verein(&self, kennzahl: Kennzahl) -> Option<Self> {
+        // „0“ heißt „keine Kennzahl“ und bezeichnet niemanden.
+        let kennzahl = Some(kennzahl).filter(|kennzahl| kennzahl.is_some())?;
         let verein = self.vereine.iter().find(|verein| verein.kennzahl == Some(kennzahl))?;
         // Die Vereinsliste nennt den Verein nur einmal; eine abweichende Schreibweise am Ergebnis
         // hat dort keinen Platz.
         let bezug = Vereinsbezug::new(verein.name.as_str(), verein.kennzahl);
         let gehoert_dazu = |other: &Vereinsbezug| {
-            other.kennzahl.map_or_else(|| other.name == verein.name, |other| other == kennzahl)
+            let nummer = other.kennzahl.filter(|nummer| nummer.is_some());
+            nummer.map_or_else(|| other.name == verein.name, |nummer| nummer == kennzahl)
         };
         let personen = self.personen.iter().filter(|person| gehoert_dazu(&person.verein));
         let staffeln = self.staffeln.iter().filter(|staffel| gehoert_dazu(&staffel.verein));
@@ -363,7 +366,7 @@ pub struct Verein {
     pub name: String,
     /// Vereinskennzahl; fehlt bei Vereinen außerhalb des DSV.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
-    pub kennzahl: Option<u16>,
+    pub kennzahl: Option<Kennzahl>,
     /// Kennzahl des Landesschwimmverbands; zum Schreiben Pflicht.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub landesverband: Option<u16>,
@@ -376,7 +379,7 @@ impl Verein {
     #[must_use]
     pub fn new(
         name: impl Into<String>,
-        kennzahl: Option<u16>,
+        kennzahl: Option<Kennzahl>,
         landesverband: Option<u16>,
         nation: impl Into<String>,
     ) -> Self {
@@ -399,13 +402,13 @@ pub struct Vereinsbezug {
     pub name: String,
     /// Vereinskennzahl; fehlt bei Vereinen außerhalb des DSV.
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
-    pub kennzahl: Option<u16>,
+    pub kennzahl: Option<Kennzahl>,
 }
 
 impl Vereinsbezug {
     /// Verweis auf einen Verein.
     #[must_use]
-    pub fn new(name: impl Into<String>, kennzahl: Option<u16>) -> Self {
+    pub fn new(name: impl Into<String>, kennzahl: Option<Kennzahl>) -> Self {
         Self { name: name.into(), kennzahl }
     }
 }

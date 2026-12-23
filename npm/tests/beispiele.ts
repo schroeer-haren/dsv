@@ -127,7 +127,7 @@ await test('9.6 Ergebnisse lesen, Bestzeiten entnehmen', async () => {
   const nachschlag = index(liste);
   const zeilen: string[] = [];
 
-  for (const person of liste.personen.filter((p) => p.verein.kennzahl === 1234)) {
+  for (const person of liste.personen.filter((p) => p.verein.kennzahl === '1234')) {
     const bestzeiten = new Map<string, Zeit>();
 
     for (const start of person.starts) {
@@ -232,7 +232,7 @@ await test('9.4 und 9.5 Vereinsmeldung schreiben und nachmelden', async () => {
   const meldung = {
     ...neueMeldung(ausschreibung, {
       erzeuger: { software: 'Vereinsverwaltung', version: '3.2', kontakt: 'info@example.org' },
-      verein: { name: 'SV Musterstadt', kennzahl: 1234, landesverband: 9, nation: 'GER' },
+      verein: { name: 'SV Musterstadt', kennzahl: '1234', landesverband: 9, nation: 'GER' },
       ansprechpartner: { name: 'Meier, Anna', email: 'anna@example.org' },
     }),
     personen: [
@@ -311,8 +311,9 @@ await test('9.9 Ergebnisse eines Vereins aus dem Protokoll', async () => {
   const { liste: protokoll } = read(await synth('ergebnis-staffel.dsv7'), {
     expect: 'Ergebnisliste',
   });
-  assert.equal(fuerVerein(protokoll, 4711), undefined);
-  const ergebnisse = fuerVerein(protokoll, 1234);
+  assert.equal(fuerVerein(protokoll, '4711'), undefined);
+  assert.equal(fuerVerein(protokoll, '0'), undefined);
+  const ergebnisse = fuerVerein(protokoll, '1234');
   assert.ok(ergebnisse);
   assert.deepEqual(ergebnisse.vereine.map(({ name }) => name), ['SV Musterstadt']);
   assert.deepEqual(ergebnisse.staffeln.map(({ id }) => id), [9001, 9002]);
@@ -322,5 +323,5 @@ await test('9.9 Ergebnisse eines Vereins aus dem Protokoll', async () => {
   const [erste, zweite] = protokoll.staffeln;
   assert.ok(erste && zweite);
   const doppelt = { ...protokoll, staffeln: [erste, { ...zweite, id: erste.id }] };
-  assert.deepEqual(fuerVerein(doppelt, 1234)?.staffeln.map(({ id }) => id), [9001, 1]);
+  assert.deepEqual(fuerVerein(doppelt, '1234')?.staffeln.map(({ id }) => id), [9001, 1]);
 });

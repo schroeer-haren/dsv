@@ -110,6 +110,8 @@ diagnostic_codes! {
     /// Ein Start passt nicht zum Wettkampf: einzeln zu einer Staffel, als Staffel zu einem
     /// Einzelwettkampf oder zu einem Finale.
     StartTypeMismatch = "start-type-mismatch", read Warning, write Error;
+    /// Der Name von Ort oder Verein hat kein lateinisches Zeichen; im Dateinamen steht ein Ersatz.
+    ReplacedInFileName = "replaced-in-file-name", read Never, write Warning;
     /// Zwei Zeilen zum selben Start widersprechen sich; die erste gilt.
     ConflictingRows = "conflicting-rows", read Warning, write Never;
     /// Der Verein steht nicht in der Liste der Vereine.

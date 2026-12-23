@@ -129,11 +129,11 @@ Ein Abschnitt, in dem die gemeldete Person zur Verfügung steht.
 
 Vorkommen: beliebig oft. Norm DSV8: S. 21.
 
-| Nr. | Feld                 | Datentyp                                              | Pflicht | Werte                                                                                                                     | Bedeutung                            |
-| --: | -------------------- | ----------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
-|   1 | `nummerKampfrichter` | Zahl                                                  | ja      |                                                                                                                           | Nummer der Person aus `KARIMELDUNG`. |
-|   2 | `abschnittsnummer`   | Zahl                                                  | ja      | 0 bis 99                                                                                                                  | Nummer des Abschnitts.               |
-|   3 | `einsatzwunsch`      | [Kampfrichterposition](codes.md#kampfrichterposition) | –       | `SCH`, `STA`, `ZRO`, `ZR`, `ZNO`, `ZN`, `RZN`, `SR`, `WRO`, `WR`, `AUS`, `SP`, `PKF`, `STO`, `ASCH`, `SIB`, `SAUF`, `VER` | Gewünschte Aufgabe im Kampfgericht.  |
+| Nr. | Feld                 | Datentyp                                              | Pflicht | Werte                                                                                                                     | Bedeutung                                                                              |
+| --: | -------------------- | ----------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+|   1 | `nummerKampfrichter` | Zahl                                                  | ja      |                                                                                                                           | Nummer der Person aus `KARIMELDUNG`.                                                   |
+|   2 | `abschnittsnummer`   | Zahl                                                  | ja      | 0 bis 99                                                                                                                  | Nummer des Abschnitts.                                                                 |
+|   3 | `einsatzwunsch`      | [Kampfrichterposition](codes.md#kampfrichterposition) | –       | `SCH`, `STA`, `ZRO`, `ZR`, `ZNO`, `ZN`, `RZN`, `SR`, `WRO`, `WR`, `AUS`, `SP`, `PKF`, `STO`, `ASCH`, `SIB`, `SAUF`, `VER` | Gewünschte Aufgabe im Kampfgericht. `SPR` wird als `SP` gelesen, aber nie geschrieben. |
 
 ## TRAINER
 

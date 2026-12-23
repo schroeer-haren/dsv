@@ -12,7 +12,7 @@ use crate::model::ergebnisliste::{
 };
 use crate::model::{Ergebnisliste, WettkampfKey};
 use crate::schema::codes::Nichtwertung;
-use crate::value::Zeit;
+use crate::value::{Kennzahl, Zeit};
 
 /// Prüft, was erst das Modell zusammenführt: Starts, Ergebnisse und Staffeln. Alles, was sich
 /// an den Zeilen entscheiden lässt, prüft [`super::rows`].
@@ -29,7 +29,7 @@ struct Known<'a> {
     /// Der Wettkampf je Wertung.
     wertungen: BTreeMap<u32, WettkampfKey>,
     /// Vereine mit Kennzahl; die übrigen erkennt man nur am Namen.
-    kennzahlen: BTreeSet<u16>,
+    kennzahlen: BTreeSet<Kennzahl>,
     vereinsnamen: BTreeSet<&'a str>,
 }
 

@@ -67,8 +67,12 @@ impl ArchiveProblem {
         match (self, language) {
             (Self::Damaged, Language::De) => "Sie ist beschädigt",
             (Self::Damaged, Language::En) => "it is damaged",
-            (Self::Unsupported, Language::De) => "Sie ist verschlüsselt oder ungewöhnlich gepackt",
-            (Self::Unsupported, Language::En) => "it is encrypted or packed unusually",
+            (Self::Unsupported, Language::De) => {
+                "Sie ist verschlüsselt, aufgeteilt, im Format ZIP64 oder ungewöhnlich gepackt"
+            }
+            (Self::Unsupported, Language::En) => {
+                "it is encrypted, split, in ZIP64 format or packed unusually"
+            }
             (Self::WrongFileCount, Language::De) => "Sie muss genau eine Datei enthalten",
             (Self::WrongFileCount, Language::En) => "it must contain exactly one file",
             (Self::InvalidName, Language::De) => "Der Name der Datei darin ist unzulässig",

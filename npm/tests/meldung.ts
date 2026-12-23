@@ -45,7 +45,7 @@ const meldung = {
       geschlecht: 'weiblich',
     },
   ],
-  verein: { name: 'SV Musterstadt', kennzahl: 123, landesverband: 9, nation: 'GER' },
+  verein: { name: 'SV Musterstadt', kennzahl: '0123', landesverband: 9, nation: 'GER' },
   ansprechpartner: { name: 'Meier, Anna', email: 'anna@example.org' },
   kampfrichter: [
     {
@@ -240,6 +240,9 @@ await test('Falsche Eingaben nennen ihre Stelle', () => {
   for (const lastschrift of ['N', 1]) {
     assert.deepEqual(rejected(verein({ lastschrift })), [['invalid-input', 'verein.lastschrift']]);
   }
+  // Als Zahl verlöre die Kennzahl ihre führende Null.
+  assert.deepEqual(rejected(verein({ kennzahl: 100 })), [['invalid-input', 'verein.kennzahl']]);
+  assert.deepEqual(rejected(verein({ kennzahl: '0' })), []);
   // Ein Tippfehler ergäbe sonst still eine Meldung ohne Zeit.
   const [person] = meldung.personen;
   const tippfehler = { ...person, starts: [{ wettkampf: 1, meldzeit: 3210 }] };
@@ -254,6 +257,34 @@ await test('Falsche Eingaben nennen ihre Stelle', () => {
   assert.deepEqual(rejected({ ...meldung, personen: [falsch, ...meldung.personen.slice(1)] }), [
     ['start-type-mismatch', 'personen[0].starts[0].wettkampf'],
   ]);
+});
+
+await test('Fehlertexte nennen den Weg zur richtigen Eingabe', () => {
+  const [person] = meldung.personen;
+  const text = (liste: object): string => {
+    try {
+      write(liste as Input<Vereinsmeldeliste>, { version: 8, language: 'de' });
+    } catch (error) {
+      if (isDsvError(error)) return error.message;
+      throw error;
+    }
+    return '';
+  };
+  const mitStart = (meldezeit: unknown): object => ({
+    ...meldung,
+    personen: [{ ...person, starts: [{ wettkampf: 1, meldezeit }] }],
+  });
+  const verein = { ...meldung.verein, kennzahl: 100 };
+  assert.equal(
+    text({ ...meldung, verein }),
+    "verein.kennzahl: 100 passt nicht, erwartet: als Text angeben, zum Beispiel '0100'",
+  );
+  assert.match(text(mitStart('1:02,45')), /personen\[0\]\.starts\[0\]\.meldezeit: .*Zeit\.parse/);
+  assert.match(text(mitStart(Number.NaN)), /meldezeit: NaN ist keine endliche Zahl$/);
+  assert.match(
+    text({ ...meldung, personen: [{ ...person, dsvId: '123456' }] }),
+    /personen\[0\]\.dsvId: "123456" passt nicht, erwartet: eine Zahl/,
+  );
 });
 
 await test('Echte Meldelisten schreiben beide Fassungen gleich', () => {
@@ -283,6 +314,23 @@ await test('Echte Meldelisten schreiben beide Fassungen gleich', () => {
     }
   }
   assert.equal(count, 34);
+});
+
+/**
+ * Steht die zweite Nationalität ohne die erste da, rückt sie beim Lesen mit Warnung auf. 1.2.0
+ * lehnt das beim Schreiben ab.
+ */
+const NATIONENLUECKE = /^PNMELDUNG:(?:[^;]*;){7}(?:;[^;]+;|[^;]*;;[^;]+;)/m;
+
+await test('Eine Lücke in den Nationalitäten schließt sich, mit Warnung', () => {
+  const text = synth.replace(';2;M;2007;;;;;;', ';2;M;2007;;;;GER;;');
+  assert.match(text, NATIONENLUECKE);
+  assert.throws(() => v1.writeVereinsmeldeliste(v1.parseVereinsmeldeliste(text).document.records));
+  const { liste, version, diagnostics } = read(text, { expect: 'Vereinsmeldeliste' });
+  const codes = diagnostics.map(({ code, field }) => `${code} ${field ?? ''}`);
+  assert.ok(codes.includes('conditional-field-required nationalitaet1'));
+  assert.deepEqual(liste.personen[1]?.nationen, ['GER']);
+  assert.match(write(liste, { version }).text, /;2;M;2007;;;GER;;;/);
 });
 
 await test('Was 1.2.0 ablehnt, lehnt auch Version 2 ab', () => {
@@ -332,6 +380,7 @@ await test('Was 1.2.0 ablehnt, lehnt auch Version 2 ab', () => {
     }
     // Die Reihenfolge stellt der Schreiber selbst her.
     codes.delete('element-order-violation');
+    if (NATIONENLUECKE.test(text)) codes.delete('conditional-field-required');
     let written = true;
     try {
       const { liste, version } = read(text, { expect: 'Vereinsmeldeliste' });

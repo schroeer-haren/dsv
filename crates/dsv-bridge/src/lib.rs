@@ -6,6 +6,7 @@
 
 #![forbid(unsafe_code)]
 
+mod explain;
 mod json_path;
 
 use std::collections::BTreeMap;
@@ -17,11 +18,14 @@ use dsv::{
 };
 use serde::{Deserialize, Serialize};
 
+use explain::explain;
+
 /// Liest eine Datei. `options`: `{ expect?, language?, maxUnpackedBytes? }`.
 #[must_use]
 pub fn read(data: &[u8], options: &str) -> String {
     respond(|| {
-        let ReadInput { expect, language, max_unpacked_bytes } = parse("options", options)?;
+        let ReadInput { expect, language, max_unpacked_bytes } =
+            parse("options", options, Language::En)?;
         let language = language.into();
         let mut options = ReadOptions::new();
         if let Some(bytes) = max_unpacked_bytes {
@@ -46,10 +50,11 @@ pub fn read(data: &[u8], options: &str) -> String {
 #[must_use]
 pub fn check(liste: &str, options: &str) -> String {
     respond(|| {
-        let options: WriteInput = parse("options", options)?;
-        let liste = model(liste)?;
+        let options: WriteInput = parse("options", options, Language::En)?;
+        let language = options.language.into();
+        let liste = model(liste, language)?;
         let diagnostics = dsv::check(&liste, options.version()?);
-        Ok(ok(&Entry::list(&diagnostics, options.language.into())))
+        Ok(ok(&Entry::list(&diagnostics, language)))
     })
 }
 
@@ -57,13 +62,13 @@ pub fn check(liste: &str, options: &str) -> String {
 #[must_use]
 pub fn write(liste: &str, options: &str) -> String {
     respond(|| {
-        let input: WriteInput = parse("options", options)?;
+        let input: WriteInput = parse("options", options, Language::En)?;
         let language = input.language.into();
         let mut options = WriteOptions::new(input.version()?);
         if let Some(number) = input.sequence_number {
             options = options.sequence_number(number);
         }
-        let liste = model(liste)?;
+        let liste = model(liste, language)?;
         let file = options.write(&liste).map_err(|error| Failure::write(&error, language))?;
         Ok(ok(&FileOutput {
             name: file.name(),
@@ -73,12 +78,13 @@ pub fn write(liste: &str, options: &str) -> String {
     })
 }
 
-/// Bereitet ein Modell für eine andere Version vor. `options`: `{ version }`.
+/// Bereitet ein Modell für eine andere Version vor. `options`: `{ version, language? }`.
 #[must_use]
 pub fn convert(liste: &str, options: &str) -> String {
     respond(|| {
-        let options: WriteInput = parse("options", options)?;
-        let conversion = dsv::convert(model(liste)?, options.version()?);
+        let options: WriteInput = parse("options", options, Language::En)?;
+        let liste = model(liste, options.language.into())?;
+        let conversion = dsv::convert(liste, options.version()?);
         Ok(ok(&ConversionOutput { liste: conversion.liste, changes: conversion.changes }))
     })
 }
@@ -108,7 +114,7 @@ pub fn document(data: &[u8]) -> String {
 #[must_use]
 pub fn document_set_fields(data: &[u8], edits: &str) -> String {
     respond(|| {
-        let edits: Vec<EditInput> = parse("edits", edits)?;
+        let edits: Vec<EditInput> = parse("edits", edits, Language::En)?;
         let mut document = Document::parse(data).map_err(|e| Failure::read(&e, Language::En))?;
         document
             .set_fields(edits.into_iter().map(|e| FieldEdit::new(e.line, e.field, e.value)))
@@ -371,21 +377,31 @@ impl Failure {
 }
 
 /// Liest ein Modell. Eine Liste, wo ein Objekt stehen muss, weist es ab.
-fn model(json: &str) -> Result<Liste, Failure> {
+fn model(json: &str, language: Language) -> Result<Liste, Failure> {
     let scan = json_path::scan(json);
     if let Some(path) = &scan.misplaced_list {
         let path = if path.is_empty() { "liste" } else { path };
-        return Err(Failure::input(path, "expected an object, found a list"));
+        return Err(Failure::input(
+            path,
+            &explain("invalid type: sequence, expected struct ", path, language),
+        ));
     }
+    // Die Art entscheidet, welche Felder es geben darf.
     match scan.listenart {
         Some(b"Wettkampfdefinitionsliste") => {
-            parse("liste", json).map(Liste::Wettkampfdefinitionsliste)
+            parse("liste", json, language).map(Liste::Wettkampfdefinitionsliste)
         }
-        Some(b"Vereinsmeldeliste") => parse("liste", json).map(Liste::Vereinsmeldeliste),
+        Some(b"Vereinsmeldeliste") => parse("liste", json, language).map(Liste::Vereinsmeldeliste),
         Some(b"Wettkampfergebnisliste" | b"Vereinsergebnisliste") => {
-            parse("liste", json).map(Liste::Ergebnisliste)
+            parse("liste", json, language).map(Liste::Ergebnisliste)
         }
-        _ => Err(Failure::input("listenart", "expected the name of a kind of list")),
+        _ => Err(Failure::input(
+            "listenart",
+            match language {
+                Language::De => "Erwartet ist der Name einer Liste, etwa Vereinsmeldeliste",
+                _ => "expected the name of a list such as Vereinsmeldeliste",
+            },
+        )),
     }
 }
 
@@ -405,14 +421,19 @@ fn base64(bytes: &[u8]) -> String {
 }
 
 /// Liest eine Eingabe; ein Fehler nennt die Stelle, etwa `personen[3].jahrgang`.
-fn parse<'de, T: Deserialize<'de>>(name: &str, json: &'de str) -> Result<T, Failure> {
+fn parse<'de, T: Deserialize<'de>>(
+    name: &str,
+    json: &'de str,
+    language: Language,
+) -> Result<T, Failure> {
     serde_json::from_str(json).map_err(|error| {
         let path = json_path::path_of(json, &error);
         let path = if path.is_empty() { name } else { &path };
         // Zeile und Spalte des JSON-Texts sagen dem Nutzer nichts.
         let message = error.to_string();
         let message = message.split(" at line ").next().unwrap_or_default();
-        Failure::input(path, message)
+        let field = path.rsplit('.').next().unwrap_or(path);
+        Failure::input(path, &explain(message, field, language))
     })
 }
 

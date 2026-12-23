@@ -417,7 +417,7 @@ fn neue_meldung_uebernimmt_den_rahmen() {
     let neu = |liste: &Wettkampfdefinitionsliste| {
         liste.neue_meldung(
             Erzeuger::new("Vereinsverwaltung", "3.2", "info@example.org"),
-            Verein::new("SV Musterstadt", "GER").kennzahl(1234).landesverband(9),
+            Verein::new("SV Musterstadt", "GER").kennzahl("1234".parse().unwrap()).landesverband(9),
             Kontakt::new("Meier, Anna", "anna@example.org"),
         )
     };
@@ -607,7 +607,7 @@ fn null_als_pflichtzeit_bleibt_stehen() {
 fn neue_meldung(text: &str) -> dsv::Vereinsmeldeliste {
     read(text).liste.neue_meldung(
         Erzeuger::new("Vereinsverwaltung", "3.2", "info@example.org"),
-        Verein::new("SV Musterstadt", "GER").kennzahl(1234).landesverband(9),
+        Verein::new("SV Musterstadt", "GER").kennzahl("1234".parse().unwrap()).landesverband(9),
         Kontakt::new("Meier, Anna", "anna@example.org"),
     )
 }

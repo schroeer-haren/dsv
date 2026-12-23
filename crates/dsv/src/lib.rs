@@ -70,5 +70,5 @@ pub use schema::codes::{
 };
 pub use schema::{Listenart, Version};
 pub use value::{
-    Altersklasse, Betrag, Datum, ParseValueError, Strecke, Uhrzeit, Wertungsklasse, Zeit,
+    Altersklasse, Betrag, Datum, Kennzahl, ParseValueError, Strecke, Uhrzeit, Wertungsklasse, Zeit,
 };

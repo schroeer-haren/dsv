@@ -1,6 +1,7 @@
 import type { Wettkampfart } from '../generated/codes.js';
 import type {
   Ergebnisliste,
+  Kennzahl,
   Loss,
   Vereinsmeldeliste,
   Wertung,
@@ -322,14 +323,16 @@ function betrifftMeldung({ element, field, further, path, value }: Loss): boolea
  *
  * `losses` kommen mit, außer sie betreffen erkennbar nur einen anderen Verein.
  */
-export function fuerVerein(liste: Ergebnisliste, kennzahl: number): Ergebnisliste | undefined {
+export function fuerVerein(liste: Ergebnisliste, kennzahl: Kennzahl): Ergebnisliste | undefined {
+  // „0“ heißt „keine Kennzahl“ und bezeichnet niemanden.
+  if (/^0+$/.test(kennzahl)) return undefined;
   const verein = liste.vereine.find((eintrag) => eintrag.kennzahl === kennzahl);
   if (verein === undefined) return undefined;
   // Die Vereinsliste nennt den Verein nur einmal; eine abweichende Schreibweise am Ergebnis hat
   // dort keinen Platz.
   const bezug = { name: verein.name, kennzahl };
   const gehoertDazu = (eintrag: { verein: Ergebnisliste.Vereinsbezug }): boolean =>
-    eintrag.verein.kennzahl === undefined
+    (eintrag.verein.kennzahl ?? '0') === '0'
       ? eintrag.verein.name === verein.name
       : eintrag.verein.kennzahl === kennzahl;
 

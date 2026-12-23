@@ -1,7 +1,7 @@
-use alloc::{format, string::String};
+use alloc::{format, string::String, vec::Vec};
 
 use crate::schema::{Listenart, Version};
-use crate::value::Datum;
+use crate::value::{Datum, Kennzahl};
 
 const MAX_ORT: usize = 8;
 /// Der Text der Norm nennt 16 Zeichen, ihr Beispiel kürzt auf 8. Es gilt der Text.
@@ -16,31 +16,37 @@ pub(crate) struct FileName<'a> {
     pub(crate) ort: &'a str,
     /// Nur bei den beiden Vereinslisten.
     pub(crate) verein: Option<&'a str>,
+    /// Steht im Namen, wenn vom Vereinsnamen nichts übrig bleibt.
+    pub(crate) kennzahl: Option<Kennzahl>,
     /// Unterscheidet mehrere Dateien vom selben Tag und Ort.
     pub(crate) sequence_number: Option<u32>,
 }
 
-/// Welche Angabe für den Namen fehlt.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum NameError {
-    Datum,
+/// Eine Angabe, von der im Dateinamen kein Zeichen übrig bliebe, und was dafür dasteht.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Replaced {
     Ort,
-    Verein,
+    Verein(String),
 }
 
 impl FileName<'_> {
-    pub(crate) fn build(&self) -> Result<String, NameError> {
-        let datum = self.datum.ok_or(NameError::Datum)?;
-        let ort = shorten(self.ort, MAX_ORT);
+    /// Der Dateiname und was darin ersetzt ist; `None` ohne Datum.
+    pub(crate) fn build(&self) -> Option<(String, Vec<Replaced>)> {
+        let datum = self.datum?;
+        let mut replaced = Vec::new();
+        let mut ort = shorten(self.ort, MAX_ORT);
         if ort.is_empty() {
-            return Err(NameError::Ort);
+            replaced.push(Replaced::Ort);
+            ort.push_str("Ort");
         }
         let number = self.sequence_number.map(|n| format!("{n}")).unwrap_or_default();
         let verein = match self.listenart {
             Listenart::Vereinsmeldeliste | Listenart::Vereinsergebnisliste => {
-                let verein = shorten(self.verein.unwrap_or_default(), MAX_VEREIN);
+                let mut verein = shorten(self.verein.unwrap_or_default(), MAX_VEREIN);
                 if verein.is_empty() {
-                    return Err(NameError::Verein);
+                    let kennzahl = self.kennzahl.filter(|kennzahl| kennzahl.is_some());
+                    verein = kennzahl.map_or_else(|| "Verein".into(), |k| format!("{k}"));
+                    replaced.push(Replaced::Verein(verein.clone()));
                 }
                 format!("-{verein}")
             }
@@ -53,7 +59,8 @@ impl FileName<'_> {
             Listenart::Vereinsmeldeliste => "Me",
             Listenart::Wettkampfergebnisliste | Listenart::Vereinsergebnisliste => "Pr",
         };
-        Ok(format!("{datum}-{ort}{number}{verein}-{suffix}.{}", self.version))
+        let name = format!("{datum}-{ort}{number}{verein}-{suffix}.{}", self.version);
+        Some((name, replaced))
     }
 }
 
@@ -195,6 +202,8 @@ const fn replacement(character: char) -> Option<&'static str> {
 
 #[cfg(test)]
 mod tests {
+    use std::vec;
+
     use unicode_normalization::UnicodeNormalization;
 
     use super::*;
@@ -262,9 +271,18 @@ mod tests {
             datum: Datum::new(2027, 1, 10),
             ort: "Haren",
             verein: Some("SV Haren"),
+            kennzahl: Kennzahl::new(100),
             sequence_number: Some(2),
         };
-        assert_eq!(name.build().as_deref(), Ok("2027-01-10-Haren2-SVHaren-Pr.DSV8"));
-        assert_eq!(FileName { ort: "–", ..name }.build(), Err(NameError::Ort));
+        let built = |name: &FileName<'_>| name.build().unwrap();
+        assert_eq!(built(&name), ("2027-01-10-Haren2-SVHaren-Pr.DSV8".into(), vec![]));
+        let name =
+            FileName { ort: "東京", verein: Some("水泳"), sequence_number: None, ..name };
+        let replaced = vec![Replaced::Ort, Replaced::Verein("0100".into())];
+        assert_eq!(built(&name), ("2027-01-10-Ort-0100-Pr.DSV8".into(), replaced));
+        let name = FileName { ort: "Haren", kennzahl: Kennzahl::new(0), ..name };
+        let replaced = vec![Replaced::Verein("Verein".into())];
+        assert_eq!(built(&name), ("2027-01-10-Haren-Verein-Pr.DSV8".into(), replaced));
+        assert_eq!(FileName { datum: None, ..name }.build(), None);
     }
 }

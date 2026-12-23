@@ -31,7 +31,7 @@ export function ergebnis(dsv, bytes) {
     versuch(() => {
       const meldung = dsv.neueMeldung(liste, {
         erzeuger: { software: 'Probe', version: '1', kontakt: 'info@example.org' },
-        verein: { name: 'SV Musterstadt', kennzahl: 1234, landesverband: 9, nation: 'GER' },
+        verein: { name: 'SV Musterstadt', kennzahl: '1234', landesverband: 9, nation: 'GER' },
         ansprechpartner: { name: 'Muster, Mia', email: 'mia@example.org' },
       });
       return { meldung, text: versuch(() => dsv.write(meldung, { version }).text) };
