@@ -44,6 +44,8 @@ jobs:
           cargo fmt --manifest-path fuzz/Cargo.toml || true
           cargo metadata --manifest-path fuzz/Cargo.toml --format-version 1 > /dev/null || touch gescheitert # ergänzt fuzz/Cargo.lock
           npm --prefix npm run generate || touch gescheitert
+          rustup component add rust-src # die Standardbibliothek gehört zu den Lizenztexten
+          npm --prefix npm run licenses || touch gescheitert
           git add --all --intent-to-add -- . ':!gescheitert'
           git diff -- . ':!gescheitert' > korrektur.patch
           test ! -s korrektur.patch || touch abweichung

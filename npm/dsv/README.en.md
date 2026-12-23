@@ -115,6 +115,9 @@ complete; // → false
 - **`DsvError`** is thrown by `read` only if there is nothing to read or the list type differs.
   `isDsvError(error)` recognizes it.
 
+Later versions may add codes, for findings and for errors. Always give a `switch` over `code` a
+`default`.
+
 `check(liste, { version })` returns the findings of `write` without writing.
 
 ## More
@@ -136,6 +139,8 @@ complete; // → false
   [`@schroeer-haren/dsv-web`](https://github.com/schroeer-haren/dsv/tree/v2/npm/dsv-web), which
   has the same API.
 
+The package has not been tested in Electron.
+
 **Next.js** needs one line in `next.config.ts`:
 
 ```ts no-run
@@ -150,4 +155,4 @@ alone.
 
 ## License
 
-MIT
+MIT. `THIRD-PARTY-LICENSES` holds the licenses of the libraries built in.

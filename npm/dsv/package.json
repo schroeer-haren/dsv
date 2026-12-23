@@ -44,7 +44,8 @@
     "native/*.node",
     "index.mjs",
     "index.d.mts",
-    "README.en.md"
+    "README.en.md",
+    "THIRD-PARTY-LICENSES"
   ],
   "engines": {
     "node": ">=22.12"

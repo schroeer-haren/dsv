@@ -1953,15 +1953,43 @@ Schleife über acht weitere Namen: ein Skript statt acht Rundgänge auf npmjs.co
 ### 11.5 Ablauf eines Releases
 
 1. Ein Pull Request setzt die Version überall mit `node npm/scripts/version.mjs 2.0.0-beta.2`.
-2. Ein GitHub-Release mit Tag `vX.Y.Z` startet `release.yml`. Der Dateiname bleibt,
-   weil die Verknüpfung bei npm an ihm hängt.
+2. Ein GitHub-Release startet `release.yml`. Der Dateiname bleibt, weil die Verknüpfung bei npm
+   an ihm hängt. Ohne `--target v2` entstünde der Tag auf `main` und damit der Ablauf für 1.x:
+
+   ```bash
+   gh release create v2.0.0-beta.2 --target v2 --prerelease --latest=false --title v2.0.0-beta.2 --generate-notes
+   ```
+
 3. Tag und Versionen vergleichen, alle Prüfungen des Kerns.
 4. Acht Ziele und das WebAssembly bauen, je Paket **ein** Tarball.
 5. Genau diese Tarballs installieren, laden und testen: auf allen acht Systemen und
    in drei Browsern.
 6. Erst wenn alles grün ist, beide über OIDC mit Provenance veröffentlichen,
-   Vorversionen mit `--tag next`. Bricht es zwischen beiden ab, lässt sich der
-   Schritt wiederholen; er überspringt, was schon da ist.
+   Vorversionen mit `--tag next`.
+
+**Wiederholen** immer nur den gescheiterten Job (`gh run rerun <Lauf> --failed` oder
+`gh run rerun --job <Job>`), nie den ganzen Lauf: Er baute neu, und eine Datei mit anderem Inhalt
+lehnt `veroeffentlichen.mjs` unter derselben Version ab. So wird auch `dsv-web` nachgeholt: Paket
+einrichten (11.4), `DSV_WEB` auf `ja` setzen, nur diesen Job wiederholen. GitHub erlaubt das
+Wiederholen 30 Tage lang.
+
+**Nach 2.0.0** braucht jede Korrektur an 1.x ein eigenes `npm publish --tag v1` in der
+`release.yml` ihres Zweigs. Ohne die Angabe zeigte `latest` wieder auf 1.x.
+
+**Probelauf:** Ein Push auf `release-probe/…` spielt alles bis `npm publish --dry-run` durch. Er
+hat kein Recht, sich bei npm anzumelden; das haben nur die beiden Jobs eines Releases.
+
+### 11.6 Vorschlag: Freigabe vor dem Veröffentlichen
+
+Noch nicht eingerichtet, entscheiden muss der Inhaber. Heute genügt das Recht, ein Release
+anzulegen, um zu veröffentlichen. Zwei Einstellungen im Repository änderten das:
+
+- **Umgebung `npm`** mit einer Person, die jede Veröffentlichung freigibt, und nur für Tags `v*`.
+  Beide Jobs bekämen `environment: npm`, ebenso die `release.yml` auf `main`. Bei npm gehört die
+  Umgebung dann auch in die Verknüpfung, sonst gälte die Sperre nur auf GitHub. Reihenfolge:
+  Umgebung anlegen, Dateien auf beiden Zweigen ändern, zuletzt die Verknüpfung.
+- **Regel für Tags `v*`**: Nur der Inhaber legt sie an, niemand verschiebt oder löscht sie. Sonst
+  ließe sich ein geprüfter Tag vor der Freigabe auf einen anderen Commit setzen.
 
 ## 12. Nachweis: Gleichheit, Norm, Robustheit, Leistung
 
@@ -2365,6 +2393,9 @@ einem Format, das keine nachgeladenen Teile kennt. Das steht in der LIESMICH und
   glibc 2.28. Überall ergeben 173 Dateien dieselben Prüfsummen für Lesen, Prüfen, Schreiben und
   Packen. Für macOS mit ARM fragt ein zweiter und dritter Versuch eine andere Fassung an; ohne
   bestandenen Versuch bleibt der Lauf rot.
+- **Electron** ist nicht geprüft.
+- **`THIRD-PARTY-LICENSES`** in beiden Paketen nennt alle eingebauten Bibliotheken samt denen der
+  Standardbibliothek. `npm run licenses` erzeugt die Dateien, die CI vergleicht sie.
 - **Windows** bindet die C-Laufzeit fest ein. Ohne das verlangte die Datei eine Bibliothek, die auf
   einem frischen Windows fehlt.
 - **Größe mit allen vier Listenarten:** 5,9 MB gepackt, 13,4 MB entpackt; erlaubt sind 8 und 16.
