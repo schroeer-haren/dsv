@@ -1,4 +1,4 @@
-// Veröffentlicht ein fertig geprüftes Paket unter der Marke `next`, nie unter `latest`.
+// Veröffentlicht ein fertig geprüftes Paket: Vorversionen unter `next`, fertige unter `latest`.
 //
 // node veroeffentlichen.mjs [--echt]. Ohne `--echt` spielt npm alles nur durch.
 // Ein zweiter Aufruf schadet nicht: Was schon da ist, wird verglichen und übersprungen.
@@ -7,13 +7,14 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
+import { marke, vorwaerts } from './regeln.mjs';
+
 const [real] = process.argv.slice(2);
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const { version } = JSON.parse(readFileSync(`${root}npm/dsv/package.json`, 'utf8'));
 const full = '@schroeer-haren/dsv';
 const file = `schroeer-haren-dsv-${version}.tgz`;
-if (!/^2\.\d+\.\d+-(alpha|beta|rc)\.\d+$/.test(version))
-  throw new Error(`Keine Vorversion: ${version}`);
+const tag = marke(version);
 
 const bytes = readFileSync(`${root}pakete/${file}`);
 const digest = (algorithm, encoding) => createHash(algorithm).update(bytes).digest(encoding);
@@ -38,6 +39,9 @@ const latest = () => registry((data) => data['dist-tags'].latest);
 
 const before = await latest();
 const known = await published();
+if (tag === 'latest' && !vorwaerts(before, version)) {
+  throw new Error(`latest steht auf ${before} und darf nicht auf ${version} zurück`);
+}
 if (known !== undefined) {
   const same = known === integrity;
   if (!same && real === '--echt') {
@@ -49,22 +53,27 @@ if (known !== undefined) {
       : `${full}@${version} gibt es schon. Vor dem nächsten Release braucht es eine neue Version.`,
   );
 } else {
-  const args = ['publish', `./pakete/${file}`, '--tag', 'next', '--access', 'public'];
+  const args = ['publish', `./pakete/${file}`, '--tag', tag, '--access', 'public'];
   process.chdir(root);
   console.log(npm(...args, ...(real === '--echt' ? ['--provenance'] : ['--dry-run'])));
 }
 
 if (real === '--echt') {
   // Die Registry braucht nach dem Veröffentlichen einen Moment.
-  for (let i = 0; (await published()) !== integrity; i++) {
-    if (i === 20) throw new Error(`${full}@${version} erscheint nicht in der Registry`);
+  const ready = async () =>
+    (await published()) === integrity && (tag !== 'latest' || (await latest()) === version);
+  for (let i = 0; !(await ready()); i++) {
+    if (i === 20)
+      throw new Error(`${full}@${version} erscheint nicht unter ${tag} in der Registry`);
     await new Promise((resolve) => setTimeout(resolve, 15_000));
   }
+  // `latest` gehört der fertigen Version; eine Vorversion darf es nicht verändern.
+  const wanted = tag === 'latest' ? version : before;
   const after = await latest();
-  if (before !== undefined && after !== before) {
+  if (after !== wanted) {
     throw new Error(
-      `latest ist von ${before} auf ${after} gesprungen: npm dist-tag add ${full}@${before} latest`,
+      `latest steht auf ${after} statt ${wanted}: npm dist-tag add ${full}@${wanted} latest`,
     );
   }
-  console.log(`${full}@${version} ist da, latest bleibt ${after}.`);
+  console.log(`${full}@${version} ist da, latest steht auf ${after}.`);
 }

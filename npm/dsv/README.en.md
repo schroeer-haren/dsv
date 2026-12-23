@@ -1,17 +1,17 @@
 # @schroeer-haren/dsv
 
-_[Deutsch](https://github.com/schroeer-haren/dsv/blob/v2/npm/dsv/README.md)_
+_[Deutsch](https://github.com/schroeer-haren/dsv/blob/main/npm/dsv/README.md)_
 
 Reads, checks and writes the meet files of the German Swimming Federation (Deutscher
 Schwimm-Verband): **DSV7** and **DSV8**, all four list types, also packed as `.DSV8z`. One package for Node.js and the browser.
 
-> **Pre-release of 2.0.** The API may still change before 2.0.0. The stable version is
-> [1.x](https://github.com/schroeer-haren/dsv/tree/main), which `npm install @schroeer-haren/dsv`
-> still installs. The [migration guide](https://github.com/schroeer-haren/dsv/blob/v2/docs/migration-2.md)
-> (in German) lists every change.
+> **Coming from 1.x?** The API is new. The
+> [migration guide](https://github.com/schroeer-haren/dsv/blob/main/docs/migration-2.md) (in German)
+> shows before and after for every list. To stay on 1.x, install `@schroeer-haren/dsv@1`; it still
+> gets bug and security fixes.
 
 ```bash
-npm install @schroeer-haren/dsv@next
+npm install @schroeer-haren/dsv
 ```
 
 The models use the German terms of the standard, so that you can find each field there. Findings
@@ -146,7 +146,7 @@ for both sides can always call it. A Content-Security-Policy needs `'wasm-unsafe
 
 On edge runtimes such as Cloudflare Workers, pass the compiled module:
 `import wasm from '@schroeer-haren/dsv/dsv.wasm'`, then `await init(wasm)`. The
-[browser guide](https://github.com/schroeer-haren/dsv/blob/v2/docs/browser.md) (in German) covers
+[browser guide](https://github.com/schroeer-haren/dsv/blob/main/docs/browser.md) (in German) covers
 React, web workers, tests with jsdom and Electron.
 
 ## More

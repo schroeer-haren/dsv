@@ -9,6 +9,7 @@ const OHNE = {
   'doku.ts': 'führt die Anleitungen in eigenen Prozessen aus',
   'native.ts': 'prüft das Laden der nativen Datei',
   'paket.ts': 'prüft beide Fassungen und ihre Einstiege',
+  'release.ts': 'prüft die Regeln für Releases',
   'typen.ts': 'prüft Typen, die beide teilen',
 };
 

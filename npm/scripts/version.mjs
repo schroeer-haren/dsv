@@ -2,9 +2,12 @@
 //
 // node version.mjs                  prüft, dass alle Stellen übereinstimmen, und nennt die Version
 // node version.mjs 2.0.0-beta.1     setzt sie überall
-// node version.mjs --tag v2.0.0-…   prüft zusätzlich, dass ein Tag eine Vorversion davon meint
+// node version.mjs --release <tag> <vorversion: true|false> <zweige, mit Komma>
+//                                   prüft ein Release und nennt seine Marke bei npm
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+
+import { pruefeRelease } from './regeln.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const read = (file) => readFileSync(root + file, 'utf8');
@@ -14,9 +17,9 @@ const EXAMPLES = ['examples/react/package.json', 'examples/next/package.json'];
 /** Eigene Crates in den Lockfiles; ihre Version steht unter dem Namen. */
 const LOCKED = /(name = "(?:dsv-schwimmen|dsv-bridge|dsv-node|dsv-wasm|xtask)"\nversion = ")[^"]+/g;
 
-const [first, tag] = process.argv.slice(2);
+const [first, tag, vorversion, zweige = ''] = process.argv.slice(2);
 const current = MANIFEST.exec(read('Cargo.toml'))?.[1];
-if (first !== undefined && first !== '--tag') {
+if (first !== undefined && first !== '--release') {
   if (!/^\d+\.\d+\.\d+(-[a-z]+\.\d+)?$/.test(first)) throw new Error(`Keine Version: ${first}`);
   const edit = (file, change) => writeFileSync(root + file, change(read(file)));
   edit('Cargo.toml', (text) => text.replace(MANIFEST, `version = "${first}"`));
@@ -39,12 +42,10 @@ if (first !== undefined && first !== '--tag') {
     const { version } = JSON.parse(read(file));
     if (version !== current) throw new Error(`${file}: ${version}, aber Cargo.toml: ${current}`);
   }
-  if (first === '--tag') {
-    if (tag !== `v${current}`) throw new Error(`Der Tag ${tag} passt nicht zur Version ${current}`);
-    // Von hier erscheinen nur Vorversionen. 1.x kommt aus `main` und behält `latest`.
-    if (!/^2\.\d+\.\d+-(alpha|beta|rc)\.\d+$/.test(current)) {
-      throw new Error(`${current} ist keine Vorversion von 2.x`);
-    }
+  if (first === '--release') {
+    const release = { tag, vorversion: vorversion === 'true', zweige: zweige.split(',') };
+    console.log(pruefeRelease({ ...release, version: current }));
+  } else {
+    console.log(current);
   }
-  console.log(current);
 }

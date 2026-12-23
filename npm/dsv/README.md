@@ -1,17 +1,17 @@
 # @schroeer-haren/dsv
 
-_[English](https://github.com/schroeer-haren/dsv/blob/v2/npm/dsv/README.en.md)_
+_[English](https://github.com/schroeer-haren/dsv/blob/main/npm/dsv/README.en.md)_
 
 Liest, prüft und schreibt DSV-Dateien des Deutschen Schwimm-Verbands: **DSV7** und **DSV8**, alle
 vier Listenarten, auch gepackt als `.DSV8z`. Ein Paket für Node.js und den Browser.
 
-> **Vorversion von 2.0.** Die Schnittstelle kann sich bis 2.0.0 noch ändern. Stabil ist
-> [1.x](https://github.com/schroeer-haren/dsv/tree/main), das `npm install @schroeer-haren/dsv`
-> weiterhin holt. Was sich ändert, steht in der
-> [Anleitung zum Umstieg](https://github.com/schroeer-haren/dsv/blob/v2/docs/migration-2.md).
+> **Von 1.x auf 2.0?** Die Schnittstelle ist neu. Die
+> [Anleitung zum Umstieg](https://github.com/schroeer-haren/dsv/blob/main/docs/migration-2.md) zeigt
+> für jede Liste vorher und nachher. Wer bei 1.x bleibt, installiert `@schroeer-haren/dsv@1`; es
+> bekommt noch Fehler- und Sicherheitskorrekturen.
 
 ```bash
-npm install @schroeer-haren/dsv@next
+npm install @schroeer-haren/dsv
 ```
 
 ## Ergebnisse lesen
@@ -148,7 +148,7 @@ Ein Bundler nimmt nur das WebAssembly mit, keine native Datei. In Node.js bewirk
 Code für beide Seiten ruft es einfach immer auf. Eine Content-Security-Policy braucht
 `'wasm-unsafe-eval'` in `script-src`.
 
-[Im Browser](https://github.com/schroeer-haren/dsv/blob/v2/docs/browser.md) beschreibt React, Web
+[Im Browser](https://github.com/schroeer-haren/dsv/blob/main/docs/browser.md) beschreibt React, Web
 Worker, das eigene Ausliefern von `dsv.wasm`, Edge-Umgebungen, Tests mit jsdom und Electron.
 
 ## Weitere Aufgaben
@@ -166,7 +166,7 @@ Worker, das eigene Ausliefern von `dsv.wasm`, Edge-Umgebungen, Tests mit jsdom u
 für Zeichen zurück.
 
 Jedes Feld ist im Editor beschrieben. Die Elemente der Norm stehen in der
-[Referenz](https://github.com/schroeer-haren/dsv/tree/v2/docs/format).
+[Referenz](https://github.com/schroeer-haren/dsv/tree/main/docs/format).
 
 ## Voraussetzungen
 

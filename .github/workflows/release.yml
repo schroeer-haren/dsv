@@ -1,7 +1,7 @@
-# Veröffentlicht Vorversionen von 2.x aus dem Zweig `v2`, immer unter der Marke `next`.
+# Veröffentlicht 2.x: Vorversionen unter der Marke `next`, fertige unter `latest`.
 #
-# Ein Release startet die Fassung dieser Datei aus dem Commit, den sein Tag meint. Ein Tag auf
-# `main` startet also weiter den Ablauf für 1.x. Der Dateiname muss auf beiden Zweigen gleich
+# Ein Release startet die Fassung dieser Datei aus dem Commit, den sein Tag meint. Korrekturen an
+# 1.x kommen aus dem Zweig `1.x` mit dessen eigener Fassung. Der Dateiname muss überall gleich
 # bleiben: An ihm hängt die Verknüpfung bei npm (Trusted Publishing).
 #
 # Ein Push auf `release-probe/…` läuft genauso ab, veröffentlicht aber nichts (`--dry-run`).
@@ -34,9 +34,8 @@ jobs:
           TAG: ${{ github.event.release.tag_name }}
           PRERELEASE: ${{ github.event.release.prerelease }}
         run: |
-          node npm/scripts/version.mjs --tag "$TAG"
-          test "$PRERELEASE" = true || { echo "Das Release ist nicht als Vorversion markiert."; exit 1; }
-          git merge-base --is-ancestor HEAD origin/v2 || { echo "Der Commit liegt nicht auf v2."; exit 1; }
+          zweige=$(git branch --remotes --contains HEAD --format '%(refname:lstrip=3)' | paste -sd, -)
+          node npm/scripts/version.mjs --release "$TAG" "$PRERELEASE" "$zweige"
 
   kern:
     name: Kern
