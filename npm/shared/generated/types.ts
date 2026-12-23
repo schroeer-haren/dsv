@@ -12,6 +12,8 @@ import type {
   Enm,
   Kampfrichterposition,
   Kampfrichtergruppe,
+  Meldegeldtyp,
+  Nachweisbahn,
   Startklasse,
   StartklasseBrust,
   StartklasseLagen,
@@ -172,6 +174,8 @@ export type DiagnosticCode =
   | 'ambiguous-reference'
   | 'duplicate-entry'
   | 'implausible-value'
+  | 'contradictory-value'
+  | 'swapped-bounds'
   | 'repeated-row'
   | 'start-type-mismatch'
   | 'replaced-in-file-name'
@@ -215,6 +219,178 @@ export interface Loss {
   further?: number;
 }
 
+/** Was eine Änderung bedeutet. */
+export type ChangeKind = 'meaning-changed' | 'dropped' | 'input-needed';
+
+/** Eine Stelle, an der sich die Versionen unterscheiden. */
+export interface Change {
+  /** Was zu tun ist. */
+  kind: ChangeKind;
+  /** Stelle im Modell, etwa `meldegelder[0].art`. */
+  path: string;
+  /**
+   * Der Wert davor, wie er in JSON heißt. Fehlt bei `InputNeeded`: Dort steht er noch im
+   * Modell.
+   */
+  before?: string;
+  /** Der Wert danach; nur bei `MeaningChanged`. */
+  after?: string;
+}
+
+/** Ausschreibung einer Veranstaltung: Termine, Wettkämpfe, Wertungen und Meldegelder. */
+export interface Wettkampfdefinitionsliste {
+  /** Die Listenart der Norm. */
+  listenart: 'Wettkampfdefinitionsliste';
+  /** Software, die die Datei geschrieben hat. */
+  erzeuger: Erzeuger;
+  /** Eckdaten der Veranstaltung. */
+  veranstaltung: Veranstaltung;
+  /** Schwimmhalle; zum Schreiben Pflicht. */
+  schwimmhalle?: Wettkampfdefinitionsliste.Schwimmhalle;
+  /**
+   * Wo die Ausschreibung im Netz steht. Freier Text: Manche Dateien nennen nur
+   * `www.example.org`.
+   */
+  ausschreibungImNetz?: string;
+  /** Name des Veranstalters. */
+  veranstalter: string;
+  /** Ausrichter; zum Schreiben Pflicht. */
+  ausrichter?: Ausrichter;
+  /** Wohin die Meldungen gehen; zum Schreiben Pflicht. */
+  meldeadresse?: Kontakt;
+  /** Ende der Meldefrist; zum Schreiben Pflicht. */
+  meldeschluss?: Wettkampfdefinitionsliste.Meldeschluss;
+  /** Konto für die Meldegelder. Schließt `lastschrift` aus. */
+  bankverbindung?: Wettkampfdefinitionsliste.Bankverbindung;
+  /** Ob die Meldegelder ausschließlich per Lastschrift eingezogen werden; ab DSV8. */
+  lastschrift?: boolean;
+  /** Hinweise, für die es kein eigenes Feld gibt. */
+  besonderes?: string;
+  /** Wann und wo Pflichtzeiten erreicht sein müssen. */
+  nachweis?: Wettkampfdefinitionsliste.Nachweis;
+  /** Abschnitte der Veranstaltung. */
+  abschnitte: Array<Wettkampfdefinitionsliste.Abschnitt>;
+  /** Wettkämpfe mit ihren Wertungen und Pflichtzeiten. */
+  wettkaempfe: Array<Wettkampfdefinitionsliste.Wettkampf>;
+  /** Was eine Meldung kostet. */
+  meldegelder: Array<Wettkampfdefinitionsliste.Meldegeld>;
+  /** Angaben der gelesenen Datei, die im Modell fehlen. */
+  losses: Array<Loss>;
+}
+
+export namespace Wettkampfdefinitionsliste {
+  /** Die Schwimmhalle mit ihrer Anschrift. */
+  export interface Schwimmhalle {
+    /** Name der Schwimmhalle. */
+    name: string;
+    /** Ort. */
+    ort: string;
+    /** Land als dreistelliges Nationenkürzel. */
+    land: string;
+    /** Straße und Hausnummer. */
+    strasse?: string;
+    /** Postleitzahl, mit führenden Nullen. */
+    plz?: string;
+    /** Telefonnummer. */
+    telefon?: string;
+    /** Faxnummer. */
+    fax?: string;
+    /** E-Mail-Adresse. */
+    email?: string;
+  }
+
+  /** Ende der Meldefrist. */
+  export interface Meldeschluss {
+    /** Letzter Tag; zum Schreiben Pflicht. */
+    datum?: Datum;
+    /** Uhrzeit an diesem Tag; zum Schreiben Pflicht. */
+    uhrzeit?: Uhrzeit;
+  }
+
+  /** Konto für die Meldegelder. */
+  export interface Bankverbindung {
+    /** IBAN. */
+    iban: string;
+    /** Name der Bank. */
+    bank?: string;
+    /** BIC. */
+    bic?: string;
+    /** Wem das Konto gehört. Erst ab DSV8, dort Pflicht. */
+    kontoinhaber?: string;
+  }
+
+  /** Wann und auf welcher Bahn eine Pflichtzeit erreicht sein muss. */
+  export interface Nachweis {
+    /** Erster Tag; zum Schreiben Pflicht. */
+    von?: Datum;
+    /** Letzter Tag. */
+    bis?: Datum;
+    /** Bahnlänge, auf der Zeiten zählen. */
+    bahnlaenge: Nachweisbahn;
+  }
+
+  /** Ein Abschnitt der Veranstaltung. */
+  export interface Abschnitt {
+    /** Nummer des Abschnitts. */
+    nummer: number;
+    /** Tag; zum Schreiben Pflicht. */
+    datum?: Datum;
+    /** Einlass. */
+    einlass?: Uhrzeit;
+    /** Beginn der Kampfrichtersitzung. */
+    kampfrichtersitzung?: Uhrzeit;
+    /** Beginn; zum Schreiben Pflicht. */
+    anfangszeit?: Uhrzeit;
+    /** Ob die drei Uhrzeiten den Abstand zum vorherigen Abschnitt angeben. */
+    relativ: boolean;
+  }
+
+  /** Ein Wettkampf mit seinen Wertungen und Pflichtzeiten. */
+  export interface Wettkampf {
+    /** Nummer des Wettkampfs. */
+    nummer: number;
+    /** Art des Wettkampfs. */
+    art: Wettkampfart;
+    /** Nummer des Abschnitts. */
+    abschnitt: number;
+    /** Strecke, bei Staffeln mit der Zahl der Teilnehmenden. */
+    strecke: Strecke;
+    /** Schwimmart. */
+    technik: Technik;
+    /** Welcher Teil der Schwimmart geschwommen wird. */
+    ausuebung: Ausuebung;
+    /** Wer startet. */
+    geschlecht: Geschlecht;
+    /** Zuordnung für die Bestenlisten. */
+    bestenliste: Bestenliste;
+    /** Lauf, über den man sich qualifiziert. */
+    qualifikation?: Qualifikation;
+    /** Wertungen dieses Wettkampfs. */
+    wertungen: Array<Wertung>;
+    /** Zeiten, die für einen Start nachzuweisen sind. */
+    pflichtzeiten: Array<Wettkampfdefinitionsliste.Pflichtzeit>;
+  }
+
+  /** Eine Zeit, die für einen Start nachzuweisen ist. */
+  export interface Pflichtzeit {
+    /** Für wen sie gilt. */
+    klasse: Wertungsklasse;
+    /** Die nachzuweisende Zeit. */
+    zeit: Zeit;
+    /** Geschlecht, falls ein gemischter Wettkampf je Geschlecht andere Zeiten verlangt. */
+    geschlecht?: Geschlecht;
+  }
+
+  /** Ein Posten der Meldegelder. */
+  export interface Meldegeld {
+    /** Wofür der Betrag erhoben wird. */
+    art: Meldegeldtyp;
+    /** Der Betrag. */
+    betrag: Betrag;
+    /** Nummer des Wettkampfs; Pflicht beim Wettkampfmeldegeld. */
+    wettkampf?: number;
+  }
+}
 /** Welche der beiden Ergebnisdateien ein Modell beschreibt. */
 export type Ergebnisart = 'Wettkampfergebnisliste' | 'Vereinsergebnisliste';
 

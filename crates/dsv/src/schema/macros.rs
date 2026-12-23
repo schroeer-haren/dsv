@@ -140,6 +140,14 @@ macro_rules! codes {
                 }
             }
 
+            /// Der Name in JSON; bei einem unbekannten Code der Code selbst.
+            pub(crate) fn json_name(&self) -> &str {
+                match self {
+                    $(Self::$variant => $json,)+
+                    Self::Unbekannt(code) => code,
+                }
+            }
+
             /// Der deutsche Klartext; bei einem unbekannten Code der Code selbst.
             pub fn label(&self) -> &str {
                 match self {
@@ -191,13 +199,15 @@ macro_rules! codes {
             }
 
             fn conflict(value: &Self, version: Version) -> Option<DiagnosticCode> {
-                if Self::from_code(value.code(), version) == *value {
-                    return None;
+                if let Self::Unbekannt(code) = value {
+                    // Leerraum am Rand fällt beim Schreiben weg: ` R` läse sich als `R`. Eine
+                    // andere Schreibweise lehnt schon die Feldprüfung ab.
+                    let code = crate::document::trim(code);
+                    let known = <Self as FieldType>::CODES.iter().any(|known| known.code == code);
+                    return known.then_some(DiagnosticCode::InvalidValue);
                 }
-                Some(match value {
-                    Self::Unbekannt(_) => DiagnosticCode::InvalidValue,
-                    _ => DiagnosticCode::NotInVersion,
-                })
+                let is_same = Self::from_code(value.code(), version) == *value;
+                (!is_same).then_some(DiagnosticCode::NotInVersion)
             }
         }
 
@@ -205,10 +215,10 @@ macro_rules! codes {
         impl serde::Serialize for $name {
             fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
                 match self {
-                    $(Self::$variant => serializer.serialize_str($json),)+
                     Self::Unbekannt(code) => {
                         serializer.collect_str(&format_args!("unbekannt:{code}"))
                     }
+                    known => serializer.serialize_str(known.json_name()),
                 }
             }
         }

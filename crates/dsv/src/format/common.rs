@@ -6,7 +6,7 @@
 
 use alloc::{borrow::ToOwned, collections::BTreeMap, string::String, vec::Vec};
 
-use crate::diagnostic::{DiagnosticCode, Place, Report};
+use crate::diagnostic::{DiagnosticCode, Finding, Place, Report};
 use crate::format::RowWriter;
 use crate::format::reader::SourceRow;
 use crate::model::{
@@ -18,8 +18,67 @@ use crate::schema::codes::{
 use crate::schema::common::{
     AusrichterRow, ErzeugerRow, VeranstalterRow, VeranstaltungRow, WertungRow, WettkampfRow,
 };
-use crate::schema::{Cell, Version};
+use crate::schema::{Cell, Listenart, Version};
 use crate::value::{Strecke, Wertungsklasse};
+
+/// Feldname im Modell zu einem Feld der Norm, für die Elemente mit gleicher Bedeutung in jeder
+/// Liste. `None` heißt: ein Verweis auf den Eintrag, zu dem die Zeile gehört, oder unbekannt.
+pub(crate) fn model_field(element: &str, field: &str) -> Option<&'static str> {
+    Some(match (element, field) {
+        ("ERZEUGER", "software") => "software",
+        ("ERZEUGER", "version") => "version",
+        ("ERZEUGER", "kontakt") => "kontakt",
+        ("VERANSTALTUNG", "veranstaltungsbezeichnung") => "bezeichnung",
+        ("VERANSTALTUNG", "veranstaltungsort") => "ort",
+        ("VERANSTALTUNG", "bahnlaenge") => "bahnlaenge",
+        ("VERANSTALTUNG", "zeitmessung") => "zeitmessung",
+        ("VERANSTALTER", _) => "veranstalter",
+        ("AUSRICHTER", "nameDesAusrichters") => "name",
+        ("AUSRICHTER", "name") => "kontakt.name",
+        ("AUSRICHTER", "strasse") => "kontakt.strasse",
+        ("AUSRICHTER", "plz") => "kontakt.plz",
+        ("AUSRICHTER", "ort") => "kontakt.ort",
+        ("AUSRICHTER", "land") => "kontakt.land",
+        ("AUSRICHTER", "telefon") => "kontakt.telefon",
+        ("AUSRICHTER", "fax") => "kontakt.fax",
+        ("AUSRICHTER", "email") => "kontakt.email",
+        ("ABSCHNITT", "abschnittsnr") | ("WETTKAMPF", "wettkampfnr") => "nummer",
+        ("ABSCHNITT", "abschnittsdatum") => "datum",
+        ("ABSCHNITT", "anfangszeit") => "anfangszeit",
+        ("ABSCHNITT", "relativeAngabe") => "relativ",
+        ("WETTKAMPF", "wettkampfart") => "art",
+        ("WETTKAMPF", "abschnittsnr") => "abschnitt",
+        ("WETTKAMPF", "anzahlStarter") => "strecke.starter",
+        ("WETTKAMPF", "einzelstrecke") => "strecke.meter",
+        ("WETTKAMPF", "technik") => "technik",
+        ("WETTKAMPF", "ausuebung") => "ausuebung",
+        ("WETTKAMPF", "zuordnungBestenliste") => "bestenliste",
+        ("WETTKAMPF", "qualifikationswettkampfnr") => "qualifikation.nummer",
+        ("WETTKAMPF", "qualifikationswettkampfart") => "qualifikation.art",
+        ("WERTUNG", "wertungsId") => "id",
+        ("WERTUNG", "wertungsname") => "name",
+        ("WERTUNG" | "PFLICHTZEIT", "wertungsklasseTyp") => "klasse.typ",
+        ("WERTUNG" | "PFLICHTZEIT", "mindestJgAk") => "klasse.von",
+        ("WERTUNG" | "PFLICHTZEIT", "maximalJgAk") => "klasse.bis",
+        ("WETTKAMPF" | "WERTUNG" | "PFLICHTZEIT", "geschlecht") => "geschlecht",
+        _ => return None,
+    })
+}
+
+/// Feldnamen einer Anschrift.
+pub(crate) fn kontakt_field(field: &str) -> Option<&'static str> {
+    Some(match field {
+        "name" => "name",
+        "strasse" => "strasse",
+        "plz" => "plz",
+        "ort" => "ort",
+        "land" => "land",
+        "telefon" => "telefon",
+        "fax" => "fax",
+        "email" => "email",
+        _ => return None,
+    })
+}
 
 /// Zeilen eines Elements in der Reihenfolge der Datei.
 pub(crate) type Rows<'a, T> = Vec<(SourceRow<'a>, T)>;
@@ -314,6 +373,18 @@ impl<'a> WettkampfCells<'a> {
                 if let Some(art) = art {
                     let field = "qualifikationswettkampfart";
                     report.lose(source.line, source.def.name, Some(field), art.code());
+                    // Bei Zwischenlauf und Finale meldet das schon `check::rows`.
+                    let reported =
+                        matches!(key.art, Wettkampfart::Zwischenlauf | Wettkampfart::Finale)
+                            && report.listenart != Listenart::Vereinsmeldeliste;
+                    if !reported {
+                        report.push(
+                            Finding::new(DiagnosticCode::ConditionalFieldRequired)
+                                .line(source.line)
+                                .element(source.def.name)
+                                .field("qualifikationswettkampfnr"),
+                        );
+                    }
                 }
                 None
             }

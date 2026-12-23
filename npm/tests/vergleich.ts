@@ -83,7 +83,7 @@ function generator(seed: number): (max: number) => number {
 }
 
 await test('Echte und synthetische Dateien: dieselben Zeilen und Felder', () => {
-  assert.equal(files.length, 142 + 30);
+  assert.equal(files.length, 142 + 31);
   let lines = 0;
   for (const { name, text } of files) {
     const rows = rowsOf2(text);

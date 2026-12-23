@@ -34,7 +34,6 @@ export type DsvErrorCode =
   | 'invalid-encoding'
   | 'unsupported-version'
   | 'unknown-listenart'
-  | 'not-yet-supported'
   | 'wrong-listenart'
   | 'too-large'
   | 'invalid-archive'

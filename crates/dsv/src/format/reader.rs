@@ -69,9 +69,8 @@ pub(crate) struct RowSource<'a> {
 }
 
 impl<'a> RowSource<'a> {
-    pub(crate) fn new(text: &'a str, listenart: Listenart) -> Result<Self, ReadError> {
-        let list = list_def(listenart).ok_or(ReadError::NotYetSupported { found: listenart })?;
-        Ok(Self { text, list })
+    pub(crate) fn new(text: &'a str, listenart: Listenart) -> Self {
+        Self { text, list: list_def(listenart) }
     }
 
     /// Geht alle Zeilen durch und prüft dabei Rahmen, Zeichen und Häufigkeiten.

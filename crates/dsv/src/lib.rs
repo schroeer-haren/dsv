@@ -34,6 +34,7 @@ extern crate std;
 mod schema;
 mod api;
 mod check;
+mod convert;
 mod diagnostic;
 mod document;
 mod file;
@@ -47,6 +48,7 @@ pub mod tooling;
 mod value;
 
 pub use api::{Liste, Model, ReadOptions, Reading, WriteOptions, check, read, read_as, write};
+pub use convert::{Change, ChangeKind, Conversion, convert};
 #[cfg(feature = "zip")]
 pub use diagnostic::PackError;
 pub use diagnostic::{
@@ -58,7 +60,8 @@ pub use file::DsvFile;
 pub use file::PackedFile;
 pub use model::{
     Ausrichter, Ergebnisliste, Erzeuger, Kontakt, Qualifikation, Veranstaltung, Vereinsmeldeliste,
-    Wertung, WettkampfKey, ergebnisliste, vereinsmeldeliste,
+    Wertung, WettkampfKey, Wettkampfdefinitionsliste, ergebnisliste, vereinsmeldeliste,
+    wettkampfdefinitionsliste,
 };
 pub use schema::codes::{
     Ausuebung, Bahnlaenge, Bestenliste, Enm, Geschlecht, Kampfrichtergruppe, Kampfrichterposition,

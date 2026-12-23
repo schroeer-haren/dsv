@@ -59,6 +59,11 @@ pub(super) fn diagnostic(d: &Diagnostic, language: Language) -> String {
             format!("{subject}: „{value}“ hat nicht die übliche Form"),
             format!("{subject}: \"{value}\" does not have the usual form")
         ),
+        DiagnosticCode::ContradictoryValue => text!(
+            language,
+            format!("{subject}: „{value}“ passt nicht zu den übrigen Angaben"),
+            format!("{subject}: \"{value}\" does not fit the other values")
+        ),
         DiagnosticCode::ReplacedInFileName => text!(
             language,
             format!("Aus „{value}“ lässt sich kein Dateiname bilden; dort steht „{expected}“"),
@@ -70,6 +75,16 @@ pub(super) fn diagnostic(d: &Diagnostic, language: Language) -> String {
             language,
             format!("Die Meldung passt nicht zu Wettkampf {value}"),
             format!("the entry does not fit event {value}")
+        ),
+        DiagnosticCode::SwappedBounds if one => text!(
+            language,
+            format!("{element} nennt den jüngeren Jahrgang zuerst; die Klasse gilt trotzdem"),
+            format!("{element} names the younger year first; the class is still accepted")
+        ),
+        DiagnosticCode::SwappedBounds => text!(
+            language,
+            format!("{element}: {value} Klassen nennen den jüngeren Jahrgang zuerst; sie gelten"),
+            format!("{element}: {value} classes name the younger year first; they are accepted")
         ),
         DiagnosticCode::RepeatedRow if one => text!(
             language,
@@ -305,11 +320,6 @@ pub(super) fn read_error(error: &ReadError, language: Language) -> String {
             language,
             format!("Die gepackte Datei ist nicht lesbar: {}.", reason.describe(Language::De)),
             format!("The packed file cannot be read: {}.", reason.describe(Language::En))
-        ),
-        ReadError::NotYetSupported { found } => text!(
-            language,
-            format!("Diese Vorversion liest noch keine {found}."),
-            format!("This preview does not read a {found} yet.")
         ),
         ReadError::WrongListenart { expected, found } => text!(
             language,
