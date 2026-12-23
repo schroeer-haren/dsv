@@ -48,7 +48,7 @@ await test('Was nicht zusammenpasst, hält den Release an', () => {
   for (const [input, message] of cases) assert.throws(() => pruefeRelease(input), { message });
 });
 
-await test('latest geht nur vorwärts', () => {
+await test('latest und next gehen nur vorwärts', () => {
   assert.equal(marke('2.0.1'), 'latest');
   for (const [bisher, version, expected] of [
     ['1.2.0', '2.0.0', true],
@@ -56,6 +56,11 @@ await test('latest geht nur vorwärts', () => {
     ['2.9.0', '2.10.0', true],
     ['2.1.0', '2.0.1', false],
     ['3.0.0', '2.5.0', false],
+    // `next` nach einer fertigen Version
+    ['2.0.0-beta.4', '2.0.0', true],
+    ['2.0.0-beta.4', '2.0.1', true],
+    ['2.1.0-beta.1', '2.0.1', false],
+    ['2.1.0-beta.1', '2.1.0', true],
   ] as const) {
     assert.equal(vorwaerts(bisher, version), expected, `${bisher} → ${version}`);
   }

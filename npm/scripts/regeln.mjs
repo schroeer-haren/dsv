@@ -37,8 +37,9 @@ export function pruefeRelease({ tag, version, vorversion, zweige }) {
 const teile = (version) => version.split('-')[0].split('.').map(Number);
 
 /**
- * Ob `latest` von `bisher` auf `version` gehen darf: nur vorwärts. Eine Korrektur an einer älteren
- * Reihe, etwa 2.0.1 nach 2.1.0, braucht eine eigene Marke.
+ * Ob `latest` oder `next` von `bisher` auf die fertige `version` gehen darf: nur vorwärts. Eine
+ * Korrektur an einer älteren Reihe, etwa 2.0.1 nach 2.1.0, braucht eine eigene Marke. Eine fertige
+ * Version ist neuer als jede Vorversion derselben Nummer.
  */
 export function vorwaerts(bisher, version) {
   const [a, b] = [teile(bisher), teile(version)];

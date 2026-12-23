@@ -36,6 +36,7 @@ async function registry(path) {
 
 const published = () => registry((data) => data.versions[version]?.dist.integrity);
 const latest = () => registry((data) => data['dist-tags'].latest);
+const next = () => registry((data) => data['dist-tags'].next);
 
 const before = await latest();
 const known = await published();
@@ -79,7 +80,11 @@ if (real === '--echt') {
 
   // Wer `@next` installiert, soll nach 2.0.0 nicht auf einer Beta bleiben. Das Recht dazu ist bei npm
   // eine eigene Einstellung der Verknüpfung; ohne sie bleibt das Release trotzdem gelungen.
-  if (tag === 'latest') {
+  // Steht dort schon eine Vorversion der nächsten Reihe, bleibt sie: 2.1.0-beta.1 vor 2.0.1.
+  const current = await next();
+  if (tag === 'latest' && current !== undefined && !vorwaerts(current, version)) {
+    console.log(`next bleibt auf ${current}, das ist neuer als ${version}.`);
+  } else if (tag === 'latest' && current !== version) {
     try {
       npm('dist-tag', 'add', `${full}@${version}`, 'next');
       console.log(`next steht jetzt auch auf ${version}.`);
