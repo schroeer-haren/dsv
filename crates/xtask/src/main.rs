@@ -13,7 +13,7 @@ use std::fmt::Write as _;
 use std::path::Path;
 
 use dsv::ergebnisliste as erg;
-use dsv::tooling::{CodeRow, Codes, LISTENARTEN, code_types};
+use dsv::tooling::{CodeRow, Codes, LISTENARTEN, code_types, error_codes};
 use dsv::vereinsmeldeliste as meld;
 use ts_rs::{Config, TS};
 
@@ -68,6 +68,11 @@ fn types() -> String {
     declare::<dsv::WettkampfKey>(&mut out);
 
     declare::<dsv::DiagnosticCode>(&mut out);
+    declare::<dsv::Severity>(&mut out);
+    declare::<dsv::Diagnostic>(&mut out);
+    let codes: Vec<_> = error_codes().iter().map(|code| format!("'{code}'")).collect();
+    let _ = writeln!(out, "/** Stabile Kennung eines Fehlers. */");
+    let _ = writeln!(out, "export type DsvErrorCode = {};\n", codes.join(" | "));
     declare::<dsv::Loss>(&mut out);
 
     declare::<erg::Ergebnisart>(&mut out);

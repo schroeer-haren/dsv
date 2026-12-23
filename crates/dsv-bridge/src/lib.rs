@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 
 use dsv::{
     Diagnostic, Document, EditError, Ergebnisliste, FieldEdit, Language, LineKind, Liste, Model,
-    PackError, PackedFile, ReadError, ReadOptions, Reading, Vereinsmeldeliste, Version, WriteError,
+    PackError, PackedFile, ReadError, ReadOptions, Reading, Severity, Vereinsmeldeliste, Version, WriteError,
     WriteOptions,
 };
 use serde::{Deserialize, Serialize};
@@ -303,7 +303,9 @@ enum Problem {
     /// Die Eingabe hat nicht die Form des Modells.
     Input {
         code: &'static str,
-        severity: &'static str,
+        severity: Severity,
+        #[serde(rename = "dataLost")]
+        data_lost: bool,
         path: String,
         message: String,
     },
@@ -342,7 +344,8 @@ impl Failure {
             message: format!("{path}: {message}"),
             diagnostics: vec![Problem::Input {
                 code: "invalid-input",
-                severity: "error",
+                severity: Severity::Error,
+                data_lost: false,
                 path: path.to_owned(),
                 message: message.to_owned(),
             }],

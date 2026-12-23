@@ -1,0 +1,301 @@
+# Baut beide npm-Pakete so, wie sie veröffentlicht werden, und prüft genau diese Dateien: das
+# Node-Paket auf jedem der acht Systeme. Den Release führt `release.yml` und ruft dies hier auf.
+name: Pakete
+
+on:
+  workflow_call:
+    outputs:
+      bestanden:
+        description: '`ja`, wenn jedes System das Paket geladen und geprüft hat'
+        value: ${{ jobs.bestanden.outputs.bestanden }}
+  workflow_dispatch:
+  schedule:
+    - cron: '11 4 * * 0'
+  pull_request:
+    branches: [v2]
+    paths:
+      - '.cargo/**'
+      - '.github/actions/laden/**'
+      - '.github/workflows/pakete.yml'
+      - '.github/workflows/release.yml'
+      - 'crates/dsv-node/**'
+      - 'npm/dsv/**'
+      - 'npm/scripts/**'
+      - 'probes/laden/**'
+      - 'probes/next/**'
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: 0
+  WASM_BINDGEN: 0.2.130 # wie in crates/dsv-wasm/Cargo.toml
+  WASM_BINDGEN_SHA256: 9687f3bb551b9f66f37ed32a40d7913a00f7962db653054e56857bc306c3227f
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  nativ:
+    name: Bauen ${{ matrix.target }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: x86_64-pc-windows-msvc, runner: windows-latest }
+          - { target: aarch64-pc-windows-msvc, runner: windows-11-arm }
+          - { target: x86_64-apple-darwin, runner: macos-15-intel }
+          # Übersetzt auf Intel: Runner mit ARM sind knapp, und nur zum Laden braucht es einen.
+          - { target: aarch64-apple-darwin, runner: macos-15-intel }
+          - { target: x86_64-unknown-linux-gnu, runner: ubuntu-24.04, flags: --use-napi-cross }
+          - { target: aarch64-unknown-linux-gnu, runner: ubuntu-24.04-arm, flags: --use-napi-cross }
+          - { target: x86_64-unknown-linux-musl, runner: ubuntu-24.04, flags: --cross-compile }
+          - { target: aarch64-unknown-linux-musl, runner: ubuntu-24.04-arm, flags: --cross-compile }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install && rustup target add ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: ${{ matrix.target }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: npm/package-lock.json
+      - run: npm ci
+        working-directory: npm
+      - name: Zig für musl
+        if: endsWith(matrix.target, 'musl')
+        run: |
+          python3 -m pip install --user --break-system-packages ziglang==0.15.2
+          printf '#!/bin/sh\nexec python3 -m ziglang "$@"\n' > ~/.local/bin/zig
+          chmod +x ~/.local/bin/zig
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Natives Modul
+        run: |
+          npm --prefix npm run native -- --target ${{ matrix.target }} ${{ matrix.flags }}
+          # Der Stand, aus dem die Datei kommt; `packen` vergleicht alle acht.
+          for file in npm/dsv/native/*.node; do git rev-parse HEAD > "$file.commit"; done
+      - name: Verlangt nichts, was auf einem unterstützten System fehlt
+        run: |
+          case ${{ matrix.target }} in
+            *linux-gnu)
+              max=$(objdump -T npm/dsv/native/*.node | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1)
+              echo "Höchste verlangte Fassung: $max"
+              test "$(printf 'GLIBC_2.28\n%s\n' "$max" | sort -V | tail -1)" = GLIBC_2.28 ;;
+            *windows*)
+              ! grep -qi 'vcruntime140' npm/dsv/native/*.node ;;
+          esac
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: native-${{ matrix.target }}
+          path: |
+            npm/dsv/native/*.node
+            npm/dsv/native/*.commit
+          if-no-files-found: error
+
+  packen:
+    name: Beide Pakete packen
+    needs: nativ
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install && rustup target add wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: npm/package-lock.json
+      - run: npm ci
+        working-directory: npm
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: native-*
+          path: npm/dsv/native
+          merge-multiple: true
+      - name: Alle acht Dateien aus diesem Commit
+        run: node npm/scripts/vollstaendig.mjs
+      - name: wasm-bindgen
+        run: |
+          name="wasm-bindgen-$WASM_BINDGEN-x86_64-unknown-linux-musl"
+          curl -fsSLO "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/$WASM_BINDGEN/$name.tar.gz"
+          echo "$WASM_BINDGEN_SHA256  $name.tar.gz" | sha256sum -c
+          tar xzf "$name.tar.gz" && echo "$PWD/$name" >> "$GITHUB_PATH"
+      - run: npm --prefix npm run wasm
+      - run: npm --prefix npm run build
+      - run: npm --prefix npm run test:web
+      - name: Packen
+        run: |
+          mkdir pakete
+          for name in dsv dsv-web; do
+            (cd npm/$name && npm pack --pack-destination ../../pakete)
+          done
+          (cd pakete && sha256sum *.tgz | tee SHA256SUMS)
+      - name: Form der Pakete
+        run: |
+          for file in pakete/*.tgz; do npx --yes publint@0.3.25 --strict "$file"; done
+          npx --yes @arethetypeswrong/cli@0.18.6 pakete/schroeer-haren-dsv-2*.tgz
+          npx --yes @arethetypeswrong/cli@0.18.6 pakete/schroeer-haren-dsv-web-*.tgz --profile esm-only --exclude-entrypoints ./dsv.wasm
+      - name: Größe höchstens 8 MB gepackt und 16 MB entpackt
+        run: |
+          file=$(ls pakete/schroeer-haren-dsv-2*.tgz)
+          packed=$(stat -c %s "$file") unpacked=$(tar xzOf "$file" | wc -c)
+          echo "Node-Paket: $packed Bytes gepackt, $unpacked entpackt" | tee -a "$GITHUB_STEP_SUMMARY"
+          test "$packed" -le 8388608 && test "$unpacked" -le 16777216
+      - name: Was die anderen Systeme zum Prüfen brauchen
+        run: |
+          mkdir pruefung && cp -r test/fixtures pruefung/fixtures
+          cp pakete/schroeer-haren-dsv-2*.tgz pruefung/dsv.tgz
+          cp probes/laden/pruefe.mjs probes/web/ergebnis.mjs pruefung/
+          cd pruefung && npm install --no-audit --no-fund ./dsv.tgz
+          node pruefe.mjs linux-x64-gnu fixtures soll.json schreiben
+          rm -r node_modules package.json package-lock.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pakete
+          path: pakete/*
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pruefung
+          path: pruefung
+
+  laden:
+    name: Laden ${{ matrix.target }}
+    needs: packen
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: win32-x64-msvc, runner: windows-latest }
+          - { target: win32-arm64-msvc, runner: windows-11-arm }
+          - { target: darwin-x64, runner: macos-15-intel }
+          - { target: linux-x64-gnu, runner: ubuntu-24.04 }
+          - { target: linux-arm64-gnu, runner: ubuntu-24.04-arm }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/laden
+        with:
+          target: ${{ matrix.target }}
+      # glibc 2.28 ist die älteste, mit der Node.js 22 läuft.
+      - name: Mit glibc 2.28
+        if: runner.os == 'Linux'
+        working-directory: pruefung
+        run: |
+          node_dir=$(dirname "$(dirname "$(readlink -f "$(which node)")")")
+          docker run --rm -v "$PWD:/w" -w /w -v "$node_dir:/node:ro" almalinux:8 \
+            /node/bin/node pruefe.mjs ${{ matrix.target }} fixtures soll.json
+
+  alpine:
+    name: Laden linux-${{ matrix.arch }}-musl
+    needs: packen
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pruefung
+          path: pruefung
+      - working-directory: pruefung
+        run: |
+          for version in 22 24 26; do
+            docker run --rm -v "$PWD:/w" -w /w "node:$version-alpine" sh -c \
+              'npm install --no-audit --no-fund ./dsv.tgz && node pruefe.mjs linux-${{ matrix.arch }}-musl fixtures soll.json'
+          done
+
+  # GitHub findet für macOS mit ARM oft keinen Runner und gibt nach einer Viertelstunde auf. Jeder
+  # Versuch fragt deshalb eine andere Fassung an. Fehlt am Ende das Ergebnis, ist nicht bestanden.
+  mac-1:
+    name: Laden darwin-arm64, 1. Versuch
+    needs: packen
+    runs-on: macos-15
+    timeout-minutes: 20
+    continue-on-error: true
+    outputs:
+      bestanden: ${{ steps.fertig.outputs.bestanden }}
+    steps: &mac
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/laden
+        with:
+          target: darwin-arm64
+      - id: fertig
+        run: echo bestanden=ja >> "$GITHUB_OUTPUT"
+  mac-2:
+    name: Laden darwin-arm64, 2. Versuch
+    needs: [packen, mac-1]
+    if: ${{ !cancelled() && needs.packen.result == 'success' && needs.mac-1.outputs.bestanden != 'ja' }}
+    runs-on: macos-26
+    timeout-minutes: 20
+    continue-on-error: true
+    outputs:
+      bestanden: ${{ steps.fertig.outputs.bestanden }}
+    steps: *mac
+  mac-3:
+    name: Laden darwin-arm64, 3. Versuch
+    needs: [packen, mac-1, mac-2]
+    if: >-
+      ${{ !cancelled() && needs.packen.result == 'success'
+      && needs.mac-1.outputs.bestanden != 'ja' && needs.mac-2.outputs.bestanden != 'ja' }}
+    runs-on: macos-14
+    timeout-minutes: 20
+    continue-on-error: true
+    outputs:
+      bestanden: ${{ steps.fertig.outputs.bestanden }}
+    steps: *mac
+
+  next:
+    name: Next.js 16 in node:26-slim
+    needs: packen
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pakete
+          path: pakete
+      - name: Bauen und aufrufen
+        working-directory: probes/next
+        run: |
+          cp ../../pakete/schroeer-haren-dsv-2*.tgz dsv.tgz
+          cp ../../test/fixtures/real/gh-dsvparser-sdm26.dsv7 test.dsv7
+          docker build --quiet -t probe .
+          docker run -d --name probe -p 3000:3000 probe
+          curl -fs --retry 30 --retry-delay 1 --retry-all-errors localhost:3000/lies | tee antwort.json
+          curl -fs localhost:3000/ > seite.html
+          docker logs probe
+          grep -q '"personen":1118,.*"fehler":"empty"' antwort.json
+          grep -q '1118.*Personen' seite.html
+          echo "Next.js: $(cat antwort.json)" >> "$GITHUB_STEP_SUMMARY"
+
+  bestanden:
+    name: Alle acht Systeme geprüft
+    needs: [packen, laden, alpine, mac-1, mac-2, mac-3, next]
+    if: always()
+    runs-on: ubuntu-24.04
+    outputs:
+      bestanden: ${{ steps.urteil.outputs.bestanden }}
+    steps:
+      - id: urteil
+        env:
+          PFLICHT: ${{ needs.packen.result }} ${{ needs.laden.result }} ${{ needs.alpine.result }} ${{ needs.next.result }}
+          MAC: ${{ needs.mac-1.outputs.bestanden }}${{ needs.mac-2.outputs.bestanden }}${{ needs.mac-3.outputs.bestanden }}
+        run: |
+          echo "packen, laden, alpine, next: $PFLICHT; macOS mit ARM: ${MAC:-nicht geprüft}"
+          test "$PFLICHT" = 'success success success success'
+          test "$MAC" = ja
+          echo bestanden=ja >> "$GITHUB_OUTPUT"

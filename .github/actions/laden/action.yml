@@ -1,0 +1,33 @@
+name: Paket laden und testen
+description: Installiert das gepackte Paket und prüft es mit den unterstützten Fassungen von Node.js
+inputs:
+  target:
+    description: Name der nativen Datei, etwa linux-x64-gnu
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: pruefung
+        path: pruefung
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: 22
+    - shell: bash
+      working-directory: pruefung
+      run: |
+        npm install --no-audit --no-fund ./dsv.tgz
+        node pruefe.mjs ${{ inputs.target }} fixtures soll.json
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: 24
+    - shell: bash
+      working-directory: pruefung
+      run: node pruefe.mjs ${{ inputs.target }} fixtures soll.json
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: 26
+    - shell: bash
+      working-directory: pruefung
+      run: node pruefe.mjs ${{ inputs.target }} fixtures soll.json

@@ -182,6 +182,54 @@ export type DiagnosticCode =
   | 'too-many-diagnostics'
   | 'forbidden-character';
 
+/** Wie schwer ein Befund wiegt. */
+export type Severity = 'info' | 'warning' | 'error';
+
+/**
+ * Ein Befund beim Lesen, Prüfen oder Schreiben.
+ *
+ * Auswerten lässt er sich über `code` und die Angaben; der Wortlaut der Meldung darf sich
+ * jederzeit ändern.
+ */
+export interface Diagnostic {
+  /** Stabile Kennung, etwa `missing-required-field`. */
+  code: DiagnosticCode;
+  /** Schwere. Ein Fehler verhindert beim Schreiben die Datei. */
+  severity: Severity;
+  /** Ob die Angabe im Modell fehlt und deshalb unter `losses` steht. */
+  dataLost: boolean;
+  /** Zeile der gelesenen Datei, ab 1. */
+  line?: number;
+  /** Stelle im Modell, etwa `personen[3].starts[0].endzeit`. */
+  path?: string;
+  /** Element der Norm, etwa `PNERGEBNIS`. */
+  element?: string;
+  /** Feld des Elements, etwa `endzeit`. */
+  field?: string;
+  /** Der beanstandete Wert. */
+  value?: string;
+  /** Was erwartet war. */
+  expected?: string;
+}
+
+/** Stabile Kennung eines Fehlers. */
+export type DsvErrorCode =
+  | 'empty'
+  | 'not-dsv'
+  | 'invalid-encoding'
+  | 'unsupported-version'
+  | 'unknown-listenart'
+  | 'not-yet-supported'
+  | 'wrong-listenart'
+  | 'too-large'
+  | 'invalid-archive'
+  | 'invalid-list'
+  | 'not-packable'
+  | 'no-element'
+  | 'unknown-field'
+  | 'forbidden-character'
+  | 'not-representable';
+
 /**
  * Eine Angabe aus der gelesenen Datei, die nicht ins Modell passt.
  *

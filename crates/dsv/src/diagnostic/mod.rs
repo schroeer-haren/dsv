@@ -45,8 +45,8 @@ pub enum Language {
 
 /// Ein Befund beim Lesen, Prüfen oder Schreiben.
 ///
-/// Auswerten lässt er sich über `code` und die Angaben; der Wortlaut von
-/// [`message`](Self::message) darf sich jederzeit ändern.
+/// Auswerten lässt er sich über `code` und die Angaben; der Wortlaut der Meldung darf sich
+/// jederzeit ändern.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "camelCase"))]
@@ -55,7 +55,7 @@ pub enum Language {
 pub struct Diagnostic {
     /// Stabile Kennung, etwa `missing-required-field`.
     pub code: DiagnosticCode,
-    /// Schwere.
+    /// Schwere. Ein Fehler verhindert beim Schreiben die Datei.
     pub severity: Severity,
     /// Ob die Angabe im Modell fehlt und deshalb unter `losses` steht.
     pub data_lost: bool,
