@@ -450,6 +450,9 @@ Werte und Befunde liefert wie 1.2.0.
 - Nennt eine Wertung kein Geschlecht, gilt das ihres Wettkampfs. 1.x gab `''` zurück.
 - Vertauschte Jahrgänge einer Klasse stehen im Modell, wie die Datei sie nennt; `umfasst`,
   `Wertungsklasse.format` und `write` ordnen sie. `0` und `9999` heißen „offen“ und fehlen im Modell.
+- Die offene Klasse heißt `{ typ: 'offen' }`, ob sie als `0;0` oder `0;9999` dasteht. `write` schreibt
+  immer `JG;0;0`; 1.x behielt die Felder der Datei. Aus `AK;0;0` wird dabei `JG;0;0`, die Bedeutung
+  bleibt gleich, und `read` weist mit `open-age-class` darauf hin.
 - Eine Zeile, die auf nichts verweist, hat keinen Platz im Modell und steht in `losses`.
 
 ### Befunde

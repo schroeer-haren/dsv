@@ -124,7 +124,7 @@ impl Wertungsklasse {
     ///
     /// let klasse = Wertungsklasse::from_fields("JG", "2012", "0");
     /// assert_eq!(klasse, Wertungsklasse::Jahrgang { von: Some(2012), bis: None });
-    /// assert_eq!(Wertungsklasse::Offen.to_fields(), ["JG", "0", "9999"]);
+    /// assert_eq!(Wertungsklasse::Offen.to_fields(), ["JG", "0", "0"]);
     /// ```
     #[must_use]
     pub fn from_fields(typ: &str, von: &str, bis: &str) -> Self {
@@ -133,7 +133,8 @@ impl Wertungsklasse {
     }
 
     /// Die Klasse, wie sie in der Datei steht, siehe [`from_fields`](Self::from_fields). „Ohne
-    /// Grenze“ heißt dort `0`, bei der offenen Klasse oben `9999`. Vertauschte Jahrgänge kommen geordnet heraus.
+    /// Grenze“ heißt dort immer `0`, die offene Klasse also `JG;0;0`. Vertauschte Jahrgänge kommen
+    /// geordnet heraus.
     #[must_use]
     pub fn to_fields(&self) -> [String; 3] {
         let (typ, von, bis) = self.to_cells();
@@ -245,18 +246,15 @@ impl Wertungsklasse {
         }
     }
 
-    /// Die drei Felder der Datei. „Und jünger“ und „und älter“ stehen dort als `0`.
+    /// Die drei Felder der Datei. „Ohne Grenze“ steht dort als `0`, unten wie oben: Nur das nennen
+    /// die Tabellen der Norm, und so schreiben es die verbreiteten Programme. Die `9999` aus den
+    /// Beispielen der Norm wird nur gelesen.
     pub(crate) fn to_cells(&self) -> (Klassentyp, String, String) {
         fn bound<T: ToString>(value: Option<&T>) -> String {
             value.map_or_else(|| "0".to_owned(), T::to_string)
         }
         match &self.ordered() {
-            Self::Offen | Self::Jahrgang { von: None, bis: None } => {
-                (Klassentyp::Jahrgang, "0".to_owned(), "9999".to_owned())
-            }
-            Self::Altersklasse { von: None, bis: None } => {
-                (Klassentyp::Altersklasse, "0".to_owned(), "9999".to_owned())
-            }
+            Self::Offen => (Klassentyp::Jahrgang, "0".to_owned(), "0".to_owned()),
             Self::Jahrgang { von, bis } => {
                 (Klassentyp::Jahrgang, bound(von.as_ref()), bound(bis.as_ref()))
             }

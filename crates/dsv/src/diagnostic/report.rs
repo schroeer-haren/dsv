@@ -207,6 +207,12 @@ impl Report {
         self.note(DiagnosticCode::RepeatedRow, line, element, "");
     }
 
+    /// Merkt sich eine offene Klasse der Art `AK`. Im Modell gibt es nur eine offene Klasse, und
+    /// sie wird als `JG` geschrieben.
+    pub(crate) fn note_open_age(&mut self, line: u32, element: &'static str) {
+        self.note(DiagnosticCode::OpenAgeClass, line, element, "");
+    }
+
     /// Merkt sich, dass eine Zeile auf ein Element verweist, das erst später kommt. Die Norm
     /// empfiehlt die umgekehrte Reihenfolge; eindeutig ist die Datei trotzdem.
     pub(crate) fn note_early(&mut self, line: u32, element: &'static str, target: &'static str) {
