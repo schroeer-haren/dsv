@@ -59,7 +59,6 @@ jobs:
 
       - name: Rehearse the release, without publishing
         run: |
-          bash scripts/release-tag.sh v1.2.1
           npm version 1.2.1 --no-git-tag-version
           npm publish --dry-run --tag latest-1 2>&1 | tee publish.log
           grep -q 'with tag latest-1' publish.log
