@@ -267,7 +267,11 @@ fn nationalitaeten(values: &[&str], row: &RowText<'_>, report: &mut Report) {
 fn klasse(values: &[&str], row: &RowText<'_>, report: &mut Report) {
     let &[typ, von, bis] = values else { return };
     let typ = <Klassentyp as FieldType>::decode(typ, report.version);
+    let is_age = typ == Some(Klassentyp::Altersklasse);
     let klasse = Wertungsklasse::from_cells(typ, von, bis);
+    if let (true, Wertungsklasse::Offen, Origin::Line(line)) = (is_age, &klasse, row.origin) {
+        report.note_open_age(line, row.def.name);
+    }
     if let Some(mismatch) = klasse.mismatch() {
         report.push(
             row.finding(DiagnosticCode::InvalidValue, mismatch.field)

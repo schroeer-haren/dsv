@@ -186,6 +186,7 @@ mod tests {
     fn echte_betraege_und_klassen() {
         let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../../test/fixtures/real");
         let (mut amounts, mut classes, mut swapped) = (0, 0, 0);
+        let (mut open, mut open_with_9999) = (0, 0);
         for entry in std::fs::read_dir(folder).unwrap() {
             let bytes = std::fs::read(entry.unwrap().path()).unwrap();
             let document = crate::Document::parse(&bytes).unwrap();
@@ -207,6 +208,13 @@ mod tests {
                             assert_eq!(klasse.umfasst(bis), Some(true));
                             swapped += 1;
                         }
+                        if klasse == Wertungsklasse::Offen {
+                            // Was die verbreiteten Programme schreiben, kommt genauso heraus.
+                            let unchanged = klasse.to_fields()[..] == fields[3..6];
+                            open += usize::from(unchanged);
+                            open_with_9999 += usize::from(fields[5] == "9999");
+                            assert!(unchanged || fields[5] == "9999", "{fields:?}");
+                        }
                         classes += 1;
                     }
                     _ => {}
@@ -214,5 +222,6 @@ mod tests {
             }
         }
         assert_eq!((amounts, classes, swapped), (1204, 35548, 829));
+        assert_eq!((open, open_with_9999), (78, 10));
     }
 }

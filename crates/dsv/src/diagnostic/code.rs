@@ -107,6 +107,9 @@ diagnostic_codes! {
     SwappedBounds = "swapped-bounds", read Info, write Info;
     /// Eine Zeile wiederholt eine frühere wörtlich.
     RepeatedRow = "repeated-row", read Info, write Never;
+    /// Eine offene Klasse steht als `AK;0;0` da. Sie bedeutet dasselbe wie `JG;0;0`, und so
+    /// schreibt `write` sie.
+    OpenAgeClass = "open-age-class", read Info, write Never;
     /// Ein Start passt nicht zum Wettkampf: einzeln zu einer Staffel, als Staffel zu einem
     /// Einzelwettkampf oder zu einem Finale.
     StartTypeMismatch = "start-type-mismatch", read Warning, write Error;

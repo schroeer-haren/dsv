@@ -44,7 +44,7 @@ dependencies = [
 
 [[package]]
 name = "dsv-schwimmen"
-version = "2.0.0-beta.1"
+version = "2.0.0-beta.2"
 dependencies = [
  "miniz_oxide",
  "serde",

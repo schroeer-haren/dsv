@@ -116,6 +116,18 @@ pub(super) fn diagnostic(d: &Diagnostic, language: Language) -> String {
                 "{element}: {value} classes name the younger year first; they are accepted and written with the older one first"
             )
         ),
+        DiagnosticCode::OpenAgeClass if one => text!(
+            language,
+            format!("{element}: Eine offene Klasse steht als AK; geschrieben wird sie als JG"),
+            format!("{element}: an open class is given as AK; it is written as JG")
+        ),
+        DiagnosticCode::OpenAgeClass => text!(
+            language,
+            format!(
+                "{element}: {value} offene Klassen stehen als AK; geschrieben werden sie als JG"
+            ),
+            format!("{element}: {value} open classes are given as AK; they are written as JG")
+        ),
         DiagnosticCode::RepeatedRow if one => text!(
             language,
             format!("{element} wiederholt eine frühere Zeile"),

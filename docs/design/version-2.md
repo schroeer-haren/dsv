@@ -577,9 +577,13 @@ impl Wertungsklasse {
   solchen Werten, eine ohne jede Grenze und `Unbekannt` mit deutbarem Inhalt würden als etwas
   anderes wieder gelesen; `write` lehnt sie mit `invalid-value` ab.
 - **Schreibweise der offenen Klasse:** Gelesen wird jede untere Grenze `0` (auch `0000`) mit
-  oberer Grenze `9999`, `0` oder leer, bei beiden Typen. Geschrieben wird immer
-  `JG;0;9999;`, die Form aus den Beispielen der Norm. „Und jünger“ wird als `0`
-  geschrieben, wie ihr Text es verlangt, „und älter“ als untere Grenze `0`.
+  oberer Grenze `9999`, `0` oder leer, bei beiden Typen. Geschrieben wird immer `JG;0;0;`: Die
+  Tabellen der Norm nennen für „ohne Grenze“ nur die `0`, und so stehen 78 der 88 offenen Klassen in
+  echten Dateien, alle von EasyWk und Splash. `9999` kommt nur in den Beispielen der Norm vor. „Und
+  jünger“ wird oben als `0` geschrieben, „und älter“ unten.
+- **`AK` ohne Grenzen** ist dieselbe offene Klasse. Das Modell kennt nur eine, damit niemand zwei
+  Formen abfragen muss; geschrieben wird sie als `JG`, und beim Lesen sagt das ein Hinweis je Element
+  (`open-age-class`). In echten Dateien kommt es nicht vor.
 
 ### 6.3 Gemeinsame Bausteine
 
@@ -915,7 +919,7 @@ pub struct Diagnostic {
 | `unexpected-bom`, `replacement-character`, `conflicting-rows`, `too-many-diagnostics` | warning  | –         |
 | `malformed-comment`, `unexpected-line-ending`                                         | warning  | –         |
 | `element-after-comment`                                                               | info     | –         |
-| `repeated-row`, `reference-before-target`                                             | info³    | –         |
+| `repeated-row`, `reference-before-target`, `open-age-class`                           | info³    | –         |
 | `unlisted-code`, `swapped-bounds`                                                     | info     | info      |
 | `forbidden-character`                                                                 | warning  | error     |
 | `invalid-input`, `unknown-field`                                                      | –        | error     |
@@ -933,7 +937,7 @@ in beiden Richtungen eine Warnung.
 Ergebnislisten eine Warnung, denn echte Protokolle verstoßen dagegen; nur Jahrgänge mit weniger als
 vier Ziffern lehnt `write` in jeder Liste ab.
 
-³ Beide zählen ihre Fälle, statt jeden zu nennen: Eine echte Datei wiederholt Tausende Zeilen.
+³ Alle drei zählen ihre Fälle, statt jeden zu nennen: Eine echte Datei wiederholt Tausende Zeilen.
 Einen Bezug vor seinem Ziel rät die Norm nur ab, die Datei bleibt eindeutig.
 
 `–` heißt, dass der Fall dort nicht entstehen kann. Reihenfolge, Trennzeichen und

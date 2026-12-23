@@ -184,15 +184,13 @@ export const Wertungsklasse = {
   },
   /**
    * Die Klasse, wie sie in der Datei steht: Art, `mindestJgAk` und `maximalJgAk`. „Ohne Grenze“
-   * heißt dort `0`, bei der offenen Klasse oben `9999`. Vertauschte Jahrgänge kommen geordnet
+   * heißt dort immer `0`, die offene Klasse also `JG;0;0`. Vertauschte Jahrgänge kommen geordnet
    * heraus.
    */
   toFields(klasse: Wertungsklasse): [typ: string, von: string, bis: string] {
     if (klasse.typ === 'unbekannt') return [klasse.code, klasse.von, klasse.bis];
+    if (klasse.typ === 'offen') return ['JG', '0', '0'];
     const code = klasse.typ === 'altersklasse' ? 'AK' : 'JG';
-    if (klasse.typ === 'offen' || (klasse.von === undefined && klasse.bis === undefined)) {
-      return [code, '0', '9999'];
-    }
     let { von, bis } = klasse;
     // Wie beim Schreiben. Eine 9999 bleibt stehen, denn als Obergrenze hieße sie „und jünger“.
     if (typeof von === 'number' && typeof bis === 'number' && bis !== 0 && von !== 9999) {
