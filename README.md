@@ -1,5 +1,8 @@
 # @schroeer-haren/dsv
 
+> Auf diesem Zweig entsteht **Version 2**: [Anleitung](npm/dsv/README.md) ([English](npm/dsv/README.en.md)),
+> [Umstieg von 1.x](docs/migration-2.md). Alles Folgende beschreibt 1.x.
+
 [![CI](https://github.com/schroeer-haren/dsv/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/schroeer-haren/dsv/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/@schroeer-haren/dsv.svg)](https://www.npmjs.com/package/@schroeer-haren/dsv)
 [![Node](https://img.shields.io/badge/node-%3E%3D18-brightgreen.svg)](https://nodejs.org/)
