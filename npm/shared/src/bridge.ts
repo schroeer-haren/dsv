@@ -19,10 +19,6 @@ export function connect(implementation: Bridge): void {
   bridge = implementation;
 }
 
-export function isConnected(): boolean {
-  return bridge !== undefined;
-}
-
 type Response = { ok: unknown } | { error: Failure };
 
 interface Failure {

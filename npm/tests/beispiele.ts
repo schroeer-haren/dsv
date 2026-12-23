@@ -1,7 +1,4 @@
 // Die Beispiele aus Abschnitt 9 des Entwurfs, wie ein Nutzer sie schreibt.
-//
-// Was spätere Pakete liefern, liegt unter `pending/` und steht hier als `todo`. Das Paket,
-// das ein Beispiel erfüllt, verschiebt es hierher.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
@@ -327,9 +324,3 @@ await test('9.9 Ergebnisse eines Vereins aus dem Protokoll', async () => {
   const doppelt = { ...protokoll, staffeln: [erste, { ...zweite, id: erste.id }] };
   assert.deepEqual(fuerVerein(doppelt, 1234)?.staffeln.map(({ id }) => id), [9001, 1]);
 });
-
-for (const [name, file] of [
-  ['9.8 Im Browser mit React (P8)', 'p8-react.tsx'],
-] as const) {
-  void test.todo(`${name}: tests/pending/${file}`);
-}
