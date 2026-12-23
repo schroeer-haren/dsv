@@ -174,6 +174,7 @@ export type DiagnosticCode =
   | 'ambiguous-reference'
   | 'duplicate-entry'
   | 'implausible-value'
+  | 'contradictory-value'
   | 'swapped-bounds'
   | 'repeated-row'
   | 'start-type-mismatch'
@@ -300,10 +301,10 @@ export namespace Wettkampfdefinitionsliste {
 
   /** Ende der Meldefrist. */
   export interface Meldeschluss {
-    /** Letzter Tag. */
-    datum: Datum;
-    /** Uhrzeit an diesem Tag. */
-    uhrzeit: Uhrzeit;
+    /** Letzter Tag; zum Schreiben Pflicht. */
+    datum?: Datum;
+    /** Uhrzeit an diesem Tag; zum Schreiben Pflicht. */
+    uhrzeit?: Uhrzeit;
   }
 
   /** Konto für die Meldegelder. */

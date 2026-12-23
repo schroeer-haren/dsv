@@ -151,8 +151,7 @@ pub(crate) fn read(source: &RowSource<'_>, report: &mut Report) -> Wettkampfdefi
     if let Some((source, row)) = only(rows.meldeschluss, report) {
         let MeldeschlussRow { datum, uhrzeit } = row;
         report.locate(source.line, Place::ROOT.field("meldeschluss"));
-        liste.meldeschluss =
-            Some(Meldeschluss { datum: datum.value(), uhrzeit: uhrzeit.value() });
+        liste.meldeschluss = Some(Meldeschluss { datum: datum.value(), uhrzeit: uhrzeit.value() });
     }
     if let Some((source, row)) = only(rows.bankverbindung, report) {
         let BankverbindungRow { name_der_bank, iban, bic, kontoinhaber } = row;

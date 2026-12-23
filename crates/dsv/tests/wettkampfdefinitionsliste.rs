@@ -201,7 +201,7 @@ fn reihenfolge_der_zeilen_ist_ohne_belang() {
 #[test]
 fn verluste_nennen_ihre_stelle() {
     let text = VOLL
-        .replace("MELDEGELD:Einzelmeldegeld;5,00;", "MELDEGELD:Einzelmeldegeld;5.00;")
+        .replace("MELDEGELD:Einzelmeldegeld;5,00;", "MELDEGELD:Einzelmeldegeld;1.234;")
         .replace("NACHWEIS:01.01.2026;", "NACHWEIS:1.1.26;")
         .replace("WERTUNG:3;E;5;", "WERTUNG:9;E;5;");
     let gelesen = read(&text);
@@ -614,7 +614,8 @@ fn neue_meldung(text: &str) -> dsv::Vereinsmeldeliste {
 
 #[test]
 fn neue_meldung_behaelt_wettkaempfe_mit_unbekannter_art() {
-    let text = VOLL.replace("WETTKAMPF:3;E;", "WETTKAMPF:3;Q;").replace("WERTUNG:3;E;", "WERTUNG:3;Q;");
+    let text =
+        VOLL.replace("WETTKAMPF:3;E;", "WETTKAMPF:3;Q;").replace("WERTUNG:3;E;", "WERTUNG:3;Q;");
     let meldung = neue_meldung(&text);
     let index = meldung.wettkaempfe.iter().position(|w| w.nummer == 3).unwrap();
     assert_eq!(meldung.wettkaempfe[index].art, Wettkampfart::Unbekannt("Q".into()));
@@ -712,11 +713,13 @@ fn unwahrscheinliche_angaben() {
         assert_eq!(written(&liste, Version::Dsv8, Severity::Error), []);
         after
     };
-    let warnings = |change: &dyn Fn(&mut Wettkampfdefinitionsliste)| found(change, Severity::Warning);
+    let warnings =
+        |change: &dyn Fn(&mut Wettkampfdefinitionsliste)| found(change, Severity::Warning);
     let klasse = "wettkaempfe[0].wertungen[0]";
 
     let kurz = warnings(&|l| {
-        l.wettkaempfe[0].wertungen[0].klasse = Wertungsklasse::Jahrgang { von: Some(12), bis: None };
+        l.wettkaempfe[0].wertungen[0].klasse =
+            Wertungsklasse::Jahrgang { von: Some(12), bis: None };
     });
     assert_eq!(kurz, [(ImplausibleValue, format!("{klasse}.klasse.von"))]);
     let buchstaben = |von, bis| {

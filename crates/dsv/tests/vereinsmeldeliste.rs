@@ -12,9 +12,8 @@ use dsv::vereinsmeldeliste::{
 use dsv::{
     Altersklasse, Ausuebung, Bahnlaenge, ChangeKind, DiagnosticCode, Erzeuger, Geschlecht,
     Kampfrichtergruppe, Kampfrichterposition, Kennzahl, Kontakt, Language, Reading, Severity,
-    Startklasse,
-    StartklasseBrust, StartklasseLagen, Strecke, Technik, Veranstaltung, Vereinsmeldeliste,
-    Version, Wertungsklasse, Wettkampfart, Zeitmessung,
+    Startklasse, StartklasseBrust, StartklasseLagen, Strecke, Technik, Veranstaltung,
+    Vereinsmeldeliste, Version, Wertungsklasse, Wettkampfart, Zeitmessung,
 };
 
 const MELDUNG: &str = include_str!("../../../test/fixtures/synth/vereinsmeldung.dsv8");

@@ -140,9 +140,8 @@ fn geschlecht(wertung: &Geschlecht, wettkampf: &Geschlecht, place: Place, report
 
 /// Grenzen, die lesbar sind, aber kaum so gemeint: ein Jahrgang `12` und Klassen von `E` bis `A`.
 fn grenzen(klasse: &Wertungsklasse, place: Place, element: &'static str, report: &mut Report) {
-    let finding = |code| {
-        Finding::new(code).severity(Severity::Warning).place(place).element(element)
-    };
+    let finding =
+        |code| Finding::new(code).severity(Severity::Warning).place(place).element(element);
     match klasse {
         Wertungsklasse::Jahrgang { von, bis } => {
             let short = |grenze: &Option<u16>| grenze.filter(|jahr| (1..1000).contains(jahr));
