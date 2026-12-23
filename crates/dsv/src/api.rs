@@ -3,9 +3,10 @@
 // `sealed::Sealed` ist außerhalb des Crates nicht benennbar und darf interne Typen nennen.
 #![allow(private_interfaces)]
 
-use alloc::vec::Vec;
+use alloc::{string::String, vec::Vec};
 
 use crate::check as rules;
+use crate::convert::{self, Changes};
 use crate::diagnostic::{
     Diagnostic, DiagnosticCode, Direction, Finding, Loss, Place, ReadError, Report, Severity,
     WriteError,
@@ -16,7 +17,7 @@ use crate::file::archive;
 use crate::file::{DsvFile, FileName, Replaced};
 use crate::format::{self, RowSource, RowWriter};
 use crate::model::ergebnisliste::Ergebnisart;
-use crate::model::{Ergebnisliste, Vereinsmeldeliste};
+use crate::model::{Ergebnisliste, Vereinsmeldeliste, Wettkampfdefinitionsliste};
 use crate::schema::{Listenart, Version, list_def};
 
 /// Eine gelesene Datei: das Modell und was beim Lesen auffiel.
@@ -45,16 +46,30 @@ impl<L: Model> Reading<L> {
     }
 }
 
-/// Eine Liste beliebiger Art. Die übrigen Listenarten kommen mit den nächsten Paketen.
+/// Eine Liste beliebiger Art.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[cfg_attr(feature = "serde", serde(untagged))]
+#[allow(clippy::large_enum_variant, reason = "je Datei gibt es genau eine")]
 #[non_exhaustive]
 pub enum Liste {
+    /// Ausschreibung.
+    Wettkampfdefinitionsliste(Wettkampfdefinitionsliste),
     /// Die Meldung eines Vereins.
     Vereinsmeldeliste(Vereinsmeldeliste),
     /// Protokoll oder Vereinsergebnisliste.
     Ergebnisliste(Ergebnisliste),
+}
+
+/// Führt denselben Ausdruck für jede Liste aus.
+macro_rules! jede {
+    ($self:expr, $liste:ident => $body:expr) => {
+        match $self {
+            Liste::Wettkampfdefinitionsliste($liste) => $body,
+            Liste::Vereinsmeldeliste($liste) => $body,
+            Liste::Ergebnisliste($liste) => $body,
+        }
+    };
 }
 
 impl Liste {
@@ -62,6 +77,7 @@ impl Liste {
     #[must_use]
     pub const fn listenart(&self) -> Listenart {
         match self {
+            Self::Wettkampfdefinitionsliste(_) => Listenart::Wettkampfdefinitionsliste,
             Self::Vereinsmeldeliste(_) => Listenart::Vereinsmeldeliste,
             Self::Ergebnisliste(liste) => liste.listenart.listenart(),
         }
@@ -74,13 +90,14 @@ impl Liste {
 pub trait Model: sealed::Sealed {}
 
 impl Model for Liste {}
+impl Model for Wettkampfdefinitionsliste {}
 impl Model for Vereinsmeldeliste {}
 impl Model for Ergebnisliste {}
 
 mod sealed {
     use alloc::vec::Vec;
 
-    use super::{FileName, Listenart, Report, RowSource, RowWriter, Version};
+    use super::{Changes, FileName, Listenart, Report, RowSource, RowWriter, Version};
     use crate::diagnostic::Loss;
 
     /// Was jede Liste können muss. Von außen nicht erreichbar.
@@ -97,6 +114,8 @@ mod sealed {
         fn check(&self, report: &mut Report);
         fn write(&self, writer: &mut RowWriter<'_>);
         fn file_name(&self, version: Version) -> FileName<'_>;
+        /// Bringt das Modell in die Form der Zielversion, soweit das ohne Raten geht.
+        fn convert(&mut self, version: Version, changes: &mut Changes);
     }
 }
 
@@ -143,6 +162,55 @@ impl sealed::Sealed for Ergebnisliste {
             sequence_number: None,
         }
     }
+
+    fn convert(&mut self, version: Version, changes: &mut Changes) {
+        convert::ergebnisliste(self, version, changes);
+    }
+}
+
+impl sealed::Sealed for Wettkampfdefinitionsliste {
+    const NAME: &'static str = "Wettkampfdefinitionsliste";
+
+    fn read(source: &RowSource<'_>, listenart: Listenart, report: &mut Report) -> Option<Self> {
+        (listenart == Listenart::Wettkampfdefinitionsliste)
+            .then(|| format::wettkampfdefinitionsliste::read(source, report))
+    }
+
+    fn listenart(&self) -> Listenart {
+        Listenart::Wettkampfdefinitionsliste
+    }
+
+    fn losses(&self) -> &[Loss] {
+        &self.losses
+    }
+
+    fn set_losses(&mut self, losses: Vec<Loss>) {
+        self.losses = losses;
+    }
+
+    fn check(&self, report: &mut Report) {
+        rules::wettkampfdefinitionsliste::check(self, report);
+    }
+
+    fn write(&self, writer: &mut RowWriter<'_>) {
+        format::wettkampfdefinitionsliste::write(self, writer);
+    }
+
+    fn file_name(&self, version: Version) -> FileName<'_> {
+        FileName {
+            listenart: Listenart::Wettkampfdefinitionsliste,
+            version,
+            datum: self.abschnitte.iter().filter_map(|a| a.datum).max(),
+            ort: &self.veranstaltung.ort,
+            verein: None,
+            kennzahl: None,
+            sequence_number: None,
+        }
+    }
+
+    fn convert(&mut self, version: Version, changes: &mut Changes) {
+        convert::wettkampfdefinitionsliste(self, version, changes);
+    }
 }
 
 impl sealed::Sealed for Vereinsmeldeliste {
@@ -184,6 +252,10 @@ impl sealed::Sealed for Vereinsmeldeliste {
             sequence_number: None,
         }
     }
+
+    fn convert(&mut self, version: Version, changes: &mut Changes) {
+        convert::vereinsmeldeliste(self, version, changes);
+    }
 }
 
 impl sealed::Sealed for Liste {
@@ -191,6 +263,9 @@ impl sealed::Sealed for Liste {
 
     fn read(source: &RowSource<'_>, listenart: Listenart, report: &mut Report) -> Option<Self> {
         match listenart {
+            Listenart::Wettkampfdefinitionsliste => {
+                sealed::Sealed::read(source, listenart, report).map(Self::Wettkampfdefinitionsliste)
+            }
             Listenart::Vereinsmeldeliste => {
                 sealed::Sealed::read(source, listenart, report).map(Self::Vereinsmeldeliste)
             }
@@ -203,38 +278,27 @@ impl sealed::Sealed for Liste {
     }
 
     fn losses(&self) -> &[Loss] {
-        match self {
-            Self::Vereinsmeldeliste(liste) => liste.losses(),
-            Self::Ergebnisliste(liste) => liste.losses(),
-        }
+        jede!(self, liste => liste.losses())
     }
 
     fn set_losses(&mut self, losses: Vec<Loss>) {
-        match self {
-            Self::Vereinsmeldeliste(liste) => liste.set_losses(losses),
-            Self::Ergebnisliste(liste) => liste.set_losses(losses),
-        }
+        jede!(self, liste => liste.set_losses(losses));
     }
 
     fn check(&self, report: &mut Report) {
-        match self {
-            Self::Vereinsmeldeliste(liste) => sealed::Sealed::check(liste, report),
-            Self::Ergebnisliste(liste) => sealed::Sealed::check(liste, report),
-        }
+        jede!(self, liste => sealed::Sealed::check(liste, report));
     }
 
     fn write(&self, writer: &mut RowWriter<'_>) {
-        match self {
-            Self::Vereinsmeldeliste(liste) => sealed::Sealed::write(liste, writer),
-            Self::Ergebnisliste(liste) => sealed::Sealed::write(liste, writer),
-        }
+        jede!(self, liste => sealed::Sealed::write(liste, writer));
     }
 
     fn file_name(&self, version: Version) -> FileName<'_> {
-        match self {
-            Self::Vereinsmeldeliste(liste) => liste.file_name(version),
-            Self::Ergebnisliste(liste) => liste.file_name(version),
-        }
+        jede!(self, liste => liste.file_name(version))
+    }
+
+    fn convert(&mut self, version: Version, changes: &mut Changes) {
+        jede!(self, liste => sealed::Sealed::convert(liste, version, changes));
     }
 }
 
@@ -313,17 +377,43 @@ fn read_text<L: Model>(data: &[u8]) -> Result<Reading<L>, ReadError> {
     let text = lexer::decode(data)?;
     let header = format::header(text)?;
     let (version, listenart) = (header.version, header.listenart);
-    let source = RowSource::new(text, listenart)?;
+    let source = RowSource::new(text, listenart);
 
     let mut report = Report::new(Direction::Read, version, listenart, format::model_field);
-    let mut liste = L::read(&source, listenart, &mut report).ok_or(match listenart {
-        Listenart::Wettkampfdefinitionsliste => ReadError::NotYetSupported { found: listenart },
-        _ => ReadError::WrongListenart { expected: L::NAME, found: listenart },
-    })?;
+    let mut liste = L::read(&source, listenart, &mut report)
+        .ok_or(ReadError::WrongListenart { expected: L::NAME, found: listenart })?;
     liste.check(&mut report);
     let (diagnostics, losses) = report.finish();
     liste.set_losses(losses);
     Ok(Reading { version, liste, diagnostics })
+}
+
+/// Die Stellen, an denen ein Modell nicht zu dieser Version passt: Werte und Angaben, die sie
+/// nicht kennt, und Pflichtfelder, die es erst mit ihr gibt.
+pub(crate) fn not_in_version<L: Model>(liste: &L, version: Version) -> Vec<String> {
+    let listenart = liste.listenart();
+    let list = list_def(listenart);
+    let mut report = Report::new(Direction::Write, version, listenart, format::model_field);
+    let mut writer = RowWriter::new(list, &mut report);
+    liste.write(&mut writer);
+    writer.finish();
+    let is_new_field = |d: &Diagnostic| {
+        let field =
+            d.element.as_deref().and_then(|element| list.find(element)).and_then(|def| {
+                def.fields.iter().find(|field| Some(field.name) == d.field.as_deref())
+            });
+        field.is_some_and(|field| field.since == Some(version))
+    };
+    let (diagnostics, _) = report.finish();
+    diagnostics
+        .into_iter()
+        .filter(|d| match d.code {
+            DiagnosticCode::NotInVersion => true,
+            DiagnosticCode::MissingRequiredField => is_new_field(d),
+            _ => false,
+        })
+        .filter_map(|d| d.path)
+        .collect()
 }
 
 /// Prüft ein Modell, ohne es zu schreiben: dieselben Befunde wie bei [`write`](fn@write).
@@ -378,11 +468,9 @@ impl WriteOptions {
             report.push_loss(loss);
         }
         liste.check(&mut report);
-        let text = list_def(listenart).map(|list| {
-            let mut writer = RowWriter::new(list, &mut report);
-            liste.write(&mut writer);
-            writer.finish()
-        });
+        let mut writer = RowWriter::new(list_def(listenart), &mut report);
+        liste.write(&mut writer);
+        let text = writer.finish();
         let name =
             FileName { sequence_number: self.sequence_number, ..liste.file_name(self.version) };
         let built = name.build();
@@ -396,8 +484,8 @@ impl WriteOptions {
         let name = built.map(|(name, _)| name);
         let failed = report.has_errors();
         let (diagnostics, _) = report.finish();
-        match (name, text) {
-            (Some(name), Some(text)) if !failed => Ok(DsvFile { name, text, diagnostics }),
+        match name {
+            Some(name) if !failed => Ok(DsvFile { name, text, diagnostics }),
             _ => Err(WriteError { diagnostics }),
         }
     }

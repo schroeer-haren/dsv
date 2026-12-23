@@ -140,7 +140,7 @@ fn field_names(
 ) -> impl Iterator<Item = &'static str> + use<> {
     let is_format = element.eq_ignore_ascii_case("FORMAT");
     let format = is_format.then_some(FORMAT_FIELDS).into_iter().flatten();
-    let def = schema.and_then(|s| Some((s.version, list_def(s.listenart)?.find(element)?)));
+    let def = schema.and_then(|s| Some((s.version, list_def(s.listenart).find(element)?)));
     let listed = def.into_iter().flat_map(|(version, def)| {
         def.fields.iter().filter(move |f: &&FieldDef| f.exists_in(version)).map(|f| f.name)
     });

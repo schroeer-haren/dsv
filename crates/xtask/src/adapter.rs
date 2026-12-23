@@ -12,7 +12,7 @@ use std::error::Error;
 use std::fmt::Write as _;
 use std::io::{BufRead, Write};
 
-use dsv::tooling::{self, NameParts, check_rows, field_position};
+use dsv::tooling::{self, NameParts, field_position};
 use dsv::{Diagnostic, Document, Language, Listenart, PackedFile, ReadError, Severity, Version};
 use serde_json::{Value, json};
 
@@ -128,19 +128,6 @@ fn read(text: &str) -> Value {
                 .collect();
             (findings, json!(reading.liste))
         }
-        // Ohne Modell bleiben die Prüfungen der Zeilen. Was die Datei bedeutet, sagt dann ihre
-        // kanonische Fassung, in der auch die Unterlassungswerte stehen.
-        Err(ReadError::NotYetSupported { .. }) => match check_rows(text) {
-            Ok(rows) => {
-                let findings = rows
-                    .diagnostics
-                    .iter()
-                    .map(|d| finding(d, rows.listenart, rows.version, "read"))
-                    .collect();
-                (findings, json!(rows.written.ok()))
-            }
-            Err(error) => (vec![failure(&error)], Value::Null),
-        },
         Err(error) => (vec![failure(&error)], Value::Null),
     };
     let rows: Vec<Value> = Document::parse(text)
@@ -168,7 +155,6 @@ fn write(data: &Value) -> Result<Value, String> {
     }
     let reading = match dsv::read(&source) {
         Ok(reading) => reading,
-        Err(ReadError::NotYetSupported { .. }) => return write_rows(&source),
         Err(error) => return Ok(json!({ "abgelehnt": [failure(&error)] })),
     };
     let list = reading.liste.listenart();
@@ -179,21 +165,6 @@ fn write(data: &Value) -> Result<Value, String> {
                 .diagnostics()
                 .iter()
                 .map(|d| finding(d, list, reading.version, "write"))
-                .collect();
-            json!({ "abgelehnt": findings })
-        }
-    })
-}
-
-/// Schreibt eine Liste, die noch kein Modell hat, Zeile für Zeile.
-fn write_rows(source: &str) -> Result<Value, String> {
-    let rows = check_rows(source).map_err(|error| error.to_string())?;
-    Ok(match rows.written {
-        Ok(text) => json!({ "text": text }),
-        Err(diagnostics) => {
-            let findings: Vec<_> = diagnostics
-                .iter()
-                .map(|d| finding(d, rows.listenart, rows.version, "write"))
                 .collect();
             json!({ "abgelehnt": findings })
         }

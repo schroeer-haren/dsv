@@ -4,6 +4,7 @@ pub(crate) mod common;
 pub(crate) mod ergebnisliste;
 pub(crate) mod reader;
 pub(crate) mod vereinsmeldeliste;
+pub(crate) mod wettkampfdefinitionsliste;
 mod writer;
 
 pub(crate) use reader::{RowSource, header};
@@ -24,8 +25,10 @@ pub(crate) fn model_field(
         Listenart::Wettkampfergebnisliste | Listenart::Vereinsergebnisliste => {
             ergebnisliste::model_field(element, field)
         }
+        Listenart::Wettkampfdefinitionsliste => {
+            wettkampfdefinitionsliste::model_field(element, field)
+        }
         Listenart::Vereinsmeldeliste => vereinsmeldeliste::model_field(element, field),
-        Listenart::Wettkampfdefinitionsliste => None,
     }
 }
 
@@ -110,12 +113,10 @@ mod tests {
     use crate::value::Betrag;
     use Version::{Dsv7, Dsv8};
 
-    /// Listen ohne Modell. Wer eines ergänzt, streicht die Liste hier.
-    const PENDING: [Listenart; 1] = [Listenart::Wettkampfdefinitionsliste];
-
     /// Bezüge auf den Eintrag, an dem die Zeile im Modell hängt. Der Pfad nennt dann ihn.
     const REFERENCES: &[(&str, &[&str])] = &[
         ("WERTUNG", &["wettkampfnr", "wettkampfart"]),
+        ("PFLICHTZEIT", &["wettkampfnr", "wettkampfart"]),
         ("PNZWISCHENZEIT", &["veranstaltungsId", "wettkampfnr", "wettkampfart"]),
         ("PNREAKTION", &["veranstaltungsId", "wettkampfnr", "wettkampfart"]),
         ("STAFFELPERSON", &["veranstaltungsIdStaffel", "wettkampfnr", "wettkampfart"]),
@@ -128,13 +129,10 @@ mod tests {
     fn jedes_feld_hat_einen_pfad_im_modell() {
         let mut without = BTreeSet::new();
         for listenart in Listenart::ALL {
-            for occurrence in list_def(listenart).map_or(&[][..], |list| list.elements) {
+            for occurrence in list_def(listenart).elements {
                 let element = occurrence.def.name;
                 for field in occurrence.def.fields {
-                    let path = model_field(listenart, element, field.name);
-                    if PENDING.contains(&listenart) {
-                        assert_eq!(path, None, "{listenart} gehört nicht mehr zu PENDING");
-                    } else if path.is_none() {
+                    if model_field(listenart, element, field.name).is_none() {
                         without.insert((element, field.name));
                     }
                 }
@@ -160,7 +158,7 @@ mod tests {
     fn read_findings(line: &str, version: Version) -> (DefinitionRow<'_>, Vec<Diagnostic>) {
         let mut report = Report::new(Direction::Read, version, LISTE, model_field);
         let mut rows = Vec::new();
-        RowSource::new(line, LISTE).unwrap().for_each(&mut report, |source, report| {
+        RowSource::new(line, LISTE).for_each(&mut report, |source, report| {
             rows.extend(source.read(report, |name, cells| DefinitionRow::read(name, cells)));
         });
         let (mut found, losses) = report.finish();
@@ -176,7 +174,7 @@ mod tests {
 
     fn write_findings<'a>(row: &impl Row<'a>, version: Version) -> Vec<Diagnostic> {
         let mut report = Report::new(Direction::Write, version, LISTE, model_field);
-        let mut writer = RowWriter::new(list_def(LISTE).unwrap(), &mut report);
+        let mut writer = RowWriter::new(list_def(LISTE), &mut report);
         writer.row(Place::ROOT, row);
         writer.finish();
         let mut found = report.finish().0;
@@ -232,7 +230,7 @@ mod tests {
         let row = LastschriftRow { hinweis: Cell::Value(false) };
         for (version, written) in [(Dsv8, "LASTSCHRIFT:N;\r\n"), (Dsv7, "")] {
             let mut report = Report::new(Direction::Write, version, LISTE, model_field);
-            let mut writer = RowWriter::new(list_def(LISTE).unwrap(), &mut report);
+            let mut writer = RowWriter::new(list_def(LISTE), &mut report);
             let head = writer.text().len();
             writer.row(Place::ROOT, &row);
             assert_eq!(&writer.text()[head..], written);
@@ -262,7 +260,7 @@ mod tests {
     /// Beide Normen zählen die Startklassen für Brust abschließend auf, ohne `SB10`.
     #[test]
     fn sb10_wird_nur_gelesen() {
-        let elements = list_def(Listenart::Vereinsmeldeliste).unwrap().elements;
+        let elements = list_def(Listenart::Vereinsmeldeliste).elements;
         let handicap = elements.iter().find(|o| o.def.name == "HANDICAP").unwrap().def;
         let field = handicap.fields.iter().find(|f| f.name == "startklasseBrust").unwrap();
         let severity = |reading| {

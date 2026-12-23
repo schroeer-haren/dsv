@@ -10,10 +10,10 @@ use dsv::vereinsmeldeliste::{
     Trainer, Verein, Wettkampf,
 };
 use dsv::{
-    Altersklasse, Ausuebung, Bahnlaenge, DiagnosticCode, Erzeuger, Geschlecht, Kampfrichtergruppe,
-    Kampfrichterposition, Kennzahl, Kontakt, Language, Reading, Severity, Startklasse,
-    StartklasseBrust, StartklasseLagen, Strecke, Technik, Veranstaltung, Vereinsmeldeliste,
-    Version, Wertungsklasse, Wettkampfart, Zeitmessung,
+    Altersklasse, Ausuebung, Bahnlaenge, ChangeKind, DiagnosticCode, Erzeuger, Geschlecht,
+    Kampfrichtergruppe, Kampfrichterposition, Kennzahl, Kontakt, Language, Reading, Severity,
+    Startklasse, StartklasseBrust, StartklasseLagen, Strecke, Technik, Veranstaltung,
+    Vereinsmeldeliste, Version, Wertungsklasse, Wettkampfart, Zeitmessung,
 };
 
 const MELDUNG: &str = include_str!("../../../test/fixtures/synth/vereinsmeldung.dsv8");
@@ -623,4 +623,27 @@ fn gepackt_ergibt_dasselbe() {
     assert_eq!(dsv::read(&gepackt.bytes).unwrap(), dsv::read(datei.text()).unwrap());
     let error = dsv::write(&meldung(), Version::Dsv7).unwrap().pack().unwrap_err();
     assert_eq!(error, dsv::PackError::NotDsv8);
+}
+
+#[test]
+fn nach_dsv7_und_zurueck() {
+    let alt = read(MELDUNG).liste;
+    let neu = dsv::convert(alt.clone(), Version::Dsv7);
+    let dropped: Vec<_> = neu
+        .changes
+        .iter()
+        .filter(|c| c.kind == ChangeKind::Dropped)
+        .map(|c| (c.path.as_str(), c.before.as_deref().unwrap()))
+        .collect();
+    assert_eq!(dropped[0], ("verein.lastschrift", "true"));
+    assert!(dropped.contains(&("kampfrichter[0].geschlecht", "weiblich")), "{dropped:?}");
+    assert!(dropped.iter().any(|(path, _)| path.starts_with("trainer[0]")), "{dropped:?}");
+    assert_eq!(neu.liste.verein.lastschrift, None);
+    assert!(neu.liste.kampfrichter.iter().all(|k| k.geschlecht.is_none()));
+    assert!(neu.liste.trainer.iter().all(|t| t.geschlecht.is_none()));
+
+    // DSV8 verlangt nichts davon.
+    let wieder = dsv::convert(neu.liste.clone(), Version::Dsv8);
+    assert_eq!((wieder.liste, wieder.changes), (neu.liste, vec![]));
+    assert_eq!(dsv::convert(alt.clone(), Version::Dsv8).liste, alt);
 }

@@ -2,7 +2,7 @@
 //!
 //! Kopf, Wettkämpfe und Wertungen stehen in [`common`](super::common).
 
-use super::Format::{Ab1900, Nation};
+use super::Format::{Ab1900, Geldbetrag, Nation};
 use super::Version::Dsv8;
 use super::codes::{Geschlecht, Klassentyp, Meldegeldtyp, Nachweisbahn, Wettkampfart};
 pub(crate) use super::common::{
@@ -134,7 +134,7 @@ elements! {
         /// Wofür der Betrag erhoben wird. Die Pauschale gilt in DSV7 je Meldung, ab DSV8 je Verein.
         meldegeld_typ: "meldegeldTyp" => Meldegeldtyp, required, any_case;
         /// Betrag in Euro.
-        betrag: "betrag" => Betrag, required;
+        betrag: "betrag" => Betrag, required, format(Geldbetrag);
         /// Nummer des Wettkampfes; Pflicht beim Meldegeld für einen einzelnen Wettkampf.
         wettkampfnr: "wettkampfnr" => u16, range(0..=999);
     }

@@ -66,8 +66,15 @@ impl FieldType for Betrag {
     const KIND: &'static str = "Betrag 0,00";
     type Value<'a> = Self;
 
+    /// Echte Dateien schreiben auch `5`, `5,0` und `5.00`. Alles andere bleibt unlesbar: `1.234`
+    /// kann ein Tausenderpunkt sein.
     fn decode(raw: &str, _: Version) -> Option<Self> {
-        raw.parse().ok()
+        let (euros, cents) = raw.split_once([',', '.']).unwrap_or((raw, "00"));
+        match cents.len() {
+            1 => format!("{euros},{cents}0").parse().ok(),
+            2 => format!("{euros},{cents}").parse().ok(),
+            _ => None,
+        }
     }
 
     fn expected(raw: &str) -> String {
@@ -95,6 +102,17 @@ mod tests {
         #[test]
         fn hin_und_zurueck(cents in any::<u32>()) {
             prop_assert_eq!(Betrag(cents).to_string().parse(), Ok(Betrag(cents)));
+        }
+    }
+
+    #[test]
+    fn liest_aus_dateien_auch_andere_schreibweisen() {
+        let decode = |text| <Betrag as FieldType>::decode(text, Version::Dsv8).map(Betrag::cents);
+        for text in ["5,00", "5", "5,0", "5.0", "5.00"] {
+            assert_eq!(decode(text), Some(500), "{text}");
+        }
+        for text in ["", "1.234", "1.234,50", "5,", ",50", "-5", "+5", "5 €", "5,000", "5,0.0"] {
+            assert_eq!(decode(text), None, "{text}");
         }
     }
 

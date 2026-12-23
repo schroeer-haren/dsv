@@ -7,6 +7,7 @@
 pub(crate) mod ergebnisliste;
 pub(crate) mod rows;
 pub(crate) mod vereinsmeldeliste;
+pub(crate) mod wettkampfdefinitionsliste;
 
 use crate::diagnostic::{DiagnosticCode, Finding, Place, Report};
 use crate::value::Wertungsklasse;

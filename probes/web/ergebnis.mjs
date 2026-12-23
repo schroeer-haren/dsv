@@ -25,12 +25,23 @@ export function ergebnis(dsv, bytes) {
       return { name, text, diagnostics, packen };
     });
   const pruefen = liste && versuch(() => dsv.check(liste, { version, language: 'de' }));
+  const umwandeln = liste && versuch(() => [7, 8].map((version) => dsv.convert(liste, { version })));
+  const melden =
+    liste?.listenart === 'Wettkampfdefinitionsliste' &&
+    versuch(() => {
+      const meldung = dsv.neueMeldung(liste, {
+        erzeuger: { software: 'Probe', version: '1', kontakt: 'info@example.org' },
+        verein: { name: 'SV Musterstadt', kennzahl: '1234', landesverband: 9, nation: 'GER' },
+        ansprechpartner: { name: 'Muster, Mia', email: 'mia@example.org' },
+      });
+      return { meldung, text: versuch(() => dsv.write(meldung, { version }).text) };
+    });
   const dokument = versuch(() => {
     const document = dsv.DsvDocument.parse(bytes);
     const { text, listenart } = document;
     return { text, listenart, zeilen: document.lines(), elemente: document.elements() };
   });
-  return JSON.stringify({ lesen, schreiben, pruefen, dokument });
+  return JSON.stringify({ lesen, schreiben, pruefen, umwandeln, melden, dokument });
 }
 
 export async function summe(text) {

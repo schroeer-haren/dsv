@@ -150,10 +150,14 @@ impl Report {
     }
 
     /// Ob ein lesbarer Wert, der nicht die Form der Norm hat, ein Fehler ist. Eine Meldeliste
-    /// lehnte schon 1.2.0 deswegen beim Schreiben ab. In den übrigen Listen sind die Regeln neu,
-    /// und echte Protokolle verstoßen dagegen.
+    /// lehnte schon 1.2.0 deswegen beim Schreiben ab, und keine echte Ausschreibung verstößt
+    /// dagegen. In den Ergebnislisten sind die Regeln neu, und echte Protokolle verstoßen dagegen.
     pub(crate) const fn rejects_wrong_form(&self) -> bool {
-        !self.is_reading() && matches!(self.listenart, Listenart::Vereinsmeldeliste)
+        !self.is_reading()
+            && matches!(
+                self.listenart,
+                Listenart::Vereinsmeldeliste | Listenart::Wettkampfdefinitionsliste
+            )
     }
 
     /// Merkt sich, wo eine Zeile im Modell steht.

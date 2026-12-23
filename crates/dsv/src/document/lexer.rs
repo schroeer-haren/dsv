@@ -507,7 +507,7 @@ mod tests {
             Listenart::Wettkampfergebnisliste,
             Listenart::Vereinsergebnisliste,
         ] {
-            for occurrence in list_def(listenart).into_iter().flat_map(|list| list.elements) {
+            for occurrence in list_def(listenart).elements {
                 assert!(ELEMENT_NAMES.contains(&occurrence.def.name), "{}", occurrence.def.name);
             }
         }

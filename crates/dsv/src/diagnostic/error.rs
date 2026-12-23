@@ -29,11 +29,6 @@ pub enum ReadError {
         /// Die Angabe aus der Datei.
         found: String,
     },
-    /// Eine Listenart der Norm, die diese Vorversion noch nicht liest.
-    NotYetSupported {
-        /// Die Listenart der Datei.
-        found: Listenart,
-    },
     /// Eine andere Liste als verlangt.
     WrongListenart {
         /// Das verlangte Modell.
@@ -143,7 +138,6 @@ impl ReadError {
             Self::InvalidEncoding { .. } => "invalid-encoding",
             Self::UnsupportedVersion { .. } => "unsupported-version",
             Self::UnknownListenart { .. } => "unknown-listenart",
-            Self::NotYetSupported { .. } => "not-yet-supported",
             Self::WrongListenart { .. } => "wrong-listenart",
             Self::TooLarge { .. } => "too-large",
             Self::InvalidArchive { .. } => "invalid-archive",
