@@ -136,11 +136,11 @@ fn grenzen(klasse: &Wertungsklasse, place: Place, element: &'static str, report:
                 report.push(finding.value(jahr.to_string()).expected("1000..9998"));
             }
         }
-        Wertungsklasse::Altersklasse { von: Some(von), bis: Some(bis) } => {
-            if rank(*von).zip(rank(*bis)).is_some_and(|(von, bis)| von > bis) {
-                let finding = finding(DiagnosticCode::ContradictoryValue).field("mindestJgAk");
-                report.push(finding.value(format!("{von};{bis}")).expected(format!("{bis};{von}")));
-            }
+        Wertungsklasse::Altersklasse { von: Some(von), bis: Some(bis) }
+            if rank(*von).zip(rank(*bis)).is_some_and(|(von, bis)| von > bis) =>
+        {
+            let finding = finding(DiagnosticCode::ContradictoryValue).field("mindestJgAk");
+            report.push(finding.value(format!("{von};{bis}")).expected(format!("{bis};{von}")));
         }
         _ => {}
     }

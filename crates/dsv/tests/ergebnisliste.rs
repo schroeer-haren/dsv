@@ -980,7 +980,9 @@ fn klassen_wie_in_der_ausschreibung() {
 /// Ein Verein im Ausland gehört keinem deutschen Landesverband an.
 #[test]
 fn landesverband_im_ausland() {
-    let gelesen = read(&VEREIN.replace("VEREIN:SV Musterstadt;1234;10;GER;", "VEREIN:SV Musterstadt;0;10;AUT;"));
+    let gelesen = read(
+        &VEREIN.replace("VEREIN:SV Musterstadt;1234;10;GER;", "VEREIN:SV Musterstadt;0;10;AUT;"),
+    );
     let is_landesverband = |d: &&dsv::Diagnostic| {
         d.code == DiagnosticCode::ImplausibleValue
             && d.path.as_deref() == Some("vereine[0].landesverband")

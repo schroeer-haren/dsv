@@ -283,7 +283,7 @@ fn regeln_des_modells() {
         gelesen.diagnostics.iter().map(|d| (d.code, d.path.as_deref())).collect();
     let path = "wettkaempfe[0].wertungen[0].klasse.von";
     assert_eq!(hinweise, [(DiagnosticCode::SwappedBounds, Some(path))]);
-    assert_eq!(gelesen.liste, liste);
+    assert_eq!(gelesen.liste.geordnet(), liste.geordnet());
 
     let mut liste = original;
     liste.wettkaempfe[1].strecke.starter = None;

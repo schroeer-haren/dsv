@@ -43,8 +43,8 @@ const NEU: Record<string, string> = {
   // Die Wertung eines Wettkampfs, den es nicht gibt. Beide melden den Verweis; hier hat sie
   // danach keinen Platz im Modell und steht in `losses`.
   'row-skipped error WERTUNG.': '2 in 2',
-  // Jahrgänge in vertauschter Reihenfolge, ein Hinweis je Ausschreibung.
-  'swapped-bounds info WERTUNG.mindestJgAk': '5 in 5',
+  // Jahrgänge in vertauschter Reihenfolge, ein Hinweis je Datei: 5 Ausschreibungen, 15 Protokolle.
+  'swapped-bounds info WERTUNG.mindestJgAk': '20 in 20',
   // Finals in Meldelisten. Die Norm nennt die Art dort nicht; 1.2.0 nahm sie ohne Hinweis an.
   'unlisted-code info WETTKAMPF.wettkampfart': '170 in 8',
 };
