@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 /** Was nur für Node.js gilt oder das Paket gar nicht benutzt. */
 const OHNE = {
   'befunde.ts': 'fragt den Adapter von cargo xtask',
+  'doku.ts': 'führt die Anleitungen des Node-Pakets aus',
   'paket.ts': 'prüft ESM und CommonJS des Node-Pakets',
   'typen.ts': 'prüft Typen, die beide teilen',
 };

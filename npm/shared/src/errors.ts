@@ -1,51 +1,29 @@
-import type { DiagnosticCode as RustDiagnosticCode } from '../generated/types.js';
+import type {
+  Diagnostic as RustDiagnostic,
+  DiagnosticCode as RustDiagnosticCode,
+  DsvErrorCode as RustErrorCode,
+} from '../generated/types.js';
 
-/** Stabile Kennung eines Befunds. */
+// `Diagnostic` und die Kennungen entstehen aus Rust. Hier steht nur, was es dort nicht gibt.
+
+/** Stabile Kennung eines Befunds. `invalid-input`: Die Eingabe hat nicht die Form des Modells. */
 export type DiagnosticCode = RustDiagnosticCode | 'invalid-input';
 
 /** Ein Befund beim Lesen, Prüfen oder Schreiben. */
-export interface Diagnostic {
+export interface Diagnostic extends Omit<RustDiagnostic, 'code'> {
   /** Stabile Kennung, etwa `missing-required-field`. */
   code: DiagnosticCode;
-  /** Schwere. Ein `error` verhindert beim Schreiben die Datei. */
-  severity: 'error' | 'warning' | 'info';
-  /** Ob die Angabe im Modell fehlt und deshalb unter `losses` steht. */
-  dataLost: boolean;
   /** Der Befund als Satz. Der Wortlaut darf sich jederzeit ändern. */
   message: string;
-  /** Zeile der gelesenen Datei, ab 1. */
-  line?: number;
-  /** Stelle im Modell, etwa `personen[3].starts[0].endzeit`. */
-  path?: string;
-  /** Element der Norm, etwa `PNERGEBNIS`. */
-  element?: string;
-  /** Feld des Elements, etwa `endzeit`. */
-  field?: string;
-  /** Der beanstandete Wert. */
-  value?: string;
-  /** Was erwartet war. */
-  expected?: string;
 }
 
 /** Stabile Kennung eines Fehlers. */
 export type DsvErrorCode =
-  | 'empty'
-  | 'not-dsv'
-  | 'invalid-encoding'
-  | 'unsupported-version'
-  | 'unknown-listenart'
-  | 'wrong-listenart'
-  | 'too-large'
-  | 'invalid-archive'
-  | 'not-packable'
-  | 'invalid-list'
+  | RustErrorCode
   | 'invalid-input'
-  | 'no-element'
-  | 'unknown-field'
-  | 'forbidden-character'
-  | 'not-representable'
   | 'not-initialized'
   | 'wasm-blocked'
+  | 'unsupported-platform'
   | 'load-failed'
   | 'internal';
 
@@ -54,6 +32,7 @@ const MARK = Symbol.for('@schroeer-haren/dsv/error');
 
 /** Der einzige Fehler, den die Bibliothek wirft. */
 export class DsvError extends Error {
+  /** Immer `DsvError`. */
   override readonly name = 'DsvError';
   /** Stabile Kennung. */
   readonly code: DsvErrorCode;

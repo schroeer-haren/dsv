@@ -1,6 +1,6 @@
-import native from '../native/index.js';
 import { connect } from '../../shared/src/bridge.js';
+import { loadNative } from './native.js';
 
-connect(native);
+connect(loadNative());
 
 export * from '../../shared/src/index.js';

@@ -277,7 +277,10 @@ const nimmtMeldungen = (art: Wettkampfart | undefined): boolean => !OHNE_MELDUNG
  * Rechnet die Pfade der Verluste auf ein Modell um, das nur einen Teil der Einträge übernimmt.
  * `kept` sagt je Liste, welche. Was nur einen fehlenden Eintrag betrifft, entfällt.
  */
-function moved(losses: readonly Loss[], kept: Readonly<Record<string, readonly boolean[]>>): Loss[] {
+function moved(
+  losses: readonly Loss[],
+  kept: Readonly<Record<string, readonly boolean[]>>,
+): Loss[] {
   return losses.flatMap(({ path, ...loss }) => {
     const [, list = '', index = '', rest = ''] = /^(\w+)\[(\d+)\](.*)$/s.exec(path ?? '') ?? [];
     const entries = kept[list];

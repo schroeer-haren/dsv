@@ -17,8 +17,11 @@ export type Language = 'de' | 'en';
 
 /** Die Modelle nach ihrem Namen. */
 export interface Modelle {
+  /** Die Ausschreibung. */
   Wettkampfdefinitionsliste: Wettkampfdefinitionsliste;
+  /** Die Meldung eines Vereins. */
   Vereinsmeldeliste: Vereinsmeldeliste;
+  /** Das Protokoll des Wettkampfs oder die Ergebnisse eines Vereins. */
   Ergebnisliste: Ergebnisliste;
 }
 /** Eine Liste beliebiger Art, unterscheidbar über `listenart`. */

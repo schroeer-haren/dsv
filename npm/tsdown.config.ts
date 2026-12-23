@@ -10,7 +10,7 @@ export default defineConfig([
     platform: 'node',
     target: 'node22.12',
     dts: true,
-    deps: { neverBundle: [/native\/index\.js$/] },
+    deps: { neverBundle: [/lader\.cjs$/] },
   },
   {
     entry: 'dsv-web/src/index.ts',

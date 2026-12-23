@@ -6,6 +6,12 @@ on:
   pull_request:
     branches: [v2]
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      fertig:
+        description: Die Pakete liegen schon als Artefakt `pakete` am Lauf
+        type: boolean
+        default: false
   schedule:
     - cron: '43 3 * * 0'
 
@@ -30,6 +36,7 @@ defaults:
 jobs:
   pakete:
     name: Pakete bauen, gemeinsame Tests
+    if: ${{ !inputs.fertig }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -80,6 +87,7 @@ jobs:
   browser:
     name: ${{ matrix.browser }}
     needs: pakete
+    if: ${{ !cancelled() && (inputs.fertig || needs.pakete.result == 'success') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
