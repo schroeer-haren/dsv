@@ -233,7 +233,10 @@ await test('Ein fertiges Modul, auch wo WebAssembly nicht übersetzt werden darf
     return { ohne, code };
   });
   assert.equal(found.ohne[0], 'wasm-blocked');
-  assert.match(found.ohne[1], /edge runtime, import '@schroeer-haren\/dsv\/dsv\.wasm'/);
+  assert.match(
+    found.ohne[1],
+    /edge runtime needs the compiled dsv\.wasm.*docs\/browser\.md#edge-umgebungen$/,
+  );
   assert.equal(found.code, 'empty');
 });
 

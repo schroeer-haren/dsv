@@ -188,10 +188,10 @@ await init(wasm);
 ```
 
 In **Next.js** muss die Datei im Projekt liegen und der Import auf `?module` enden. Am besten kopiert
-man sie bei jedem Bau, damit sie zur Version passt:
+man sie nach jeder Installation; dann passt sie zur Version und ist auch für `next dev` da:
 
 ```json
-"prebuild": "cp node_modules/@schroeer-haren/dsv/web/dsv.wasm app/edge/dsv.wasm"
+"postinstall": "cp node_modules/@schroeer-haren/dsv/web/dsv.wasm app/edge/dsv.wasm"
 ```
 
 ```ts
@@ -199,9 +199,15 @@ import { init, read } from '@schroeer-haren/dsv';
 import wasm from './dsv.wasm?module';
 
 export const runtime = 'edge';
+
+export async function POST(request: Request) {
+  await init(wasm);
+  const { liste } = read(await request.arrayBuffer());
+  return Response.json(liste);
+}
 ```
 
-Ohne das Modul scheitert `init()` mit `wasm-blocked` und nennt diesen Weg.
+Ohne das Modul scheitert `init()` mit `wasm-blocked` und verweist hierher.
 
 ### Überall mit WebAssembly
 

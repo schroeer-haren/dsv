@@ -91,7 +91,8 @@ async function requireWebAssembly(): Promise<void> {
       'wasm-blocked',
       "WebAssembly is not allowed here. In a browser, a Content-Security-Policy needs 'wasm-unsafe-" +
         "eval' in script-src; some browsers also have a setting or a lockdown mode that turns it " +
-        "off. On an edge runtime, import '@schroeer-haren/dsv/dsv.wasm' and pass it to init().",
+        'off. An edge runtime needs the compiled dsv.wasm passed to init(); how to import it there: ' +
+        'https://github.com/schroeer-haren/dsv/blob/main/docs/browser.md#edge-umgebungen',
       [],
       { cause },
     );
