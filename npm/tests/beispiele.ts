@@ -130,7 +130,6 @@ for (const [name, file] of [
     'p5-vereinsmeldung.ts',
   ],
   ['9.7 Versionswechsel (P6)', 'p6-versionswechsel.ts'],
-  ['9.8 Im Browser mit React (P8)', 'p8-react.tsx'],
 ] as const) {
   void test.todo(`${name}: tests/pending/${file}`);
 }
