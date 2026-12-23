@@ -14,6 +14,6 @@ describe('release-tag.sh', () => {
     const { status, stderr } = check(tag);
     expect(status).toBe(1);
     expect(stderr).toContain(`"${tag}" gehört nicht zu 1.x`);
-    expect(stderr).toContain('--target v2 vergessen');
+    expect(stderr).toContain('ohne --target 1.x');
   });
 });
