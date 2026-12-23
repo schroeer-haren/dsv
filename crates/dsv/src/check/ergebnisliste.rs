@@ -252,7 +252,8 @@ fn check_staffelstart(
     let zeiten = || start.zwischenzeiten.iter().map(|zeit| (zeit.position, zeit.meter));
     let wrong = row("zwischenzeiten", "STZWISCHENZEIT", invalid, "startnummer");
     let twice = row("zwischenzeiten", "STZWISCHENZEIT", duplicate, "distanz");
-    let far = row("zwischenzeiten", "STZWISCHENZEIT", DiagnosticCode::ContradictoryValue, "distanz");
+    let far =
+        row("zwischenzeiten", "STZWISCHENZEIT", DiagnosticCode::ContradictoryValue, "distanz");
     for (index, (position, meter)) in zeiten().enumerate() {
         check_position(position, starter, wrong(index), report);
         check_distanz(strecke, meter, far(index), report);

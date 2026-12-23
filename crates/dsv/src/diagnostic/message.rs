@@ -86,13 +86,21 @@ pub(super) fn diagnostic(d: &Diagnostic, language: Language) -> String {
         ),
         DiagnosticCode::SwappedBounds if one => text!(
             language,
-            format!("{element} nennt den jüngeren Jahrgang zuerst; die Klasse gilt, beim Schreiben steht der ältere vorn"),
-            format!("{element} names the younger year first; the class is accepted and written with the older one first")
+            format!(
+                "{element} nennt den jüngeren Jahrgang zuerst; die Klasse gilt, beim Schreiben steht der ältere vorn"
+            ),
+            format!(
+                "{element} names the younger year first; the class is accepted and written with the older one first"
+            )
         ),
         DiagnosticCode::SwappedBounds => text!(
             language,
-            format!("{element}: {value} Klassen nennen den jüngeren Jahrgang zuerst; sie gelten, beim Schreiben steht der ältere vorn"),
-            format!("{element}: {value} classes name the younger year first; they are accepted and written with the older one first")
+            format!(
+                "{element}: {value} Klassen nennen den jüngeren Jahrgang zuerst; sie gelten, beim Schreiben steht der ältere vorn"
+            ),
+            format!(
+                "{element}: {value} classes name the younger year first; they are accepted and written with the older one first"
+            )
         ),
         DiagnosticCode::RepeatedRow if one => text!(
             language,
