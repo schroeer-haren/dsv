@@ -2293,7 +2293,7 @@ gibt, eine Wertung ohne ihren Wettkampf und eine doppelte Kennung.
 | ---------------------- | ----------- | ----------- |
 | Ausschreibung          | 265 von 272 | 255 von 262 |
 | Meldeliste             | 276 von 280 | 265 von 269 |
-| Vereinsergebnisliste   | 377 von 398 | 376 von 397 |
+| Vereinsergebnisliste   | 376 von 398 | 375 von 397 |
 | Wettkampfergebnisliste | 369 von 389 | 368 von 388 |
 
 Bei der Ausschreibung sind es in beiden Versionen dieselben sieben, und sie sind so gewollt:
@@ -2305,7 +2305,8 @@ Bei der Ausschreibung sind es in beiden Versionen dieselben sieben, und sie sind
 - Eine leere Zeile `BESONDERES` entfällt, statt das Schreiben zu verhindern.
 
 Bei den Ergebnislisten bleiben vor allem Formen, die `write` nur anmahnt, weil echte Protokolle
-dagegen verstoßen: kurze DSV-IDs, Nationen und Landesverbände. Ob jede passende
+dagegen verstoßen: kurze DSV-IDs, Nationen und Landesverbände, auch bei Vereinen im Ausland. Auch
+Zwischenzeiten jenseits der Strecke mahnt `write` nur an; das Programm verlangt eine Ablehnung. Ob jede passende
 Wertung eine Zeile hat, wird nicht geprüft; die Norm ist dort mehrdeutig.
 
 **Fuzzing** fand einen stillen Fehler: `Technik::Unbekannt(" R")` wurde als `R` geschrieben und kam
