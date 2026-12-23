@@ -1153,7 +1153,7 @@ fn zwischenzeiten_liegen_auf_der_strecke() {
 fn fehlende_kennzahl_ist_eine_warnung() {
     let zeile = VEREIN.lines().find(|line| line.starts_with("VEREIN:")).unwrap();
     let mut liste = read(&VEREIN.replace(zeile, "VEREIN:SV Musterstadt;0;10;GER;")).liste;
-    assert_eq!(liste.fuer_verein(Kennzahl::new(0).unwrap()), None);
+    assert_eq!(liste.fuer_verein(Kennzahl::new(0).unwrap(), None), None);
     for listenart in [Ergebnisart::Vereinsergebnisliste, Ergebnisart::Wettkampfergebnisliste] {
         liste.listenart = listenart;
         let found = dsv::check(&liste, Version::Dsv8);
